@@ -499,7 +499,7 @@ function viewQuiz(id, mode) {
       body.insertAdjacentHTML('beforeend', `${q.explanation ? `<div class="explain">${esc(q.explanation)}</div>` : ''}${!ok && q.pitfall ? `<div class="explain"><b>Erreur fréquente :</b> ${esc(q.pitfall)}</div>` : ''}<button id="nx" style="width:100%">${i + 1 < qs.length ? 'Suivant' : 'Voir mon bilan'}</button>`);
       document.getElementById('nx').onclick = () => { i++; step(); };
     };
-    renderExercise(q, body, ok => finish(ok));
+    renderExercise(q, body, ok => finish(ok), { course: qc });
   };
   const end = () => {
     if (c && c.bilanDraft) { c.bilanDraft = null; save(); }

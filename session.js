@@ -164,7 +164,7 @@ function viewSession() {
       exResults.push({ q, c, ok });
       body.insertAdjacentHTML('beforeend', `${q.explanation ? `<div class="explain">${esc(q.explanation)}</div>` : ''}${!ok && q.pitfall ? `<div class="explain"><b>Erreur fréquente :</b> ${esc(q.pitfall)}</div>` : ''}${goBtn()}`);
       document.getElementById('nx').onclick = next;
-    });
+    }, { course: c });
   };
 
   /* --- nouvelle notion : une partie de leçon à lire --- */

@@ -42,14 +42,23 @@ function editDistanceOne(a, b) {
 }
 /* Une réponse courte n'est corrigée automatiquement que si une réponse précise est attendue (variantes fournies) */
 const autoChecked = q => q.type === 'trous' || q.type === 'calcul' || (q.type === 'short' && Array.isArray(q.accept) && q.accept.length > 0);
-/* Indice : celui de la question, sinon première lettre + nombre de lettres (jamais la réponse) */
-function hintOf(q) {
+/* Rappel de méthode : les libellés (texte avant le premier « : ») des étapes de la section méthode du cours, jamais de réponse */
+function methodHint(course) {
+  const m = course && (course.lesson || []).find(s => s && s.method && Array.isArray(s.steps) && s.steps.length);
+  if (!m) return '';
+  const labels = m.steps.map(x => String(x).split(' : ')[0].trim()).filter(Boolean);
+  if (!labels.length) return '';
+  const t = 'Rappelle-toi la méthode : ' + labels.map((l, i) => `${i + 1}. ${l}`).join(' · ');
+  return t.length > 195 ? t.slice(0, 194).trimEnd() + '…' : t;
+}
+/* Indice : celui de la question, sinon première lettre + nombre de lettres (réponses de 4 lettres et plus), sinon rappel de la méthode du cours */
+function hintOf(q, course) {
   if (q.hint) return q.hint;
   if (q.type === 'trous' || q.type === 'short') {
-    const a = String(q.answer).trim(); if (!a || a.length > 24) return '';
-    return `Ça commence par « ${a[0]} » (${a.replace(/\s/g, '').length} lettres).`;
+    const a = String(q.answer).trim(), n = a.replace(/\s/g, '').length;
+    if (a && a.length <= 24 && n >= 4) return `Ça commence par « ${a[0]} » (${n} lettres).`;
   }
-  return '';
+  return methodHint(course);
 }
 /* Énoncé : les trous « ___ » sont mis en évidence */
 /* Mots étrangers connus (cartes avec « say » + questions d'écoute) : un texte entre « » qui en fait partie reçoit ses boutons d'écoute. */
@@ -95,7 +104,7 @@ function addReportBtn(q, body) {
 }
 
 /* ---------- Dessin d'un exercice ---------- */
-function renderExercise(q, body, done) {
+function renderExercise(q, body, done, opts = {}) {
   let tries = 0, hinted = false, over = false, kb = null;
   const end = ok => {
     if (over) return; over = true;
@@ -109,7 +118,7 @@ function renderExercise(q, body, done) {
     done(ok, { tries, hint: hinted });
     setTimeout(() => addReportBtn(q, body), 0); // après l'explication : « Signaler une erreur » juste avant « Suivant »
   };
-  const hint = hintOf(q);
+  const hint = hintOf(q, opts.course);
   const hintBox = document.createElement('div');
   const addHint = () => {
     if (!hint) return;

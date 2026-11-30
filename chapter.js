@@ -162,7 +162,7 @@ function viewTrain(id, mode) {
       results.push({ q, c, ok });
       body.insertAdjacentHTML('beforeend', `${q.explanation ? `<div class="explain">${esc(q.explanation)}</div>` : ''}${!ok && q.pitfall ? `<div class="explain"><b>Erreur fréquente :</b> ${esc(q.pitfall)}</div>` : ''}<button id="nx" class="big" style="width:100%;margin-top:10px">${i + 1 < qs.length ? 'Suivant' : 'Voir mes résultats'}</button>`);
       document.getElementById('nx').onclick = () => { i++; step(); };
-    });
+    }, { course: c });
   };
   const end = () => {
     recordQuizResults(results); c.trained = true;
