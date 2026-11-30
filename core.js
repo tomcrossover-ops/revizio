@@ -199,7 +199,7 @@ function guessTemplate(c) {
 const dedupe = (list, keyOf) => { const seen = new Set(); return list.filter(x => { const k = keyOf(x); if (seen.has(k)) return false; seen.add(k); return true; }); };
 const rawKey = v => String(v ?? '').toLowerCase().replace(/\s+/g, ' ').trim(); // garde les symboles : « 2+2 » ≠ « 2×2 »
 const cardKey = c => rawKey(c.front) + '|' + rawKey(c.back);
-const questionKey = q => { const { id, explanation, hint, level, skill, pitfall, ...rest } = q; return JSON.stringify(rest, (k, v) => typeof v === 'string' ? rawKey(v) : v); };
+const questionKey = q => { const { id, explanation, hint, hint2, level, skill, pitfall, ...rest } = q; return JSON.stringify(rest, (k, v) => typeof v === 'string' ? rawKey(v) : v); };
 function normCards(list, ctx) {
   return dedupe((list || []).map(c => {
     if (!c || !c.q || !c.a) return null;
@@ -420,7 +420,7 @@ function normQuestions(list) {
     if (!q || !q.q) return null;
     const lv = Math.round(Number(q.level));
     const meta = { skill: q.skill ? clip(String(q.skill), 40) : '', pitfall: q.pitfall ? clip(String(q.pitfall), 160) : '' };
-    if (q.hint) meta.hint = clip(String(q.hint), 120);
+    if (q.hint) { meta.hint = clip(String(q.hint), 140); if (q.hint2) meta.hint2 = clip(String(q.hint2), 140); }
     if (lv >= 1 && lv <= 3) meta.level = lv;
     if (SPEECH_LANGS.includes(q.lang)) { meta.lang = q.lang; if (typeof q.audio === 'string' && q.audio.trim()) { meta.audio = clip(q.audio.trim(), 120); if (q.ecoute) meta.ecoute = true; } }
     const accept = Array.isArray(q.accept) ? q.accept.map(x => clip(String(x), 60)).filter(Boolean).slice(0, 4) : [];

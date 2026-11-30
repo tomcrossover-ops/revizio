@@ -124,7 +124,14 @@ function renderExercise(q, body, done, opts = {}) {
     if (!hint) return;
     hintBox.innerHTML = `<button type="button" class="ghost small" id="hintb">💡 Un indice</button>`;
     body.appendChild(hintBox);
-    hintBox.querySelector('#hintb').onclick = () => { hinted = true; hintBox.innerHTML = `<div class="explain">💡 ${esc(hint)}</div>`; };
+    hintBox.querySelector('#hintb').onclick = showHint;
+  };
+  const showHint = () => { /* niveau 1 ; le niveau 2 (q.hint2) n'existe que derrière un indice écrit */
+    hinted = true; hintBox.innerHTML = `<div class="explain">💡 ${esc(hint)}</div>`;
+    if (q.hint && q.hint2) {
+      hintBox.insertAdjacentHTML('beforeend', `<button type="button" class="ghost small" id="hintb2">💡 Un indice de plus</button>`);
+      hintBox.querySelector('#hintb2').onclick = () => { hintBox.querySelector('#hintb2').remove(); hintBox.insertAdjacentHTML('beforeend', `<div class="explain">💡 ${esc(q.hint2)}</div>`); };
+    }
   };
   const retry = msg => { const n = body.querySelector('#fb'); if (n) n.innerHTML = `<span class="soft">${msg}</span>`; };
   const failMsg = '<span class="soft">Pas tout à fait. Essaie encore, tu peux t\'aider de l\'indice.</span>';
@@ -212,7 +219,7 @@ function renderExercise(q, body, done, opts = {}) {
         body.querySelector('#fb').innerHTML = tries > 1 ? '<span class="soft">✔ Bien vu, tu as trouvé à la 2e tentative !</span>' : '<span class="okmsg">✔ Bravo !</span>';
         return end(tries === 1);
       }
-      if (tries < EX_TRIES) { body.querySelector('#fb').innerHTML = failMsg; if (hint && !hinted) { hinted = true; hintBox.innerHTML = `<div class="explain">💡 ${esc(hint)}</div>`; } inp.select(); return; }
+      if (tries < EX_TRIES) { body.querySelector('#fb').innerHTML = failMsg; if (hint && !hinted) showHint(); inp.select(); return; }
       inp.disabled = chk.disabled = true; inp.classList.add('bad');
       if (q.type === 'calcul') { body.querySelector('#fb').innerHTML = `<div class="card"><b>La réponse attendue :</b> ${esc(q.answer)}</div>`; return end(false); }
       // la réponse peut être juste avec d'autres mots : l'élève tranche

@@ -21,6 +21,7 @@ const { make, check, done } = require('./harness');
   check('UI : bouton d\'indice présent avec la méthode', !!r.body.querySelector('#hintb'));
   r.body.querySelector('#hintb').click();
   check('UI : clic affiche le rappel', /Rappelle-toi la méthode/.test((r.body.querySelector('.explain') || {}).textContent || ''));
+  r = mk({ course: sans }); check('UI : cours sans méthode, pas de #hintb', !r.body.querySelector('#hintb'));
   r = mk(); check('UI : sans opts, pas de #hintb', !r.body.querySelector('#hintb'));
   r = mk({ course }); r.body.querySelector('#hintb').click();
   r.body.querySelector('.choice').click(); r.body.querySelector('#ok').click();

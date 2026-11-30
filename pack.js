@@ -147,6 +147,23 @@ async function applyCorrections() {
       });
       done.push(b.id); continue;
     }
+    if (d && d.format === 'revizio-hints' && Array.isArray(d.items)) { /* indices écrits : un niveau 1 et, au besoin, un niveau 2 ; jamais sur une question qui a déjà un indice */
+      const hb = {};
+      d.items.forEach(it => { const k = (it.subject || d.subject) + '|' + it.level + '|' + it.catalogTitle; (hb[k] = hb[k] || new Map()).set(normText(it.match), it); });
+      db.courses.filter(c => c.origin === 'pack').forEach(c => {
+        const m = hb[c.subject + '|' + c.level + '|' + c.catalogTitle];
+        if (!m) return;
+        c.questions.forEach(q => {
+          if (q.audio || q.hint) return;
+          const it = m.get(normText(q.q));
+          if (!it || !it.hint) return;
+          q.hint = clip(String(it.hint), 140);
+          if (it.hint2) q.hint2 = clip(String(it.hint2), 140);
+          n++;
+        });
+      });
+      done.push(b.id); continue;
+    }
     if (!d || !Array.isArray(d.items)) continue;
     const by = {};
     d.items.forEach(it => { const k = (it.subject || d.subject) + '|' + it.level + '|' + it.catalogTitle; (by[k] = by[k] || new Map()).set(normText(it.match), it); });
