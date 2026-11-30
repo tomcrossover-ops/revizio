@@ -212,6 +212,14 @@
   {
    "id": "v326-methods-italien",
    "file": "fixes-methods-italien.json"
+  },
+  {
+   "id": "v329-hints-francais",
+   "file": "fixes-hints-francais.json"
+  },
+  {
+   "id": "v329-hints-maths",
+   "file": "fixes-hints-maths.json"
   }
  ]
 }
