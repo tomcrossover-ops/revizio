@@ -16,17 +16,19 @@ const answers = q => { const a = q.answer; if (q.type === 'qcm') return [String(
   for (const f of hf) {
     const d = rd(f), it = d.items || []; subjects.push(d.subject);
     check(f + ' : format revizio-hints v1, items non vides', d.format === 'revizio-hints' && d.version === 1 && it.length > 0);
-    let bl = '', b2 = '', bm = '', br = '';
+    let bl = '', b2 = '', bm = '', br = '', ba = '';
     it.forEach(x => {
       if (!x.hint || x.hint.length > 140) bl += x.match.slice(0, 30) + '|';
       if (x.hint2 && (x.hint2.length > 140 || !x.hint)) b2 += x.match.slice(0, 30) + '|';
       const qs = (idx[(x.subject || d.subject) + '|' + x.level + '|' + x.catalogTitle] || []).filter(q => normText(q.q) === normText(x.match));
       if (!qs.length) { bm += x.match.slice(0, 40) + '|'; return; }
+      qs.forEach(q => (Array.isArray(q.accept) ? q.accept : []).forEach(v => { const nv = normText(v); if (nv.length < 4 || answers(q).some(a => normText(a) === nv)) return; [x.hint, x.hint2].forEach(h => { if (h && (' ' + normText(h) + ' ').includes(' ' + nv + ' ')) ba += nv + '@' + x.match.slice(0, 30) + '|'; }); }));
       qs.forEach(q => answers(q).forEach(a => { const na = normText(a); if (na.length < 4) return; [x.hint, x.hint2].forEach(h => { if (h && (' ' + normText(h) + ' ').includes(' ' + na + ' ')) br += na + '@' + x.match.slice(0, 30) + '|'; }); }));
     });
     check(f + ' : ' + it.length + ' indices ≤140, hint2 seulement avec hint', !bl && !b2, bl + b2);
     check(f + ' : chaque match retrouve une question du pack', !bm, bm.slice(0, 300));
     check(f + ' : aucun indice ne contient la réponse', !br, br.slice(0, 300));
+    check(f + ' : aucun indice ne contient une variante acceptée (accept ≥ 4 car.)', !ba, ba.slice(0, 300));
   }
   const fixes = {};
   // jsdom : 2 matières au moins
@@ -36,8 +38,9 @@ const answers = q => { const a = q.answer; if (q.type === 'qcm') return [String(
     const qs = () => T.db.courses.filter(c => c.origin === 'pack' && c.subject === subj).flatMap(c => c.questions);
     const snap = () => qs().map(q => q.hint + '|' + q.hint2);
     const withHint = () => qs().filter(q => q.hint).length;
+    qs().forEach(q => { delete q.hint; delete q.hint2; }); // simule un chapitre importé avant l'arrivée des indices dans les packs
     const before = withHint(), had = qs().filter(q => q.hint).map(q => q.q + '|' + q.hint + '|' + q.hint2);
-    T.db.settings.fixesDone = [];
+    T.db.settings.fixesDone = []; T.db.settings.hintsDone = [];
     await T.applyCorrections();
     const after = withHint(), s1 = snap();
     fixes[subj] = after - before;
@@ -45,16 +48,31 @@ const answers = q => { const a = q.answer; if (q.type === 'qcm') return [String(
     check(subj + ' : indices appliqués (augmente, ≤ nb questions)', after > before && after <= qs().length, before + '>' + after);
     const now = new Set(qs().filter(q => q.hint).map(q => q.q + '|' + q.hint + '|' + q.hint2));
     check(subj + ' : questions avec indice existant inchangées', had.every(x => now.has(x)));
-    check(subj + ' : batch marqué fait', T.db.settings.fixesDone.includes('v329-hints-' + subj));
+    check(subj + ' : batch marqué fait', T.db.settings.hintsDone.includes('v329-hints-' + subj));
     await T.applyCorrections();
     check(subj + ' : second applyCorrections sans changement', JSON.stringify(snap()) === JSON.stringify(s1) && withHint() === after);
     check(subj + ' : aucune erreur JS', h.errors.length === 0, h.errors.join('|'));
+  }
+  // C1 : base vide -> lots appliqués (aucun cours) -> import tardif d'un pack : les indices sont dans le pack lui-même
+  {
+    const h = make({ store: { v: 2, settings: { level: '6e', apiKey: '', name: 'Léo', profileDone: true }, courses: [], cards: [], decks: [], activity: { days: [] } }, fetchImpl }), T = h.t; await h.wait(80);
+    await T.applyCorrections();
+    check('C1 : lots d\'indices marqués faits sur base vide', T.db.settings.hintsDone.some(x => /^v329-hints-/.test(x)));
+    const p = packs.find(x => x.f === '6e-francais.json');
+    T.importPack(p.d);
+    const all = T.db.courses.filter(c => c.origin === 'pack').flatMap(c => c.questions).filter(q => !q.audio);
+    const miss = all.filter(q => !q.hint);
+    check('C1 : import tardif -> indice sur chaque question non audio', all.length > 50 && miss.length <= 2, miss.length + '/' + all.length);
+    const nb = T.db.courses.length; T.importPack(p.d);
+    check('C1 : réimport sans doublon', T.db.courses.length === nb);
+    await T.applyCorrections();
+    check('C1 : applyCorrections après import ne change rien', all.filter(q => !q.hint).length === miss.length);
   }
   // couverture globale : tous les packs, tous les batches
   {
     const h = make({ store: { v: 2, settings: { level: '6e', apiKey: '', name: 'Léo', profileDone: true }, courses: [], cards: [], decks: [], activity: { days: [] } }, fetchImpl }), T = h.t; await h.wait(80);
     packs.forEach(p => T.importPack(p.d));
-    T.db.settings.fixesDone = [];
+    T.db.settings.fixesDone = []; T.db.settings.hintsDone = [];
     await T.applyCorrections();
     const all = T.db.courses.filter(c => c.origin === 'pack').flatMap(c => c.questions).filter(q => !q.audio);
     const miss = all.filter(q => !q.hint);

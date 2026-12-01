@@ -119,6 +119,7 @@ async function applyCorrections() {
   try { const r = await fetch('packs/corrections.json'); if (!r.ok) return 0; const j = await r.json(); list = j.fixes; batches = j.batches; } catch (e) { return 0; }
   if (!Array.isArray(list)) return 0;
   const done = db.settings.fixesDone = Array.isArray(db.settings.fixesDone) ? db.settings.fixesDone : [];
+  const hdone = db.settings.hintsDone = Array.isArray(db.settings.hintsDone) ? db.settings.hintsDone : []; // lots d'indices : clé séparée (un JS 3.28 les marquerait faits dans fixesDone sans les appliquer)
   let n = 0;
   const inChapter = (c, f) => c.origin === 'pack' && c.level === f.level && c.subject === f.subject && sameChapter(c, { subject: f.subject, level: f.level, catalogTitle: f.catalogTitle, title: f.catalogTitle });
   list.forEach(f => {
@@ -132,7 +133,9 @@ async function applyCorrections() {
   });
   /* lots d'explications réécrites : ne touche qu'aux explications courtes (< 15 car.), jamais à une explication déjà riche */
   for (const b of Array.isArray(batches) ? batches : []) {
-    if (!b || !b.id || !b.file || done.includes(b.id)) continue;
+    if (!b || !b.id || !b.file) continue;
+    const isH = /hints/.test(b.id);
+    if (isH ? hdone.includes(b.id) : done.includes(b.id)) continue;
     let d;
     try { const r = await fetch('packs/' + b.file); if (!r.ok) continue; d = await r.json(); } catch (e) { continue; }
     if (d && d.format === 'revizio-methods' && Array.isArray(d.items)) { /* leçons « méthode » : remplace la section Méthode, ajoute les exercices manquants (sans doublon) */
@@ -149,7 +152,7 @@ async function applyCorrections() {
     }
     if (d && d.format === 'revizio-hints' && Array.isArray(d.items)) { /* indices écrits : un niveau 1 et, au besoin, un niveau 2 ; jamais sur une question qui a déjà un indice */
       const hb = {};
-      d.items.forEach(it => { const k = (it.subject || d.subject) + '|' + it.level + '|' + it.catalogTitle; (hb[k] = hb[k] || new Map()).set(normText(it.match), it); });
+      d.items.forEach(it => { if (!it || !it.match) return; const k = (it.subject || d.subject) + '|' + it.level + '|' + it.catalogTitle; (hb[k] = hb[k] || new Map()).set(normText(it.match), it); });
       db.courses.filter(c => c.origin === 'pack').forEach(c => {
         const m = hb[c.subject + '|' + c.level + '|' + c.catalogTitle];
         if (!m) return;
@@ -162,11 +165,11 @@ async function applyCorrections() {
           n++;
         });
       });
-      done.push(b.id); continue;
+      hdone.push(b.id); continue;
     }
     if (!d || !Array.isArray(d.items)) continue;
     const by = {};
-    d.items.forEach(it => { const k = (it.subject || d.subject) + '|' + it.level + '|' + it.catalogTitle; (by[k] = by[k] || new Map()).set(normText(it.match), it); });
+    d.items.forEach(it => { if (!it || !it.match) return; const k = (it.subject || d.subject) + '|' + it.level + '|' + it.catalogTitle; (by[k] = by[k] || new Map()).set(normText(it.match), it); });
     db.courses.filter(c => c.origin === 'pack').forEach(c => {
       const m = by[c.subject + '|' + c.level + '|' + c.catalogTitle];
       if (!m) return;

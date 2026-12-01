@@ -144,7 +144,7 @@ function applyBackup(d, mode) {
     db.activity.xp = Math.max(db.activity.xp || 0, m.activity.xp || 0);
     takeSettings(!db.settings.profileDone && !!inc && !!inc.profileDone);
   }
-  if (res.courses) db.settings.fixesDone = []; // des chapitres anciens sont arrivés : on rejoue les corrections de contenu (sans effet si déjà à jour)
+  if (res.courses) { db.settings.fixesDone = []; db.settings.hintsDone = []; } // des chapitres anciens sont arrivés : on rejoue les corrections de contenu (sans effet si déjà à jour)
   save();
   return res;
 }
