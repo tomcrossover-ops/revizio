@@ -256,6 +256,61 @@
   {
    "id": "v329-hints-techno",
    "file": "fixes-hints-techno.json"
+  },
+  {
+   "id": "v331-hints-espagnol",
+   "file": "fixes-hints-espagnol.json",
+   "replace": true
+  },
+  {
+   "id": "v331-hints-francais",
+   "file": "fixes-hints-francais.json",
+   "replace": true
+  },
+  {
+   "id": "v331-hints-histgeo",
+   "file": "fixes-hints-histgeo.json",
+   "replace": true
+  },
+  {
+   "id": "v331-hints-italien",
+   "file": "fixes-hints-italien.json",
+   "replace": true
+  },
+  {
+   "id": "v331-hints-japonais",
+   "file": "fixes-hints-japonais.json",
+   "replace": true
+  },
+  {
+   "id": "v331-hints-langues",
+   "file": "fixes-hints-langues.json",
+   "replace": true
+  },
+  {
+   "id": "v331-hints-maths",
+   "file": "fixes-hints-maths.json",
+   "replace": true
+  },
+  {
+   "id": "v331-hints-physique",
+   "file": "fixes-hints-physique.json",
+   "replace": true
+  },
+  {
+   "id": "v331-hints-svt",
+   "file": "fixes-hints-svt.json",
+   "replace": true
+  },
+  {
+   "id": "v331-hints-techno",
+   "file": "fixes-hints-techno.json",
+   "replace": true
+  },
+  {
+   "id": "v331-hints-vietnamien",
+   "file": "fixes-hints-vietnamien.json",
+   "replace": true
   }
  ]
 }

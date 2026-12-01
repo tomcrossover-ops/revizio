@@ -157,11 +157,13 @@ async function applyCorrections() {
         const m = hb[c.subject + '|' + c.level + '|' + c.catalogTitle];
         if (!m) return;
         c.questions.forEach(q => {
-          if (q.audio || q.hint) return;
+          if (q.audio || (q.hint && !b.replace)) return;
           const it = m.get(normText(q.q));
           if (!it || !it.hint) return;
-          q.hint = clip(String(it.hint), 140);
-          if (it.hint2) q.hint2 = clip(String(it.hint2), 140);
+          const h1 = clip(String(it.hint), 140), h2 = it.hint2 ? clip(String(it.hint2), 140) : undefined;
+          if (q.hint === h1 && q.hint2 === h2) return; /* déjà à jour : pas de changement compté */
+          q.hint = h1; /* lot « replace » : les indices réécrits remplacent ceux d'une version antérieure (seulement les questions listées) */
+          if (h2) q.hint2 = h2; else delete q.hint2;
           n++;
         });
       });
