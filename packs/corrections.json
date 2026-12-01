@@ -220,6 +220,26 @@
   {
    "id": "v329-hints-maths",
    "file": "fixes-hints-maths.json"
+  },
+  {
+   "id": "v329-hints-espagnol",
+   "file": "fixes-hints-espagnol.json"
+  },
+  {
+   "id": "v329-hints-italien",
+   "file": "fixes-hints-italien.json"
+  },
+  {
+   "id": "v329-hints-japonais",
+   "file": "fixes-hints-japonais.json"
+  },
+  {
+   "id": "v329-hints-langues",
+   "file": "fixes-hints-langues.json"
+  },
+  {
+   "id": "v329-hints-vietnamien",
+   "file": "fixes-hints-vietnamien.json"
   }
  ]
 }
