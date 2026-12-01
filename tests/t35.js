@@ -50,5 +50,17 @@ const answers = q => { const a = q.answer; if (q.type === 'qcm') return [String(
     check(subj + ' : second applyCorrections sans changement', JSON.stringify(snap()) === JSON.stringify(s1) && withHint() === after);
     check(subj + ' : aucune erreur JS', h.errors.length === 0, h.errors.join('|'));
   }
+  // couverture globale : tous les packs, tous les batches
+  {
+    const h = make({ store: { v: 2, settings: { level: '6e', apiKey: '', name: 'Léo', profileDone: true }, courses: [], cards: [], decks: [], activity: { days: [] } }, fetchImpl }), T = h.t; await h.wait(80);
+    packs.forEach(p => T.importPack(p.d));
+    T.db.settings.fixesDone = [];
+    await T.applyCorrections();
+    const all = T.db.courses.filter(c => c.origin === 'pack').flatMap(c => c.questions).filter(q => !q.audio);
+    const miss = all.filter(q => !q.hint);
+    console.log('couverture globale : ' + (all.length - miss.length) + ' avec indice / ' + all.length + ' ; sans indice : ' + miss.length);
+    miss.slice(0, 10).forEach(q => console.log('  sans indice : ' + String(q.q).slice(0, 80)));
+    check('couverture globale : ≤ 5 questions sans indice (hors audio)', miss.length <= 5, miss.length + '/' + all.length);
+  }
   done();
 })();

@@ -240,6 +240,22 @@
   {
    "id": "v329-hints-vietnamien",
    "file": "fixes-hints-vietnamien.json"
+  },
+  {
+   "id": "v329-hints-histgeo",
+   "file": "fixes-hints-histgeo.json"
+  },
+  {
+   "id": "v329-hints-physique",
+   "file": "fixes-hints-physique.json"
+  },
+  {
+   "id": "v329-hints-svt",
+   "file": "fixes-hints-svt.json"
+  },
+  {
+   "id": "v329-hints-techno",
+   "file": "fixes-hints-techno.json"
   }
  ]
 }
