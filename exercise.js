@@ -127,11 +127,12 @@ function renderExercise(q, body, done, opts = {}) {
     hintBox.querySelector('#hintb').onclick = showHint;
   };
   const showHint = () => { /* niveau 1 ; le niveau 2 (q.hint2) n'existe que derrière un indice écrit */
-    hinted = true; hintBox.innerHTML = `<div class="explain">💡 ${esc(hint)}</div>`;
+    hinted = true; hintBox.setAttribute('role', 'status'); hintBox.innerHTML = `<div class="explain">💡 ${esc(hint)}</div>`; // annoncé aux lecteurs d'écran
     if (q.hint && q.hint2) {
       hintBox.insertAdjacentHTML('beforeend', `<button type="button" class="ghost small" id="hintb2">💡 Un indice de plus</button>`);
-      hintBox.querySelector('#hintb2').onclick = () => { hintBox.querySelector('#hintb2').remove(); hintBox.insertAdjacentHTML('beforeend', `<div class="explain">💡 ${esc(q.hint2)}</div>`); };
-    }
+      hintBox.querySelector('#hintb2').onclick = () => { hintBox.querySelector('#hintb2').remove(); hintBox.insertAdjacentHTML('beforeend', `<div class="explain">💡 ${esc(q.hint2)}</div>`); hintBox.tabIndex = -1; hintBox.focus(); };
+      hintBox.querySelector('#hintb2').focus(); // le bouton 💡 vient d'être remplacé : le focus ne se perd pas
+    } else { hintBox.tabIndex = -1; hintBox.focus(); }
   };
   const retry = msg => { const n = body.querySelector('#fb'); if (n) n.innerHTML = `<span class="soft">${msg}</span>`; };
   const failMsg = '<span class="soft">Pas tout à fait. Essaie encore, tu peux t\'aider de l\'indice.</span>';
@@ -184,6 +185,7 @@ function renderExercise(q, body, done, opts = {}) {
     kb = e => { // clavier : 1 à 4 (ou A à D) pour choisir, Entrée pour valider
       if (!body.isConnected) { document.removeEventListener('keydown', kb); return; }
       if (e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test((e.target || {}).tagName || '')) return;
+      if (e.key === 'Enter' && e.target && e.target.closest && e.target.closest('#hintb,#hintb2')) return; // Entrée sur 💡 : afficher l'indice, pas valider
       const n = /^[1-8]$/.test(e.key) ? +e.key - 1 : LET.indexOf(String(e.key).toUpperCase());
       if (e.key.length === 1 && n >= 0 && n < chs.length) { pick(n); e.preventDefault(); } else if (e.key === 'Enter' && sel >= 0 && !over) { okb.click(); e.preventDefault(); }
     };
@@ -195,6 +197,7 @@ function renderExercise(q, body, done, opts = {}) {
   /* --- Réponse courte « à l'ancienne » (pas de variantes connues) : l'élève s'auto-corrige --- */
   if (!autoChecked(q) && q.type === 'short') {
     body.innerHTML = `<input id="ans" placeholder="Ta réponse…" autocomplete="off"><button id="chk" style="margin-top:10px;width:100%">Vérifier</button>`;
+    addHint(); if (hint) body.insertBefore(hintBox, document.getElementById('chk')); // M4 : l'indice reste proposé sans variantes d'accept
     document.getElementById('chk').onclick = () => {
       const mine = document.getElementById('ans').value.trim(); tries = 1;
       body.innerHTML = `<div class="card"><div class="muted">Ta réponse</div>${esc(mine) || '<i>(vide)</i>'}<div class="muted" style="margin-top:8px">Réponse attendue</div><b>${esc(q.answer)}</b></div>
