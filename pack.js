@@ -120,6 +120,7 @@ async function applyCorrections() {
   if (!Array.isArray(list)) return 0;
   const done = db.settings.fixesDone = Array.isArray(db.settings.fixesDone) ? db.settings.fixesDone : [];
   const hdone = db.settings.hintsDone = Array.isArray(db.settings.hintsDone) ? db.settings.hintsDone : []; // lots d'indices : clé séparée (un JS 3.28 les marquerait faits dans fixesDone sans les appliquer)
+  const gdone = db.settings.guidesDone = Array.isArray(db.settings.guidesDone) ? db.settings.guidesDone : []; // lots de guides : clé séparée, comme les indices
   let n = 0;
   const inChapter = (c, f) => c.origin === 'pack' && c.level === f.level && c.subject === f.subject && sameChapter(c, { subject: f.subject, level: f.level, catalogTitle: f.catalogTitle, title: f.catalogTitle });
   list.forEach(f => {
@@ -134,8 +135,8 @@ async function applyCorrections() {
   /* lots d'explications réécrites : ne touche qu'aux explications courtes (< 15 car.), jamais à une explication déjà riche */
   for (const b of Array.isArray(batches) ? batches : []) {
     if (!b || !b.id || !b.file) continue;
-    const isH = /hints/.test(b.id);
-    if (isH ? hdone.includes(b.id) : done.includes(b.id)) continue;
+    const isH = /hints/.test(b.id), isG = /guides/.test(b.id);
+    if (isG ? gdone.includes(b.id) : isH ? hdone.includes(b.id) : done.includes(b.id)) continue;
     let d;
     try { const r = await fetch('packs/' + b.file); if (!r.ok) continue; d = await r.json(); } catch (e) { continue; }
     if (d && d.format === 'revizio-methods' && Array.isArray(d.items)) { /* leçons « méthode » : remplace la section Méthode, ajoute les exercices manquants (sans doublon) */
@@ -149,6 +150,17 @@ async function applyCorrections() {
         });
       });
       done.push(b.id); continue;
+    }
+    if (d && d.format === 'revizio-guides' && Array.isArray(d.items)) { /* guides : ajoutés aux chapitres installés si l'énoncé est absent ; rien n'est remplacé ni retiré */
+      const gb = {};
+      d.items.forEach(it => { if (!it || !it.question || !it.level || !it.catalogTitle) return; const k = (it.subject || d.subject) + '|' + it.level + '|' + it.catalogTitle; (gb[k] = gb[k] || []).push(it); });
+      db.courses.filter(c => c.origin === 'pack').forEach(c => {
+        const its = gb[c.subject + '|' + c.level + '|' + c.catalogTitle];
+        if (!its) return;
+        const have = new Set(c.questions.map(q => normText(q.q)));
+        its.forEach(it => normQuestions([it.question]).forEach(q => { if (q.type !== 'guide' || have.has(normText(q.q))) return; c.questions.push(q); have.add(normText(q.q)); n++; }));
+      });
+      gdone.push(b.id); continue;
     }
     if (d && d.format === 'revizio-hints' && Array.isArray(d.items)) { /* indices écrits : un niveau 1 et, au besoin, un niveau 2 ; jamais sur une question qui a déjà un indice */
       const hb = {};
