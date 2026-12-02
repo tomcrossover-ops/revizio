@@ -124,8 +124,8 @@ function pickTrain(c, n) {
   if (fresh.length >= Math.min(n, pool.length)) pool = fresh; // on évite de reposer les mêmes questions
   const weak = new Set(weakQuestions(c).map(qid));
   pool = uniqueQs(shuffle(pool));
-  const picked = pool.filter(q => weak.has(qid(q))).slice(0, Math.ceil(n / 2));
-  pool.forEach(q => { if (picked.length < n && !picked.includes(q)) picked.push(q); });
+  const first = pool.filter(q => weak.has(qid(q))).slice(0, Math.ceil(n / 2));
+  const picked = capGuides(first.concat(pool.filter(q => !first.includes(q))), n).slice(0, n);
   // varier les formats : on évite deux fois le même type de suite quand c'est possible
   const out = []; let lastType = '';
   const rest = shuffle(picked);

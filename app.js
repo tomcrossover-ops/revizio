@@ -470,7 +470,7 @@ function viewQuiz(id, mode) {
       const last = new Set(c.lastBilan || []), fresh = c.questions.filter(q => !last.has(qid(q)));
       pool = fresh.length >= Math.min(BILAN_MIN, c.questions.length) ? fresh : c.questions;
     }
-    qs = (mode === 'weak' || mode === 'missed' ? uniqueQs(shuffle(pool)).slice(0, 10) : pickWithMethod(pool, BILAN_MAX)).map(q => ({ q, c }));
+    qs = (mode === 'weak' || mode === 'missed' ? capGuides(uniqueQs(shuffle(pool)), 10).slice(0, 10) : pickWithMethod(pool, BILAN_MAX)).map(q => ({ q, c }));
     if (!mode) c.lastBilan = qs.map(x => qid(x.q));
   }
   if (!qs || !qs.length) { toast(mini ? 'Aucune question fragile à retravailler, bravo !' : 'Pas de questions pour ce cours.'); location.hash = mini ? '#/daily' : '#/'; return; }

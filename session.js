@@ -24,7 +24,7 @@ function pickExercises(k, avoid = new Set()) {
   }).filter(p => p.qs.length);
   // priorité aux matières des prochains jours de cours
   const prio = prepSubjects(); pools.sort((a, b) => { const r = x => { const i = prio.indexOf(x.c.subject); return i < 0 ? 99 : i; }; return r(a) - r(b); });
-  const out = [], seenK = new Set(); let lastType = '';
+  const out = [], seenK = new Set(), deferred = [], gCap = Math.max(1, Math.floor(k / 3)); let lastType = '', nGuide = 0;
   while (out.length < k && pools.some(p => p.qs.length)) {
     let moved = false;
     for (const p of pools) {
@@ -34,10 +34,12 @@ function pickExercises(k, avoid = new Set()) {
       const q = p.qs.splice(j < 0 ? 0 : j, 1)[0];
       moved = true;
       if (seenK.has(qKey(q))) continue; // même question (ou même audio) déjà dans la séance
-      seenK.add(qKey(q)); out.push({ kind: 'ex', q, c: p.c }); lastType = q.type;
+      if (q.type === 'guide' && nGuide >= gCap) { deferred.push({ kind: 'ex', q, c: p.c }); continue; } // plafond de guides (cf. capGuides)
+      seenK.add(qKey(q)); out.push({ kind: 'ex', q, c: p.c }); lastType = q.type; if (q.type === 'guide') nGuide++;
     }
     if (!moved) break;
   }
+  deferred.forEach(x => { if (out.length < k && !seenK.has(qKey(x.q))) { seenK.add(qKey(x.q)); out.push(x); } }); // pas assez d'autres questions : on complète avec des guides
   return out;
 }
 /* Nouvelle notion : une partie de leçon pas encore vue en séance + une question sur ce cours */

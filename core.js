@@ -48,8 +48,17 @@ const tagChip = k => `<span class="chip">${esc(TAGS[k] || TAGS.definition)}</spa
 const kNorm = s => String(s ?? '').toLowerCase().normalize('NFC').replace(/[\s.,;:!?'"«»]+/g, ' ').trim(); // garde les symboles, exposants et caractères non latins
 /* Bilan : au moins 3 questions de méthode (quand le chapitre en a), le reste tiré au hasard */
 const isMethodQ = q => /^méthode/.test(q.skill || '');
+/* Plafond de guides par série : au plus max/3 (1 au minimum), ordre conservé ; si la liste entière tient dans la série (pas assez de questions pour écarter des guides), on la garde entière. */
+function capGuides(list, max) {
+  const cap = Math.max(1, Math.floor(max / 3)), isG = q => q && q.type === 'guide';
+  if (!list.some(isG)) return list;
+  let n = 0; const extra = [];
+  list.forEach(q => { if (isG(q) && ++n > cap) extra.push(q); });
+  const need = list.length <= max ? extra.length : 0, /* tout le chapitre est demandé : rien à écarter */ back = new Set(extra.slice(0, need)), drop = new Set(extra.slice(need));
+  return list.filter(q => !drop.has(q) || back.has(q));
+}
 function pickWithMethod(list, max) {
-  const u = uniqueQs(shuffle(list)), m = u.filter(isMethodQ).slice(0, Math.min(3, max)), rest = u.filter(q => !m.includes(q));
+  const u = capGuides(uniqueQs(shuffle(list)), max), m = u.filter(isMethodQ).slice(0, Math.min(3, max)), rest = u.filter(q => !m.includes(q));
   return shuffle(m.concat(rest.slice(0, Math.max(0, max - m.length))));
 }
 const qKey = q => q.audio ? 'a:' + kNorm(q.audio) : q.type === 'repete' ? 'a:' + kNorm(q.answer) : (q.type === 'assoc' ? kNorm(q.q) + '|' + kNorm(JSON.stringify(q.pairs)) : q.type === 'ordre' ? kNorm(q.q) + '|' + kNorm(JSON.stringify(q.items)) : kNorm(q.q));
