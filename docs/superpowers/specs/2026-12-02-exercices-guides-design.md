@@ -45,8 +45,8 @@ Tom (parent de l'élève) constate que l'appli fait reconnaître, pas pratiquer 
 - `opts.mode` : `'bilan'` seulement pour le « Bilan de compétence » complet (app.js, `!mini && !mode`) ; tout le reste (Entraînement, séance, mini-quiz, quiz ciblé, questions ratées) = apprentissage — **mon choix** (à ajuster).
 - Apprentissage : étape par étape ; une étape fausse affiche `why` et la bonne réponse, puis on continue ; l'étape finale est une saisie comme `trous`/`short` (réutiliser le code de vérification existant, mêmes `accept`, mêmes tentatives).
 - Bilan : seule la saisie finale ; à la correction, les étapes sont montrées avec la bonne option cochée.
-- Résultat : `done(ok, {tries, stepErrors:[indices]})`. **ok = tout juste du premier coup** (étapes et réponse finale), cohérent avec `tries === 1` des autres types ; en bilan, ok = réponse finale juste.
-- Les étapes fautives alimentent le message « Erreur fréquente » existant (`pitfall`) et le bilan par compétence (`skill`) sans autre changement.
+- Résultat : `done(ok, {tries, stepErrors:[indices]})`. **Décision de Tom (option 2) : `ok` = réponse finale juste du premier coup, dans les deux modes** (cohérent avec `tries === 1` des autres types, scores comparables). Les étapes fausses ne changent pas la note : elles servent uniquement au diagnostic affiché (« tu as buté sur le temps »).
+- Les étapes fautives (`stepErrors`) alimentent le message « Erreur fréquente » existant (`pitfall`) et le bilan par compétence (`skill`) sans autre changement.
 
 ### Contenu et validation (packsrc)
 - Écrit par lots d'agents (comme les indices) dans `overrides/guides-<niveau>-francais.json`, compilé par `build.js` **deux fois** : (a) dans les packs, pour les nouveaux imports ; (b) dans de nouveaux lots `format:'revizio-guides'` de `corrections.json` (appliqués une fois, suivis comme `hintsDone`), pour les chapitres déjà installés sur l'appareil de l'élève. Les lots ajoutent seulement les guides absents (clé = énoncé normalisé), sans jamais écraser ni supprimer. **Mon choix.**
