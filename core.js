@@ -199,7 +199,7 @@ function guessTemplate(c) {
 const dedupe = (list, keyOf) => { const seen = new Set(); return list.filter(x => { const k = keyOf(x); if (seen.has(k)) return false; seen.add(k); return true; }); };
 const rawKey = v => String(v ?? '').toLowerCase().replace(/\s+/g, ' ').trim(); // garde les symboles : « 2+2 » ≠ « 2×2 »
 const cardKey = c => rawKey(c.front) + '|' + rawKey(c.back);
-const questionKey = q => { const { id, explanation, hint, hint2, level, skill, pitfall, ...rest } = q; return JSON.stringify(rest, (k, v) => typeof v === 'string' ? rawKey(v) : v); };
+const questionKey = q => { if (q.type === 'guide') return 'guide|' + rawKey(q.q); const { id, explanation, hint, hint2, level, skill, pitfall, ...rest } = q; return JSON.stringify(rest, (k, v) => typeof v === 'string' ? rawKey(v) : v); };
 function normCards(list, ctx) {
   return dedupe((list || []).map(c => {
     if (!c || !c.q || !c.a) return null;
@@ -425,6 +425,18 @@ function normQuestions(list) {
     if (SPEECH_LANGS.includes(q.lang)) { meta.lang = q.lang; if (typeof q.audio === 'string' && q.audio.trim()) { meta.audio = clip(q.audio.trim(), 120); if (q.ecoute) meta.ecoute = true; } }
     const accept = Array.isArray(q.accept) ? q.accept.map(x => clip(String(x), 60)).filter(Boolean).slice(0, 4) : [];
     const expl = q.explanation || '';
+    if (q.type === 'guide') {
+      /* Exercice guidé : 2 à 5 étapes à choix, puis réponse finale saisie ; un guide n'a pas d'indices (hint/hint2 ignorés) */
+      if (!Array.isArray(q.steps) || q.steps.length < 2 || q.steps.length > 5 || !String(q.answer ?? '').trim()) return null;
+      const steps = q.steps.map(s => {
+        if (!s || !Array.isArray(s.choices) || s.choices.length < 2 || s.choices.length > 5) return null;
+        if (!Number.isInteger(s.answer) || s.answer < 0 || s.answer >= s.choices.length) return null;
+        return { ask: clip(s.ask, 90), choices: s.choices.map(c => clip(c, 40)), answer: s.answer, why: clip(s.why, 140) };
+      });
+      if (steps.some(s => !s)) return null;
+      const { hint, hint2, ...gmeta } = meta;
+      return { id: uid(), type: 'guide', q: q.q, steps, answer: String(q.answer).trim(), accept, explanation: expl, ...gmeta };
+    }
     if (q.type === 'qcm' && Array.isArray(q.choices) && q.choices.length >= 2) {
       const idx = Number.isInteger(q.answer) ? q.answer : 0;
       return { id: uid(), type: 'qcm', q: q.q, choices: q.choices.map(String), answer: Math.min(Math.max(idx, 0), q.choices.length - 1), explanation: expl, ...meta };

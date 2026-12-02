@@ -3,7 +3,7 @@
    renderExercise(q, body, done) dessine l'exercice dans `body` et appelle done(ok, {tries, hint}) quand l'élève a fini. */
 'use strict';
 
-const EX_LABEL = { qcm: 'QCM', short: 'Réponse courte', trous: 'Texte à trous', calcul: 'Calcul mental', assoc: 'Association', ordre: 'Classement', repete: 'Prononciation' };
+const EX_LABEL = { qcm: 'QCM', short: 'Réponse courte', trous: 'Texte à trous', calcul: 'Calcul mental', assoc: 'Association', ordre: 'Classement', repete: 'Prononciation', guide: 'Exercice guidé' };
 const exLabel = q => (q.ecoute ? '🎧 Écoute · ' : '') + (EX_LABEL[q.type] || '');
 const EX_TRIES = 2; // tentatives pour les réponses saisies, l'association et le classement
 
