@@ -80,5 +80,45 @@ const answers = q => { const a = q.answer; if (q.type === 'qcm') return [String(
     miss.slice(0, 10).forEach(q => console.log('  sans indice : ' + String(q.q).slice(0, 80)));
     check('couverture globale : ≤ 5 questions sans indice (hors audio)', miss.length <= 5, miss.length + '/' + all.length);
   }
+  // Guides des packs : contrôle générique (structure via normQuestions, fuite, doublons d'énoncé) + cas négatifs synthétiques
+  {
+    const hG = make({ store: { v: 2, settings: { level: '6e', apiKey: '', name: 'Léo', profileDone: true }, courses: [], cards: [], decks: [], activity: { days: [] } }, fetchImpl }), TG = hG.t; await hG.wait(80);
+    const wholeWord = (txt, a) => { const na = normText(a); return na.length >= 4 && (' ' + normText(txt) + ' ').includes(' ' + na + ' '); };
+    // renvoie la liste des problèmes d'un guide ; seen = Set des normText(q) déjà vus dans le chapitre
+    const guideProblems = (q, seen) => {
+      const pb = [];
+      if (!q || q.type !== 'guide') return ['pas un guide'];
+      if (TG.normQuestions([JSON.parse(JSON.stringify(q))]).length !== 1) pb.push('rejeté par normQuestions');
+      const st = Array.isArray(q.steps) ? q.steps : [];
+      st.forEach((s, i) => {
+        if (!String(s && s.ask || '').trim()) pb.push('étape ' + (i + 1) + ' : ask vide'); else if (s.ask.length > 90) pb.push('étape ' + (i + 1) + ' : ask > 90');
+        if (!String(s && s.why || '').trim()) pb.push('étape ' + (i + 1) + ' : why vide'); else if (s.why.length > 140) pb.push('étape ' + (i + 1) + ' : why > 140');
+        const ch = Array.isArray(s && s.choices) ? s.choices : [];
+        if (ch.some(c => !String(c).trim())) pb.push('étape ' + (i + 1) + ' : choix vide');
+        if (new Set(ch.map(normText)).size !== ch.length) pb.push('étape ' + (i + 1) + ' : choix identiques');
+        if (ch.some(c => String(c).length > 40)) pb.push('étape ' + (i + 1) + ' : choix > 40');
+      });
+      const finals = [q.answer, ...(Array.isArray(q.accept) ? q.accept : [])].filter(x => typeof x === 'string');
+      st.forEach((s, i) => finals.forEach(a => [s && s.ask, s && s.why, ...((s && s.choices) || [])].forEach(t => { if (typeof t === 'string' && wholeWord(t, a)) pb.push('étape ' + (i + 1) + ' : fuite de « ' + a + ' »'); })));
+      const k = normText(q.q); if (seen) { if (seen.has(k)) pb.push('énoncé en double'); seen.add(k); }
+      return pb;
+    };
+    const ok = { type: 'guide', q: 'Les enfants ___ (jouer) dans la cour hier.', steps: [{ ask: 'Quel est le sujet du verbe ?', choices: ['les enfants', 'la cour'], answer: 0, why: 'Le sujet répond à « qui est-ce qui ? ».' }, { ask: 'Quel temps indique « hier » ?', choices: ['le présent', "l'imparfait"], answer: 1, why: 'Hier, c\'est le passé : on décrit une action qui durait.' }], answer: 'jouaient', accept: [], explanation: 'Sujet pluriel, imparfait : jou-aient.' };
+    const mk = o => Object.assign(JSON.parse(JSON.stringify(ok)), o);
+    check('guides : guide synthétique valide accepté', guideProblems(ok, new Set()).length === 0, guideProblems(ok, new Set()).join('|'));
+    check('guides : fuite de la réponse dans un choix détectée', guideProblems(mk({ steps: [{ ...ok.steps[0], choices: ['jouaient', 'la cour'] }, ok.steps[1]] }), new Set()).some(x => /fuite/.test(x)));
+    check('guides : fuite de la réponse dans un why détectée', guideProblems(mk({ steps: [ok.steps[0], { ...ok.steps[1], why: 'On écrit jouaient ici.' }] }), new Set()).some(x => /fuite/.test(x)));
+    check('guides : fuite d\'une variante acceptée détectée', guideProblems(mk({ accept: ['jouèrent'], steps: [{ ...ok.steps[0], ask: 'Écris jouèrent ?' }, ok.steps[1]] }), new Set()).some(x => /fuite/.test(x)));
+    { const seen = new Set(); guideProblems(ok, seen); check('guides : énoncé en double détecté', guideProblems(mk({ q: 'Les enfants ___ (jouer) dans la cour, hier !' }), seen).includes('énoncé en double')); }
+    check('guides : étape à choix identiques détectée', guideProblems(mk({ steps: [{ ...ok.steps[0], choices: ['Le présent', 'le  présent'] }, ok.steps[1]] }), new Set()).some(x => /identiques/.test(x)));
+    check('guides : ask vide détecté', guideProblems(mk({ steps: [{ ...ok.steps[0], ask: '  ' }, ok.steps[1]] }), new Set()).some(x => /ask vide/.test(x)));
+    check('guides : une seule étape rejetée', guideProblems(mk({ steps: [ok.steps[0]] }), new Set()).includes('rejeté par normQuestions'));
+    // packs réels : tous les guides des packs français (vacuous tant qu'aucun contenu)
+    let nG = 0, badG = '';
+    packs.filter(p => /-francais\.json$/.test(p.f)).forEach(p => p.d.courses.forEach(c => { const seen = new Set(); (c.questions || []).forEach(q => { if (q.type === 'guide') nG++; const pb = q.type === 'guide' ? guideProblems(q, seen) : (seen.add(normText(q.q)), []); if (pb.length) badG += p.f + '|' + c.catalogTitle + '|' + String(q.q).slice(0, 30) + ' : ' + pb.join(',') + '\n'; }); }));
+    console.log('guides dans les packs français : ' + nG);
+    check('guides des packs : structure, fuite, énoncés uniques', !badG, badG.slice(0, 600));
+    check('guides : aucune erreur JS', hG.errors.length === 0, hG.errors.join('|'));
+  }
   done();
 })();
