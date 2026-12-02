@@ -60,7 +60,7 @@ const answers = q => { const a = q.answer; if (q.type === 'qcm') return [String(
     check('C1 : lots d\'indices marqués faits sur base vide', T.db.settings.hintsDone.some(x => /^v329-hints-/.test(x)));
     const p = packs.find(x => x.f === '6e-francais.json');
     T.importPack(p.d);
-    const all = T.db.courses.filter(c => c.origin === 'pack').flatMap(c => c.questions).filter(q => !q.audio);
+    const all = T.db.courses.filter(c => c.origin === 'pack').flatMap(c => c.questions).filter(q => !q.audio && q.type !== 'guide');
     const miss = all.filter(q => !q.hint);
     check('C1 : import tardif -> indice sur chaque question non audio', all.length > 50 && miss.length <= 2, miss.length + '/' + all.length);
     const nb = T.db.courses.length; T.importPack(p.d);
@@ -74,7 +74,7 @@ const answers = q => { const a = q.answer; if (q.type === 'qcm') return [String(
     packs.forEach(p => T.importPack(p.d));
     T.db.settings.fixesDone = []; T.db.settings.hintsDone = [];
     await T.applyCorrections();
-    const all = T.db.courses.filter(c => c.origin === 'pack').flatMap(c => c.questions).filter(q => !q.audio);
+    const all = T.db.courses.filter(c => c.origin === 'pack').flatMap(c => c.questions).filter(q => !q.audio && q.type !== 'guide');
     const miss = all.filter(q => !q.hint);
     console.log('couverture globale : ' + (all.length - miss.length) + ' avec indice / ' + all.length + ' ; sans indice : ' + miss.length);
     miss.slice(0, 10).forEach(q => console.log('  sans indice : ' + String(q.q).slice(0, 80)));
@@ -117,6 +117,8 @@ const answers = q => { const a = q.answer; if (q.type === 'qcm') return [String(
     let nG = 0, badG = '';
     packs.filter(p => /-francais\.json$/.test(p.f)).forEach(p => p.d.courses.forEach(c => { const seen = new Set(); (c.questions || []).forEach(q => { if (q.type === 'guide') nG++; const pb = q.type === 'guide' ? guideProblems(q, seen) : (seen.add(normText(q.q)), []); if (pb.length) badG += p.f + '|' + c.catalogTitle + '|' + String(q.q).slice(0, 30) + ' : ' + pb.join(',') + '\n'; }); }));
     console.log('guides dans les packs français : ' + nG);
+    const cnt = f => { const d = packs.find(p => p.f === f); return d ? d.d.courses.reduce((n, c) => n + (c.questions || []).filter(q => q.type === 'guide').length, 0) : 0; };
+    check('guides pilotes : CM2 >= 72 et 6e >= 83 contrôlés (non vacuous)', cnt('CM2-francais.json') >= 72 && cnt('6e-francais.json') >= 83, cnt('CM2-francais.json') + '/' + cnt('6e-francais.json'));
     check('guides des packs : structure, fuite, énoncés uniques', !badG, badG.slice(0, 600));
     check('guides : aucune erreur JS', hG.errors.length === 0, hG.errors.join('|'));
   }

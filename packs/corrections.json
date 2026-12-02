@@ -311,6 +311,14 @@
    "id": "v331-hints-vietnamien",
    "file": "fixes-hints-vietnamien.json",
    "replace": true
+  },
+  {
+   "id": "v333-guides-6e",
+   "file": "fixes-guides-6e.json"
+  },
+  {
+   "id": "v333-guides-CM2",
+   "file": "fixes-guides-CM2.json"
   }
  ]
 }
