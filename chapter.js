@@ -144,7 +144,7 @@ function viewTrain(id, mode) {
   let qs;
   if (target) {
     const weak = uniqueQs(shuffle(weakQuestions(c))), last = new Set(c.lastTrain || []), fresh = weak.filter(q => !last.has(qid(q)));
-    qs = (fresh.length >= 3 ? fresh : weak).slice(0, TARGET_N);
+    qs = capGuides(fresh.length >= 3 ? fresh : weak, TARGET_N).slice(0, TARGET_N);
   } else qs = pickTrain(c, TRAIN_N);
   if (!qs.length) { toast(target ? 'Aucune notion fragile : bravo !' : 'Pas de questions pour ce chapitre.'); location.hash = '#/course/' + id; return; }
   c.lastTrain = qs.map(qid);

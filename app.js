@@ -461,7 +461,7 @@ function viewDaily() {
 function viewQuiz(id, mode) {
   const mini = id === 'mini', c = mini ? null : getCourse(id);
   let qs;
-  if (mini) qs = uniqueQs(shuffle(smartPlan().questions), x => x.q);
+  if (mini) qs = capGuides(uniqueQs(shuffle(smartPlan().questions), x => x.q), SMART_QUESTIONS - 1, x => x.q); // séance : plafond de guides (max réduit d'un cran : smartPlan a déjà tronqué à SMART_QUESTIONS, sinon la liste entière « tient » et rien n'est écarté)
   else if (c) {
     let pool;
     if (mode === 'weak') pool = weakQuestions(c);

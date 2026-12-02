@@ -49,8 +49,8 @@ const kNorm = s => String(s ?? '').toLowerCase().normalize('NFC').replace(/[\s.,
 /* Bilan : au moins 3 questions de méthode (quand le chapitre en a), le reste tiré au hasard */
 const isMethodQ = q => /^méthode/.test(q.skill || '');
 /* Plafond de guides par série : au plus max/3 (1 au minimum), ordre conservé ; si la liste entière tient dans la série (pas assez de questions pour écarter des guides), on la garde entière. */
-function capGuides(list, max) {
-  const cap = Math.max(1, Math.floor(max / 3)), isG = q => q && q.type === 'guide';
+function capGuides(list, max, get = x => x) {
+  const cap = Math.max(1, Math.floor(max / 3)), isG = x => { const q = get(x); return q && q.type === 'guide'; };
   if (!list.some(isG)) return list;
   let n = 0; const extra = [];
   list.forEach(q => { if (isG(q) && ++n > cap) extra.push(q); });

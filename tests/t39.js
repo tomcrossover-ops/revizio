@@ -18,12 +18,20 @@ const store = () => ({ v: 2, settings: { level: '5e', apiKey: '', name: 'Léo' }
   check('3 guides + 1 trous demandant 4 : les 4', small.length === 4 && nG(small) === 3 && uniq(small), small.length);
   const only = T.pickWithMethod(G(6), 6);
   check('guides seuls : série non vidée', only.length === 6);
-  const nog = Tr(5); check('sans guide : inchangé', T.capGuides(nog, 4) === nog || (T.capGuides(nog, 4).length === 5));
+  const nog = Tr(5), ngo = T.capGuides(nog, 4); check('sans guide : inchangé (ordre et questions conservés)', ngo.length === 5 && ngo.every((q, i) => q === nog[i]));
   const cg = T.capGuides(G(9).concat(Tr(9)), 9); check('capGuides garde ≤3 guides en gardant l\'ordre', nG(cg.slice(0, 9)) <= 3);
   // séance
   T.db.courses.push({ id: 'cc', title: 'x', subject: 'maths', questions: G(12).concat(Tr(6)), skills: {}, lastTrain: [] });
   let ws = 0, sd = true;
   for (let i = 0; i < 40; i++) { const s = T.pickExercises(6); ws = Math.max(ws, nG(s.map(x => x.q))); sd = sd && uniq(s.map(x => x.q)) && s.length === 6; }
   check('pickExercises(6) : au plus 2 guides, série pleine, sans doublon', ws <= 2 && sd, ws);
+  // exercices ciblés : 5 guides fragiles + 2 trous fragiles -> au plus 1 guide
+  const wk = G(5).concat(Tr(2)); T.db.courses.push({ id: 'tg', title: 'y', subject: 'maths', questions: wk, skills: {}, mistakes: wk.map(q => ({ q: q.q })), lastTrain: [] });
+  await h.go('#/train/tg/target');
+  const lt = T.db.courses.find(c => c.id === 'tg').lastTrain, ltq = wk.filter(q => lt.includes(q.id || q.q));
+  check('ciblés : au plus 1 guide quand il y a d\'autres questions', ltq.length >= 2 && nG(ltq) <= 1, lt.join());
+  // mini-quiz : items {q, c}
+  const items = G(4).concat(Tr(1)).map(q => ({ q, c: { id: 'z' } })), mq = T.capGuides(items, 4, x => x.q);
+  check('mini-quiz {q,c} : au plus 1 guide, trous conservé', mq.filter(x => x.q.type === 'guide').length === 1 && mq.some(x => x.q.type === 'trous'));
   done();
 })();
