@@ -141,7 +141,7 @@ function viewSession() {
   const cardStep = st => {
     const { card, dir } = st, sd = sides(card, dir);
     $app.innerHTML = `${head(st)}
-      <div class="card flash vis" style="--sc:${subj(card.subject).color}"><div><div class="bigemoji">${esc(cardEmoji(card))}</div>${sideHtml(sd.q)}${dir === 'rev' ? '<div class="muted" style="margin-top:12px">Sens inverse : retrouve ce qui correspond.</div>' : ''}</div></div>
+      <div class="card flash vis" style="--sc:${subj(card.subject).color}"><div><div class="bigemoji">${esc(cardEmoji(card))}</div>${sideHtml(sd.q)}${dir === 'rev' ? `<div class="muted" style="margin-top:12px">${esc(revNote(card))}</div>` : ''}</div></div>
       <textarea id="mine" rows="2" placeholder="Ta réponse… dans ta tête, à voix haute, ou écris-la ici"></textarea>
       <button id="reveal" style="width:100%;margin-top:10px" disabled>Réfléchis… 2</button>`;
     let n = 2;

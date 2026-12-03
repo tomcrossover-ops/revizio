@@ -1,7 +1,7 @@
 /* Révizio — noyau : données, utilitaires, révision espacée, CSV, API Claude. */
 'use strict';
 
-const APP_VERSION = '3.32'; // à garder identique à VERSION dans sw.js
+const APP_VERSION = '3.33'; // à garder identique à VERSION dans sw.js
 
 const SUBJECTS = {
   maths: { label: 'Maths', short: 'Maths', emoji: '➗', color: '#2563eb' },
@@ -227,6 +227,8 @@ function removeCards(ids) {
    Raté après avoir été acquis : retour au début du cycle (étape 0). */
 const YES_DAYS = [7, 21, 60, 60];
 const dirsOf = c => (c.reversible ? ['fwd', 'rev'] : ['fwd']);
+/* consigne affichée en sens inverse : le verso devient la question, le recto est à retrouver (vocabulaire : traduction, même forme) */
+const revNote = c => c && c.tag === 'vocabulaire' ? 'Sens inverse : traduis dans l\'autre langue, avec la même forme (singulier ou pluriel, avec ou sans article).' : 'Sens inverse : retrouve la question ou le terme de départ.';
 function stateOf(c, dir) { if (!c[dir]) c[dir] = freshState(); return c[dir]; }
 function nextInterval(s, rating) {
   if (rating === 'no') return { step: 0, days: 0 };
@@ -347,7 +349,7 @@ function importCSV(text) {
 
 /* ---------- Appel à l'API Claude ---------- */
 const CARD_RULES = `Chaque carte = UNE seule idée. Format : {"q": "recto : question claire, 10 mots maximum", "a": "verso : réponse courte (8 mots maximum pour une carte de mémoire, 25 mots maximum pour une carte de compréhension, jamais plus de 200 caractères)", "explain": "une phrase d'explication de 150 caractères maximum", "tag": "definition | formule | date | vocabulaire | methode | erreur | comprehension", "emoji": "1 à 2 émojis qui illustrent visuellement la notion (ex. 🌱☀️ pour la photosynthèse), jamais de texte", "reversible": true ou false}.
-"reversible" = true seulement quand la réponse est une notion identifiable à retrouver depuis la question (terme ↔ définition, mot ↔ traduction, date ↔ événement, formule ↔ nom). Environ un quart des cartes sont des cartes de COMPRÉHENSION (tag "comprehension") : « Pourquoi … ? », « À quoi sert … ? », « Donne un exemple de … ». Les autres cartes sont de la mémoire (définitions, formules, dates, vocabulaire, méthodes). Pas de phrases de remplissage.`;
+"reversible" = true seulement quand la réponse est une notion identifiable à retrouver depuis la question (terme ↔ définition, mot ↔ traduction, date ↔ événement, formule ↔ nom) ET que le recto et le verso ont exactement la même forme : même nombre (singulier ou pluriel), même article, même genre. Si la traduction change de forme (« des lapins » ↔ « a rabbit »), mets "reversible": false. Environ un quart des cartes sont des cartes de COMPRÉHENSION (tag "comprehension") : « Pourquoi … ? », « À quoi sert … ? », « Donne un exemple de … ». Les autres cartes sont de la mémoire (définitions, formules, dates, vocabulaire, méthodes). Pas de phrases de remplissage.`;
 
 const SYSTEM = `Tu es un professeur bienveillant de collège (France). À partir du cours fourni, tu produis un matériel de révision fiable, fidèle au cours, en français, adapté à un élève de collège.
 Réponds UNIQUEMENT par un objet JSON valide (sans texte autour, sans balises markdown) de la forme :
