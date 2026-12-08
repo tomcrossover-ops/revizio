@@ -77,11 +77,10 @@ const { make, check, done } = require('./harness');
   check('bilan : pas de 💡', !r.body.querySelector('#hintb'));
   inp = type(r, 'jouaient'); enter(inp);
   check('bilan : ok vrai, stepErrors vide', r.calls.length === 1 && r.calls[0].ok === true && JSON.stringify(r.calls[0].info.stepErrors) === '[]', JSON.stringify(r.calls));
-  check('bilan : étapes listées avec la bonne option', r.body.textContent.includes('Quel est le sujet') && r.body.textContent.includes('les enfants') && r.body.textContent.includes('-aient'));
-  check('bilan : why des étapes montré', r.body.textContent.includes('Sujet pluriel'));
+  check('bilan : récap des étapes non ajouté (neutre, montré en fin de bilan)', !r.body.textContent.includes('Quel est le sujet') && !r.body.textContent.includes('Sujet pluriel'));
 
-  r = mk('bilan'); type(r, 'zzz'); r.body.querySelector('#chk').click(); type(r, 'yyy'); r.body.querySelector('#chk').click(); r.body.querySelector('#no').click();
-  check('bilan : échec → ok false et étapes montrées', r.calls.length === 1 && r.calls[0].ok === false && r.body.textContent.includes('-aient'));
+  r = mk('bilan'); type(r, 'zzz'); r.body.querySelector('#chk').click();
+  check('bilan : échec → un seul essai, ok false, pas de récap ni d\'arbitrage', r.calls.length === 1 && r.calls[0].ok === false && !r.body.textContent.includes('-aient') && !r.body.querySelector('#no'));
 
   // --- signaler une erreur
   await h.wait(30);

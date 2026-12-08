@@ -137,11 +137,14 @@ function addReportBtn(q, body) {
 /* ---------- Dessin d'un exercice ---------- */
 function renderExercise(q, body, done, opts = {}) {
   let tries = 0, hinted = false, over = false, kb = null;
+  const neutral = opts.mode === 'bilan', maxTries = neutral ? 1 : EX_TRIES; // bilan : un seul essai, aucune couleur, aucun verdict, aucune réponse révélée
+  /* Marquage vert/rouge (+ texte pour lecteurs d'écran) : sans effet en bilan neutre */
+  const mark = (el, cls, srText) => { if (neutral || !el) return; el.classList.add(cls); if (srText) el.insertAdjacentHTML('beforeend', `<span class="sr"> (${srText})</span>`); };
   const end = (ok, extra) => {
     if (over) return; over = true;
     body.querySelectorAll('.actbar').forEach(b => b.remove());
     if (kb) document.removeEventListener('keydown', kb);
-    if (q.lang && q.type !== 'repete') { // après la réponse : écouter la bonne réponse dans la langue
+    if (q.lang && q.type !== 'repete' && !neutral) { // après la réponse : écouter la bonne réponse dans la langue
       const t = q.audio || (() => { const a = q.type === 'qcm' ? q.choices[q.answer] : q.type === 'short' || q.type === 'trous' ? q.answer : ''; const h = a && lexFind(a, q.lang); return h ? h.text : ''; })();
       const b = t && sayBtnsLang(t, q.lang);
       if (b) body.insertAdjacentHTML('beforeend', `<div class="sayafter muted">Écoute la bonne réponse ${b}</div>`);
@@ -173,12 +176,13 @@ function renderExercise(q, body, done, opts = {}) {
     chk.onclick = () => {
       const mine = inp.value.trim(); if (!mine) { retry('Écris une réponse d\'abord.'); return; }
       tries++;
+      if (neutral) { inp.disabled = chk.disabled = true; return fin(sameAnswer(mine, q)); } // un essai, aucun verdict affiché
       if (sameAnswer(mine, q)) {
         inp.disabled = chk.disabled = true; inp.classList.add('good');
         body.querySelector('#fb').innerHTML = tries > 1 ? '<span class="soft">✔ Bien vu, tu as trouvé à la 2e tentative !</span>' : '<span class="okmsg">✔ Bravo !</span>';
         return fin(tries === 1);
       }
-      if (tries < EX_TRIES) { body.querySelector('#fb').innerHTML = failMsg; if (hint && !hinted) showHint(); inp.select(); return; }
+      if (tries < maxTries) { body.querySelector('#fb').innerHTML = failMsg; if (hint && !hinted) showHint(); inp.select(); return; }
       inp.disabled = chk.disabled = true; inp.classList.add('bad');
       if (q.type === 'calcul') { body.querySelector('#fb').innerHTML = `<div class="card"><b>La réponse attendue :</b> ${esc(q.answer)}</div>`; return fin(false); }
       // la réponse peut être juste avec d'autres mots : l'élève tranche
@@ -196,8 +200,8 @@ function renderExercise(q, body, done, opts = {}) {
       ${mic ? '<button type="button" class="ghost" id="mic" style="width:100%;margin-bottom:8px">🎤 Je répète (le micro écoute)</button>' : ''}
       <div id="fb" class="fb" role="status"></div><div class="muted" style="margin:6px 0">Écoute, répète à voix haute, puis juge-toi honnêtement.</div>
       <div class="row"><button class="ko" id="no" style="flex:1">À retravailler</button><button class="ok" id="yes" style="flex:1">Bien dit</button></div>`;
-    const fb = body.querySelector('#fb'), mark = ok => { body.querySelectorAll('button').forEach(b => { b.disabled = true; }); tries = 1; end(ok); };
-    body.querySelector('#yes').onclick = () => mark(true); body.querySelector('#no').onclick = () => mark(false);
+    const fb = body.querySelector('#fb'), judge = ok => { body.querySelectorAll('button').forEach(b => { b.disabled = true; }); tries = 1; end(ok); };
+    body.querySelector('#yes').onclick = () => judge(true); body.querySelector('#no').onclick = () => judge(false);
     if (!SR && db.settings.micro) fb.innerHTML = '<span class="soft">Ce navigateur ne sait pas écouter ta voix (essaie Chrome, Edge ou Safari). Écoute, répète, puis juge-toi honnêtement.</span>';
     else if (SR && !db.settings.micro) body.querySelector('.muted').insertAdjacentHTML('beforeend', ' <a href="#/settings">Active le micro dans Réglages</a> pour que Révizio t\'écoute.');
     if (mic) body.querySelector('#mic').onclick = () => {
@@ -230,8 +234,8 @@ function renderExercise(q, body, done, opts = {}) {
     okb.onclick = () => {
       if (sel < 0 || over) return;
       const b = chs[sel], k = +b.dataset.k;
-      chs.forEach(x => { x.disabled = true; x.classList.remove('sel'); if (+x.dataset.k === q.answer) { x.classList.add('good'); x.insertAdjacentHTML('beforeend', '<span class="sr"> (bonne réponse)</span>'); } });
-      if (k !== q.answer) { b.classList.add('bad'); b.insertAdjacentHTML('beforeend', '<span class="sr"> (ta réponse, incorrecte)</span>'); }
+      chs.forEach(x => { x.disabled = true; if (!neutral) x.classList.remove('sel'); if (+x.dataset.k === q.answer) mark(x, 'good', 'bonne réponse'); });
+      if (k !== q.answer) mark(b, 'bad', 'ta réponse, incorrecte');
       tries = 1; end(k === q.answer);
     };
     kb = e => { // clavier : 1 à 4 (ou A à D) pour choisir, Entrée pour valider
@@ -254,18 +258,17 @@ function renderExercise(q, body, done, opts = {}) {
       const mine = document.getElementById('ans').value.trim(); tries = 1;
       body.innerHTML = `<div class="card"><div class="muted">Ta réponse</div>${esc(mine) || '<i>(vide)</i>'}<div class="muted" style="margin-top:8px">Réponse attendue</div><b>${esc(q.answer)}</b></div>
         <div class="row"><button class="ko" id="no" style="flex:1">J'avais faux</button><button class="ok" id="yes" style="flex:1">J'avais juste</button></div>`;
-      const mark = ok => { body.querySelectorAll('button').forEach(b => { b.disabled = true; }); end(ok); };
-      document.getElementById('yes').onclick = () => mark(true);
-      document.getElementById('no').onclick = () => mark(false);
+      const judge = ok => { body.querySelectorAll('button').forEach(b => { b.disabled = true; }); end(ok); };
+      document.getElementById('yes').onclick = () => judge(true);
+      document.getElementById('no').onclick = () => judge(false);
     };
     return;
   }
 
   /* --- Exercice guidé : étapes à choix (mode « learn »), puis réponse finale saisie ; en « bilan », seule la saisie --- */
   if (q.type === 'guide') {
-    const bilan = opts.mode === 'bilan', steps = q.steps, stepErrors = [], total = steps.length + 1;
-    const recap = () => `<div class="card"><div class="muted">Les étapes</div><ol class="mine">${steps.map(s => `<li>${esc(s.ask)} <b>${esc(s.choices[s.answer])}</b><div class="muted">${esc(s.why)}</div></li>`).join('')}</ol></div>`;
-    const fin = ok => { if (bilan) body.insertAdjacentHTML('beforeend', recap()); end(ok, { stepErrors, hint: false }); };
+    const bilan = neutral, steps = q.steps, stepErrors = [], total = steps.length + 1;
+    const fin = ok => end(ok, { stepErrors, hint: false }); // en bilan, les étapes sont montrées à la fin (« Revoir mes erreurs »)
     const drawFinal = () => {
       body.innerHTML = `<div class="muted" id="prog">${bilan ? 'Ta réponse' : `Étape ${total} / ${total} · ta réponse`}</div><input id="ans" placeholder="Ta réponse…" autocomplete="off"><div id="fb" class="fb" role="status"></div><div class="actbar"><button id="chk" style="width:100%">Vérifier</button></div>`;
       const inp = body.querySelector('#ans'); wireTyped(inp, body.querySelector('#chk'), fin); inp.focus();
@@ -322,8 +325,9 @@ function renderExercise(q, body, done, opts = {}) {
         if (!val.every(Boolean)) return;
         tries++;
         const okRows = val.map((v, i) => v.t === q.pairs[i][1]);
+        if (neutral) { locked = true; act = -1; draw(); return end(okRows.every(Boolean)); }
         if (okRows.every(Boolean)) { locked = true; draw(okRows); body.querySelector('#fb').innerHTML = tries > 1 ? '<span class="soft">✔ Bien vu, c\'est juste à la 2e tentative !</span>' : '<span class="okmsg">✔ Bravo !</span>'; return end(tries === 1); }
-        if (tries < EX_TRIES) { // les bonnes associations restent, on refait seulement les autres
+        if (tries < maxTries) { // les bonnes associations restent, on refait seulement les autres
           okRows.forEach((ok, i) => { if (!ok) val[i] = null; }); const nx = val.findIndex(v => !v); act = nx < 0 ? 0 : nx;
           msg0 = '<span class="soft">Certaines associations étaient fausses : elles sont vidées. Essaie encore !</span>'; draw(); return;
         }
@@ -351,8 +355,9 @@ function renderExercise(q, body, done, opts = {}) {
       document.getElementById('chk').onclick = () => {
         tries++;
         const ok = mine.every((x, k) => x.i === k);
+        if (neutral) { body.querySelectorAll('button').forEach(b => { b.disabled = true; }); return end(ok); }
         if (ok) { body.querySelectorAll('button').forEach(b => { b.disabled = true; }); body.querySelector('#fb').innerHTML = tries > 1 ? '<span class="soft">✔ Bien vu, c\'est juste à la 2e tentative !</span>' : '<span class="okmsg">✔ Bravo !</span>'; return end(tries === 1); }
-        if (tries < EX_TRIES) { mine = []; draw(); body.querySelector('#fb').innerHTML = '<span class="soft">Ce n\'est pas le bon ordre. Réessaie !</span>'; return; }
+        if (tries < maxTries) { mine = []; draw(); body.querySelector('#fb').innerHTML = '<span class="soft">Ce n\'est pas le bon ordre. Réessaie !</span>'; return; }
         body.querySelectorAll('button').forEach(b => { b.disabled = true; });
         body.querySelector('#fb').innerHTML = `<div class="card"><b>Le bon ordre :</b> ${esc(q.items.join(' → '))}</div>`; end(false);
       };
