@@ -119,6 +119,7 @@ const answers = q => { const a = q.answer; if (q.type === 'qcm') return [String(
     console.log('guides dans les packs français : ' + nG);
     const cnt = f => { const d = packs.find(p => p.f === f); return d ? d.d.courses.reduce((n, c) => n + (c.questions || []).filter(q => q.type === 'guide').length, 0) : 0; };
     check('guides pilotes : CM2 >= 72 et 6e >= 83 contrôlés (non vacuous)', cnt('CM2-francais.json') >= 72 && cnt('6e-francais.json') >= 83, cnt('CM2-francais.json') + '/' + cnt('6e-francais.json'));
+    check('guides : CM1 >= 66, 5e >= 46, 4e >= 48, 3e >= 35 contrôlés', cnt('CM1-francais.json') >= 66 && cnt('5e-francais.json') >= 46 && cnt('4e-francais.json') >= 48 && cnt('3e-francais.json') >= 35, ['CM1','5e','4e','3e'].map(l => cnt(l + '-francais.json')).join('/'));
     check('guides des packs : structure, fuite, énoncés uniques', !badG, badG.slice(0, 600));
     check('guides : aucune erreur JS', hG.errors.length === 0, hG.errors.join('|'));
   }

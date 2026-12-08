@@ -319,6 +319,22 @@
   {
    "id": "v333-guides-CM2",
    "file": "fixes-guides-CM2.json"
+  },
+  {
+   "id": "v335-guides-CM1",
+   "file": "fixes-guides-CM1.json"
+  },
+  {
+   "id": "v335-guides-5e",
+   "file": "fixes-guides-5e.json"
+  },
+  {
+   "id": "v335-guides-4e",
+   "file": "fixes-guides-4e.json"
+  },
+  {
+   "id": "v335-guides-3e",
+   "file": "fixes-guides-3e.json"
   }
  ]
 }
