@@ -564,6 +564,7 @@ function viewSettings() {
       <input id="modelCustom" placeholder="Nom exact du modèle" value="${custom ? esc(s.model) : ''}" ${custom ? '' : 'hidden'} autocomplete="off" style="margin-top:6px">
       <label class="check"><input type="checkbox" id="bonus" ${s.bonus !== false ? 'checked' : ''}> Poser une question « pourquoi ? / exemple ? » après une bonne réponse</label>
       <label class="check"><input type="checkbox" id="micro" ${s.micro ? 'checked' : ''}> Activer le micro pour les exercices de prononciation <span class="muted">(facultatif : ton navigateur écoute et transcrit ta voix, parfois via le service de reconnaissance vocale de son éditeur. Rien n'est enregistré par Révizio.)</span></label>
+      <label class="check"><input type="checkbox" id="sons" ${s.sons === true ? 'checked' : ''}> Jouer de petits sons pendant les quiz</label>
       <div class="row" style="margin:4px 0 10px"><button type="button" class="ghost small" id="micTest">🎤 Tester le micro</button><span id="micOut" class="muted" role="status" style="flex:1"></span></div>
       <div class="row" style="margin-top:14px"><button type="submit">Enregistrer</button><button type="button" class="ghost" id="test">Tester la clé</button><span id="st"></span></div>
     </form>
@@ -589,7 +590,7 @@ function viewSettings() {
   sel.onchange = () => { cm.hidden = sel.value !== '__custom'; if (!cm.hidden) cm.focus(); };
   const read = () => {
     s.name = document.getElementById('name').value.trim(); s.apiKey = document.getElementById('key').value.trim();
-    s.model = sel.value === '__custom' ? (cm.value.trim() || P.models[0][0]) : sel.value; s.bonus = document.getElementById('bonus').checked; s.micro = document.getElementById('micro').checked; save(); syncAiUi();
+    s.model = sel.value === '__custom' ? (cm.value.trim() || P.models[0][0]) : sel.value; s.bonus = document.getElementById('bonus').checked; s.micro = document.getElementById('micro').checked; s.sons = document.getElementById('sons').checked; save(); syncAiUi();
   };
   document.getElementById('theme').onchange = ev => { s.theme = ev.target.value; save(); applyTheme(); toast('Apparence changée ✔'); };
   document.getElementById('provider').onchange = ev => { read(); switchProvider(ev.target.value); save(); viewSettings(); };

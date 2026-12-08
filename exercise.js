@@ -3,6 +3,37 @@
    renderExercise(q, body, done) dessine l'exercice dans `body` et appelle done(ok, {tries, hint}) quand l'élève a fini. */
 'use strict';
 
+/* ---------- Petits effets : sons (facultatifs) et confettis ---------- */
+let _sfxCtx = null;
+const SFX_NOTES = { good: [[660, 0], [880, .11]], bad: [[196, 0]], end: [[523, 0], [659, .12], [784, .24]] };
+function sfx(kind) { // joue seulement si Réglages > Sons est coché ; n'échoue jamais
+  try {
+    if (!db || !db.settings || db.settings.sons !== true) return;
+    const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+    if (!_sfxCtx) _sfxCtx = new AC();
+    const ctx = _sfxCtx; if (ctx.state === 'suspended' && ctx.resume) ctx.resume();
+    (SFX_NOTES[kind] || []).forEach(([freq, at]) => {
+      const t0 = ctx.currentTime + at, o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = kind === 'bad' ? 'triangle' : 'sine'; o.frequency.value = freq;
+      g.gain.setValueAtTime(.0001, t0); g.gain.exponentialRampToValueAtTime(.18, t0 + .02); g.gain.exponentialRampToValueAtTime(.0001, t0 + .22);
+      o.connect(g); g.connect(ctx.destination); o.start(t0); o.stop(t0 + .25);
+    });
+  } catch (e) { /* le son est un bonus : on ignore toute erreur */ }
+}
+function confetti(host) { // ~30 pièces qui tombent puis disparaissent ; rien sous « réduire les animations »
+  try {
+    if (!host || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) return 0;
+    const box = document.createElement('div'); box.className = 'confetti'; box.setAttribute('aria-hidden', 'true');
+    const cols = ['--ok', '--gold', '--primary', '--ko'], N = 30;
+    for (let i = 0; i < N; i++) {
+      const p = document.createElement('i'); p.className = 'cf';
+      p.style.cssText = `left:${Math.round(Math.random() * 100)}%;background:var(${cols[i % cols.length]});animation-delay:${(Math.random() * .4).toFixed(2)}s;--dx:${Math.round(Math.random() * 120 - 60)}px`;
+      box.appendChild(p);
+    }
+    host.appendChild(box); setTimeout(() => box.remove(), 1600); return N;
+  } catch (e) { return 0; }
+}
+
 const EX_LABEL = { qcm: 'QCM', short: 'Réponse courte', trous: 'Texte à trous', calcul: 'Calcul mental', assoc: 'Association', ordre: 'Classement', repete: 'Prononciation', guide: 'Exercice guidé' };
 const exLabel = q => (q.ecoute ? '🎧 Écoute · ' : '') + (EX_LABEL[q.type] || '');
 const EX_TRIES = 2; // tentatives pour les réponses saisies, l'association et le classement

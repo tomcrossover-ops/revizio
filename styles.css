@@ -389,3 +389,8 @@ main#app { padding-bottom: 84px; }
 ol.steps { margin: 8px 0; padding-left: 0; list-style: none; counter-reset: st; }
 ol.steps li { counter-increment: st; position: relative; padding: 6px 0 6px 38px; line-height: 1.4; }
 ol.steps li::before { content: counter(st); position: absolute; left: 0; top: 5px; width: 28px; height: 28px; border-radius: 50%; background: var(--primary); color: #fff; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+
+/* Confettis de fin de quiz (supprimés sous « réduire les animations » : confetti() ne les crée pas) */
+.confetti { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 50; }
+.confetti .cf { position: absolute; top: -12px; width: 8px; height: 14px; border-radius: 2px; opacity: 0; animation: cf-fall 1.5s ease-in forwards; }
+@keyframes cf-fall { 0% { opacity: 1; transform: translate(0, 0) rotate(0); } 100% { opacity: 0; transform: translate(var(--dx, 0), 100vh) rotate(540deg); } }
