@@ -45,12 +45,18 @@ function parseNum(s) {
   const n = Number(String(s ?? '').replace(/\s/g, '').replace(',', '.').replace(/[^0-9.\-+]/g, ''));
   return Number.isFinite(n) && /\d/.test(String(s)) ? n : null;
 }
+/* Exercice guidé (orthographe) : comparaison stricte de la réponse finale. Insensible à la casse, aux espaces multiples, à l'apostrophe typographique,
+   à la ponctuation et aux guillemets de début/fin ; sensible aux accents et aux lettres (pas d'article, de pluriel ni de faute tolérés). */
+const strictAns = s => String(s ?? '').normalize('NFC').toLowerCase().replace(/[’‘`´]/g, "'").replace(/\s+/g, ' ')
+  .replace(/^[\s.,;:!?…"'«»“”„]+|[\s.,;:!?…"'«»“”„]+$/g, '');
+const sameGuide = (mine, q) => { const m = strictAns(mine); return !!m && [q.answer, ...(q.accept || [])].some(c => strictAns(c) === m); };
 /* La réponse saisie correspond-elle à la réponse attendue (ou à une variante acceptée) ? */
 function sameAnswer(mine, q) {
   if (q.type === 'calcul') {
     const a = parseNum(mine), b = parseNum(q.answer);
     return a !== null && b !== null && Math.abs(a - b) < 1e-9;
   }
+  if (q.type === 'guide') return sameGuide(mine, q);
   const m = normAns(mine);
   if (!m) return false;
   return [q.answer, ...(q.accept || [])].some(c => { const n = normAns(c); return n && (n === m || stripArticle(n) === stripArticle(m) || closeEnough(stripArticle(m), stripArticle(n))); });
