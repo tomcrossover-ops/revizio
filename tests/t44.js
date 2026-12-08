@@ -51,33 +51,44 @@ const { make, check, done } = require('./harness');
   h.w.confirm = () => true; h.$('.qtop [data-quit]').click(); await h.wait(20);
   check('✕ confirmé : retour au cours', h.w.location.hash === '#/course/a', h.w.location.hash);
 
-  // --- bilan : bandeau neutre, rien de révélé
+  // --- bilan : verdict immédiat comme les autres modes (un seul essai)
   h = mk(); await h.wait(60); await h.go('#/quiz/a'); await h.wait(20);
+  check('bilan : compteur « ✔ 0 » présent au départ', cnt(h) === '0' && !!h.$('.qcount .sr'));
   pick(h, 0); fb = h.$('.fbanner');
-  check('bilan faux : bandeau .neutral « Réponse enregistrée »', !!fb && fb.classList.contains('neutral') && /Réponse enregistrée/.test(fb.textContent), fb && fb.textContent);
-  check('bilan : ni explication, ni piège, ni bonne réponse, ni vert/rouge', !/Explication|Piège|Bonne réponse|Juste \d|Correct|Pas tout à fait/.test(fb.textContent) && !h.$('.good,.bad,.sr') && !fb.classList.contains('good') && !fb.classList.contains('bad'), h.$('#body').textContent);
-  check('bilan : #nx focalisé, compteur absent', h.w.document.activeElement === h.$('#nx') && !h.$('.qcount'));
-  h.$('#nx').click(); pick(h, 1);
-  check('bilan juste : toujours neutre, aucun compteur', h.$('.fbanner').classList.contains('neutral') && !h.$('.qcount') && bar(h).style.width === '50%');
+  check('bilan faux : bandeau .bad « Pas tout à fait »', !!fb && fb.classList.contains('bad') && /Pas tout à fait/.test(fb.textContent) && !fb.classList.contains('neutral'), fb && fb.textContent);
+  check('bilan faux : bonne réponse, explication et erreur fréquente', /Bonne réponse/.test(fb.textContent) && /Juste \d/.test(fb.textContent) && /Explication \d/.test(fb.textContent) && /Piège \d/.test(fb.textContent), fb.textContent);
+  check('bilan faux : choix .good et .bad marqués', !!h.$('.choice.good') && !!h.$('.choice.bad'));
+  check('bilan faux : #nx focalisé, compteur inchangé « ✔ 0 »', h.w.document.activeElement === h.$('#nx') && cnt(h) === '0');
+  h.$('#nx').click(); pick(h, 1); fb = h.$('.fbanner');
+  check('bilan juste : bandeau .good « Correct ! » + explication, sans « Bonne réponse »', fb.classList.contains('good') && /Correct !/.test(fb.textContent) && /Explication \d/.test(fb.textContent) && !/Bonne réponse/.test(fb.textContent), fb.textContent);
+  check('bilan juste : compteur passe à « ✔ 1 », barre 50 %', cnt(h) === '1' && bar(h).style.width === '50%');
   await h.wait(15);
   check('bilan : « Signaler une erreur » avant #nx', (() => { const r = h.$('.reportbtn'), n = h.$('#nx'); return !!r && !!(r.compareDocumentPosition(n) & 4); })());
+
+  // --- bilan : réponse saisie fausse = un seul essai, verdict immédiat, pas de seconde saisie
+  const hq = await (async () => { const hh = make({ store: { v: 2, settings: { name: 'Léo', level: '6e', profileDone: true, lastBackup: Date.now() }, courses: [Object.assign(course(), { questions: [{ id: 'T1', type: 'trous', q: 'Le chat ___ sur le toit.', answer: 'dort', accept: ['dort'], explanation: 'Explication T', skill: 'S' }, { id: 'T2', type: 'qcm', q: 'Q2', choices: ['x', 'y'], answer: 1, explanation: 'E2', skill: 'S' }] })], cards: [], decks: [], activity: { days: [] } } }); hh.w.REVIZIO_NOAUTOOK = true; await hh.wait(60); await hh.go('#/quiz/a'); await hh.wait(20); return hh; })();
+  if (!hq.$('#ans')) { hq.$('.choice[data-k="1"]').click(); hq.$('#ok').click(); hq.$('#nx').click(); } // l'ordre du bilan est mélangé
+  hq.$('#ans').value = 'mange'; hq.$('#chk').click(); fb = hq.$('.fbanner');
+  check('bilan saisie fausse : bandeau .bad, bonne réponse, une seule tentative', !!fb && fb.classList.contains('bad') && /Bonne réponse/.test(fb.textContent) && /dort/.test(fb.textContent) && hq.$('#ans').disabled && !hq.$('#chk') && !hq.$('#yes,#no'), fb && fb.textContent);
 
   // --- reprise d'un brouillon
   h = mk(); await h.wait(60);
   const ids = qsFor().map(q => q.id);
   h.t.db.courses[0].bilanDraft = { ids, i: 2, score: 1, res: [{ id: ids[0], ok: true }, { id: ids[1], ok: false }] };
   await h.go('#/quiz/a'); await h.wait(20);
-  check('reprise : barre à la bonne question, aucun compteur en bilan', !h.$('.qcount') && bar(h).style.width === '50%' && /Question 3 \/ 4/.test(h.$('.qhead').textContent), bar(h).style.width);
+  check('reprise : barre à la bonne question, compteur « ✔ 1 »', cnt(h) === '1' && bar(h).style.width === '50%' && /Question 3 \/ 4/.test(h.$('.qhead').textContent), bar(h).style.width);
   pick(h, 1);
-  check('reprise : réponse juste → brouillon avancé, toujours sans compteur', !h.$('.qcount') && h.t.db.courses[0].bilanDraft.score === 2 && h.t.db.courses[0].bilanDraft.i === 3);
+  check('reprise : réponse juste → compteur « ✔ 2 », brouillon avancé', cnt(h) === '2' && h.t.db.courses[0].bilanDraft.score === 2 && h.t.db.courses[0].bilanDraft.i === 3);
 
-  // --- sons : verdict hors bilan seulement
+  // --- sons : verdict en bilan comme ailleurs, selon le réglage
   let osc = 0; const AC = function () { this.currentTime = 0; this.destination = {}; this.state = 'running'; this.resume = () => {};
     this.createOscillator = () => ({ type: '', frequency: { value: 0 }, connect() {}, start() { osc++; }, stop() {} });
     this.createGain = () => ({ gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {} }); };
   h = mk({ sons: true }); await h.wait(60); h.w.AudioContext = AC;
   await h.go('#/quiz/a'); await h.wait(20); pick(h, 1);
-  check('sons : aucun son de verdict en bilan', osc === 0, String(osc));
+  check('sons : son de verdict en bilan (réglage Sons actif)', osc > 0, String(osc));
+  osc = 0; h = mk({ sons: false }); await h.wait(60); h.w.AudioContext = AC; await h.go('#/quiz/a'); await h.wait(20); pick(h, 1);
+  check('sons : aucun son en bilan si le réglage Sons est coupé', osc === 0, String(osc));
   h = mk({ sons: true }); await h.wait(60); h.w.AudioContext = AC;
   h.t.db.courses[0].lastMissed = ids; await h.go('#/quiz/a/missed'); await h.wait(20); pick(h, 1);
   check('sons : son de verdict hors bilan', osc > 0, String(osc));

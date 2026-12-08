@@ -54,6 +54,8 @@ Tom veut que les quiz et le bilan d'évaluation de Révizio ressemblent davantag
 - Le bandeau remplace le bloc actuel « explication + Suivant » : mêmes informations (`explanation`, `pitfall`, « Signaler une erreur ») dans un panneau fixe en bas, qui donne le focus au bouton « Continuer » et est annoncé (`role="status"`, `aria-live`).
 
 ### Bilan (changement de comportement assumé)
+> 2026-12-08 (après livraison) : Tom demande de rétablir le verdict immédiat en bilan ; l'essai unique est conservé. Le bandeau, les marques vert/rouge, la bonne réponse, l'écoute de la réponse, les corrections d'association/ordre, le récapitulatif des étapes d'un guide (après la réponse finale), les sons (selon le réglage) et le compteur « ✔ n » sont de nouveau affichés en bilan ; seuls restent propres au bilan : un seul essai (ni 2e tentative, ni indice automatique, ni « Ma réponse est juste aussi ») et un guide réduit à sa réponse finale. Les points ci-dessous qui décrivent un bilan neutre sont remplacés par cette note.
+
 - Pendant le bilan, une réponse est validée **une fois** : plus de seconde tentative ni d'indice 💡 de fin d'essai ; le bandeau est neutre (« Réponse enregistrée »), sans vert/rouge ni bonne réponse.
 - `ok` = réponse juste du premier coup (inchangé pour une bonne réponse ; une réponse fausse reste fausse). Conséquences à connaître : la seconde tentative qui comptait « Bien vu » mais `ok=false` disparaît en bilan ; l'auto-arbitrage « Ma réponse est juste aussi » (réponse courte) n'existe plus en bilan.
 - À la fin : l'écran actuel (score, compétences, plan) + « Revoir mes erreurs » existant, qui montre la réponse attendue, l'explication et l'erreur fréquente.

@@ -22,18 +22,17 @@ const { make, check, done } = require('./harness');
     T.renderExercise(q, body, (ok, info) => r.calls.push({ ok, info }), mode === undefined ? {} : { mode });
     return r;
   };
-  const noColor = (r, n) => check(n + ' : ni .good ni .bad', !r.body.querySelector('.good,.bad'));
-  const noMsg = (r, n) => check(n + ' : ni .sr ni .okmsg ni Bravo/Bien vu', !r.body.querySelector('.sr,.okmsg') && !/Bravo|Bien vu|Pas tout à fait|incorrecte|bonne réponse/.test(r.body.textContent), r.body.textContent);
   const typed = (r, v) => { r.body.querySelector('#ans').value = v; r.body.querySelector('#chk').click(); };
+  const fbText = r => r.body.querySelector('#fb').textContent + [...r.body.querySelectorAll('.card')].map(c => c.textContent).join('');
 
-  // --- qcm
+  // --- qcm : verdict immédiat en bilan (comme hors bilan), un seul appel
   for (const [good, label] of [[1, 'juste'], [0, 'faux']]) {
     const r = mk(qs.qcm, 'bilan');
     const txt = [...r.body.querySelectorAll('.choice')];
-    const pick = txt.find(b => +b.dataset.k === good); pick.click(); r.body.querySelector('#ok').click();
+    txt.find(b => +b.dataset.k === good).click(); r.body.querySelector('#ok').click();
     check(`bilan qcm ${label} : done 1 fois, ok=${good === 1}`, r.calls.length === 1 && r.calls[0].ok === (good === 1), JSON.stringify(r.calls));
-    noColor(r, `bilan qcm ${label}`); noMsg(r, `bilan qcm ${label}`);
-    check(`bilan qcm ${label} : choix posé garde .sel`, pick.classList.contains('sel') && r.body.querySelectorAll('.choice.sel').length === 1);
+    check(`bilan qcm ${label} : bonne réponse en .good + texte sr`, !!r.body.querySelector('.choice.good') && +r.body.querySelector('.choice.good').dataset.k === 1 && /bonne réponse/.test(r.body.querySelector('.choice.good .sr').textContent));
+    check(`bilan qcm ${label} : .bad seulement si faux`, (good === 1) === !r.body.querySelector('.choice.bad') && (good === 1 || /ta réponse, incorrecte/.test(r.body.querySelector('.choice.bad .sr').textContent)));
     check(`bilan qcm ${label} : choix verrouillés`, txt.every(b => b.disabled));
   }
   let r = mk(qs.qcm, 'learn'); r.body.querySelector('.choice[data-k="0"]').click(); r.body.querySelector('#ok').click();
@@ -44,14 +43,12 @@ const { make, check, done } = require('./harness');
   // --- trous / calcul / short à variantes
   for (const [t, bad, good, answerTxt] of [['trous', 'mange', 'dort', 'dort'], ['calcul', '80', '84', '84'], ['short', 'Milan', 'Rome', 'Rome']]) {
     r = mk(qs[t], 'bilan'); typed(r, bad);
-    check(`bilan ${t} faux : done(false) après 1 essai`, r.calls.length === 1 && r.calls[0].ok === false && r.calls[0].info.tries === 1, JSON.stringify(r.calls));
-    check(`bilan ${t} faux : bonne réponse non révélée`, !new RegExp(answerTxt, 'i').test(r.body.querySelector('#fb').textContent + [...r.body.querySelectorAll('.card')].map(c => c.textContent).join('')), r.body.textContent);
-    check(`bilan ${t} faux : pas de #yes / #no`, !r.body.querySelector('#yes,#no'));
-    noColor(r, `bilan ${t} faux`); noMsg(r, `bilan ${t} faux`);
-    check(`bilan ${t} faux : saisie verrouillée`, r.body.querySelector('#ans').disabled && !r.body.querySelector('#chk'));
+    check(`bilan ${t} faux : done(false) après 1 essai, sans 2e saisie`, r.calls.length === 1 && r.calls[0].ok === false && r.calls[0].info.tries === 1 && r.body.querySelector('#ans').disabled && !r.body.querySelector('#chk'), JSON.stringify(r.calls));
+    check(`bilan ${t} faux : rouge + bonne réponse affichée`, r.body.querySelector('#ans').classList.contains('bad') && new RegExp(answerTxt, 'i').test(fbText(r)), r.body.textContent);
+    check(`bilan ${t} faux : pas d'arbitrage #yes / #no`, !r.body.querySelector('#yes,#no'));
+    check(`bilan ${t} faux : pas d'indice automatique`, !/Pas tout à fait\. Essaie encore/.test(r.body.textContent) && !r.body.querySelector('.explain'));
     r = mk(qs[t], 'bilan'); typed(r, good);
-    check(`bilan ${t} juste : ok true, 1 appel`, r.calls.length === 1 && r.calls[0].ok === true, JSON.stringify(r.calls));
-    noColor(r, `bilan ${t} juste`); noMsg(r, `bilan ${t} juste`);
+    check(`bilan ${t} juste : ok true, 1 appel, vert + Bravo`, r.calls.length === 1 && r.calls[0].ok === true && r.body.querySelector('#ans').classList.contains('good') && /Bravo/.test(r.body.textContent), JSON.stringify(r.calls));
     // learn inchangé
     r = mk(qs[t], 'learn'); typed(r, bad);
     check(`learn ${t} : 2e tentative offerte`, r.calls.length === 0 && /Pas tout à fait/.test(r.body.querySelector('#fb').textContent));
@@ -64,7 +61,7 @@ const { make, check, done } = require('./harness');
   r = mk(qs.trous, 'bilan');
   check('bilan trous : bouton 💡 présent', !!r.body.querySelector('#hintb'));
   typed(r, 'mange');
-  check('bilan trous : pas d\'indice automatique', !r.body.querySelector('#hintb') || !/verbe dormir/.test(r.body.textContent));
+  check('bilan trous : pas d\'indice automatique après l\'échec', !/verbe dormir/.test(r.body.textContent));
   r = mk(qs.trous, 'bilan'); r.body.querySelector('#hintb').click();
   check('bilan trous : 💡 volontaire fonctionne', /verbe dormir/.test(r.body.textContent));
   typed(r, 'dort');
@@ -79,15 +76,14 @@ const { make, check, done } = require('./harness');
   r.body.querySelector('#no').click();
   check('bilan short sans variantes : done(false)', r.calls.length === 1 && r.calls[0].ok === false);
 
-  // --- guide
+  // --- guide : réponse finale seule, un essai, puis récap des étapes
   r = mk(qs.guide, 'bilan'); typed(r, 'jouait');
-  check('bilan guide faux : done(false) 1 essai', r.calls.length === 1 && r.calls[0].ok === false && r.calls[0].info.tries === 1, JSON.stringify(r.calls));
-  check('bilan guide : pas de récap des étapes', !r.body.querySelector('ol.mine') && !r.body.textContent.includes('Les étapes') && !r.body.textContent.includes('Pluriel'));
-  check('bilan guide : réponse non révélée', !r.body.textContent.includes('jouaient'));
-  check('bilan guide : pas de #yes/#no', !r.body.querySelector('#yes,#no')); noColor(r, 'bilan guide'); noMsg(r, 'bilan guide');
+  check('bilan guide faux : done(false) 1 essai, sans 2e saisie', r.calls.length === 1 && r.calls[0].ok === false && r.calls[0].info.tries === 1 && !r.body.querySelector('#chk'), JSON.stringify(r.calls));
+  check('bilan guide faux : récap des étapes + réponse attendue', !!r.body.querySelector('ol.mine') && r.body.textContent.includes('Les étapes') && r.body.textContent.includes('Pluriel') && r.body.textContent.includes('jouaient'));
+  check('bilan guide faux : rouge, pas de #yes/#no', r.body.querySelector('#ans').classList.contains('bad') && !r.body.querySelector('#yes,#no'));
+  check('bilan guide : étapes non demandées (aucun choix d\'étape)', !r.body.querySelector('.choice[data-s]') && !/Étape \d/.test(r.body.textContent));
   r = mk(qs.guide, 'bilan'); typed(r, 'jouaient');
-  check('bilan guide juste : ok true', r.calls.length === 1 && r.calls[0].ok === true && JSON.stringify(r.calls[0].info.stepErrors) === '[]');
-  noColor(r, 'bilan guide juste'); noMsg(r, 'bilan guide juste');
+  check('bilan guide juste : ok true, stepErrors vide, vert + Bravo + récap', r.calls.length === 1 && r.calls[0].ok === true && JSON.stringify(r.calls[0].info.stepErrors) === '[]' && r.body.querySelector('#ans').classList.contains('good') && /Bravo/.test(r.body.textContent) && !!r.body.querySelector('ol.mine'));
 
   // --- association
   const assocRun = (r, order) => { // order = indices de droite à poser pour chaque ligne
@@ -96,23 +92,26 @@ const { make, check, done } = require('./harness');
   };
   r = mk(qs.assoc, 'bilan'); assocRun(r, [1, 0, 2]);
   check('bilan assoc faux : done(false) 1 essai', r.calls.length === 1 && r.calls[0].ok === false && r.calls[0].info.tries === 1, JSON.stringify(r.calls));
-  noColor(r, 'bilan assoc faux'); noMsg(r, 'bilan assoc faux');
-  check('bilan assoc faux : bonnes associations non révélées', !/Voici les bonnes/.test(r.body.textContent) && [...r.body.querySelectorAll('.arow2')].map(b => b.querySelector('.r').textContent).join() === '2,1,3');
+  check('bilan assoc faux : bonnes associations révélées', /Voici les bonnes/.test(r.body.textContent) && [...r.body.querySelectorAll('.arow2')].map(b => b.querySelector('.r').textContent).join() === '1,2,3', r.body.textContent);
   r = mk(qs.assoc, 'bilan'); assocRun(r, [0, 1, 2]);
-  check('bilan assoc juste : ok true', r.calls.length === 1 && r.calls[0].ok === true); noColor(r, 'bilan assoc juste'); noMsg(r, 'bilan assoc juste');
+  check('bilan assoc juste : ok true, Bravo', r.calls.length === 1 && r.calls[0].ok === true && /Bravo/.test(r.body.textContent));
   r = mk(qs.assoc, 'learn'); assocRun(r, [1, 0, 2]);
   check('learn assoc : 2e tentative offerte', r.calls.length === 0 && /Essaie encore/.test(r.body.textContent));
 
   // --- ordre
   const ordreRun = (r, seq) => { seq.forEach(i => r.body.querySelector(`.choice[data-i="${i}"]`).click()); r.body.querySelector('#chk').click(); };
   r = mk(qs.ordre, 'bilan'); ordreRun(r, [1, 0, 2]);
-  check('bilan ordre faux : done(false) 1 essai', r.calls.length === 1 && r.calls[0].ok === false && r.calls[0].info.tries === 1, JSON.stringify(r.calls));
-  noColor(r, 'bilan ordre faux'); noMsg(r, 'bilan ordre faux');
-  check('bilan ordre faux : bon ordre non révélé', !/Le bon ordre/.test(r.body.textContent));
+  check('bilan ordre faux : done(false) 1 essai, bon ordre révélé', r.calls.length === 1 && r.calls[0].ok === false && r.calls[0].info.tries === 1 && /Le bon ordre/.test(r.body.textContent) && !/Réessaie/.test(r.body.textContent), JSON.stringify(r.calls));
   r = mk(qs.ordre, 'bilan'); ordreRun(r, [0, 1, 2]);
-  check('bilan ordre juste : ok true', r.calls.length === 1 && r.calls[0].ok === true); noMsg(r, 'bilan ordre juste');
+  check('bilan ordre juste : ok true, Bravo', r.calls.length === 1 && r.calls[0].ok === true && /Bravo/.test(r.body.textContent));
   r = mk(qs.ordre, 'learn'); ordreRun(r, [1, 0, 2]);
   check('learn ordre : 2e tentative offerte', r.calls.length === 0 && /Réessaie/.test(r.body.textContent));
+
+  // --- langue : écoute de la bonne réponse après la réponse, en bilan aussi
+  w.SpeechSynthesisUtterance = function (t) { this.text = t; }; w.speechSynthesis = { getVoices: () => [{ lang: 'en-GB', name: 'D', localService: true }], speak() {}, cancel() {}, addEventListener() {} };
+  const lang = N({ type: 'qcm', q: 'Comment dit-on « chat » ?', choices: ['dog', 'cat'], answer: 1, explanation: 'cat', lang: 'en-GB', audio: 'cat' });
+  r = mk(lang, 'bilan'); r.body.querySelector('.choice[data-k="0"]').click(); r.body.querySelector('#ok').click();
+  check('bilan langue : bloc « Écoute la bonne réponse »', !!r.body.querySelector('.sayafter button.say'), r.body.textContent);
 
   check('aucune erreur jsdom', h.errors.length === 0, h.errors.join('|'));
   done();

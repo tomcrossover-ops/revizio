@@ -1,5 +1,5 @@
 /* Révizio — moteur d'exercices : QCM, vrai/faux, réponse courte, texte à trous, calcul mental, association, classement.
-   Chaque exercice : consigne, indice facultatif, 1 ou 2 tentatives (1 en bilan), correction immédiate (l'explication est ajoutée par l'écran appelant).
+   Chaque exercice : consigne, indice facultatif, 1 ou 2 tentatives (1 seule en bilan, qui est une évaluation), correction immédiate partout, bilan compris (l'explication est ajoutée par l'écran appelant).
    renderExercise(q, body, done) dessine l'exercice dans `body` et appelle done(ok, {tries, hint}) quand l'élève a fini. */
 'use strict';
 
@@ -143,14 +143,12 @@ function addReportBtn(q, body) {
 /* ---------- Dessin d'un exercice ---------- */
 function renderExercise(q, body, done, opts = {}) {
   let tries = 0, hinted = false, over = false, kb = null;
-  const neutral = opts.mode === 'bilan', maxTries = neutral ? 1 : EX_TRIES; // bilan : un seul essai, aucune couleur, aucun verdict, aucune réponse révélée
-  /* Marquage vert/rouge (+ texte pour lecteurs d'écran) : sans effet en bilan neutre */
-  const mark = (el, cls, srText) => { if (neutral || !el) return; el.classList.add(cls); if (srText) el.insertAdjacentHTML('beforeend', `<span class="sr"> (${srText})</span>`); };
+  const single = opts.mode === 'bilan', maxTries = single ? 1 : EX_TRIES; // bilan = évaluation : un seul essai (ni 2e tentative, ni indice automatique, ni arbitrage) ; le verdict, lui, est immédiat comme partout
   const end = (ok, extra) => {
     if (over) return; over = true;
     body.querySelectorAll('.actbar').forEach(b => b.remove());
     if (kb) document.removeEventListener('keydown', kb);
-    if (q.lang && q.type !== 'repete' && !neutral) { // après la réponse : écouter la bonne réponse dans la langue
+    if (q.lang && q.type !== 'repete') { // après la réponse : écouter la bonne réponse dans la langue
       const t = q.audio || (() => { const a = q.type === 'qcm' ? q.choices[q.answer] : q.type === 'short' || q.type === 'trous' ? q.answer : ''; const h = a && lexFind(a, q.lang); return h ? h.text : ''; })();
       const b = t && sayBtnsLang(t, q.lang);
       if (b) body.insertAdjacentHTML('beforeend', `<div class="sayafter muted">Écoute la bonne réponse ${b}</div>`);
@@ -182,7 +180,6 @@ function renderExercise(q, body, done, opts = {}) {
     chk.onclick = () => {
       const mine = inp.value.trim(); if (!mine) { retry('Écris une réponse d\'abord.'); return; }
       tries++;
-      if (neutral) { inp.disabled = chk.disabled = true; return fin(sameAnswer(mine, q)); } // un essai, aucun verdict affiché
       if (sameAnswer(mine, q)) {
         inp.disabled = chk.disabled = true; inp.classList.add('good');
         body.querySelector('#fb').innerHTML = tries > 1 ? '<span class="soft">✔ Bien vu, tu as trouvé à la 2e tentative !</span>' : '<span class="okmsg">✔ Bravo !</span>';
@@ -190,7 +187,7 @@ function renderExercise(q, body, done, opts = {}) {
       }
       if (tries < maxTries) { body.querySelector('#fb').innerHTML = failMsg; if (hint && !hinted) showHint(); inp.select(); return; }
       inp.disabled = chk.disabled = true; inp.classList.add('bad');
-      if (q.type === 'calcul') { body.querySelector('#fb').innerHTML = `<div class="card"><b>La réponse attendue :</b> ${esc(q.answer)}</div>`; return fin(false); }
+      if (q.type === 'calcul' || single) { body.querySelector('#fb').innerHTML = `<div class="card"><b>La réponse attendue :</b> ${esc(q.answer)}</div>`; return fin(false); }
       // la réponse peut être juste avec d'autres mots : l'élève tranche
       body.querySelector('#fb').innerHTML = `<div class="card"><div class="muted">Ta réponse</div>${esc(mine)}<div class="muted" style="margin-top:8px">Réponse attendue</div><b>${esc(q.answer)}</b></div>
         <div class="row"><button class="ko" id="no" style="flex:1">J'avais faux</button><button class="ok" id="yes" style="flex:1">Ma réponse est juste aussi</button></div>`;
@@ -240,8 +237,8 @@ function renderExercise(q, body, done, opts = {}) {
     okb.onclick = () => {
       if (sel < 0 || over) return;
       const b = chs[sel], k = +b.dataset.k;
-      chs.forEach(x => { x.disabled = true; if (!neutral) x.classList.remove('sel'); if (+x.dataset.k === q.answer) mark(x, 'good', 'bonne réponse'); });
-      if (k !== q.answer) mark(b, 'bad', 'ta réponse, incorrecte');
+      chs.forEach(x => { x.disabled = true; x.classList.remove('sel'); if (+x.dataset.k === q.answer) { x.classList.add('good'); x.insertAdjacentHTML('beforeend', '<span class="sr"> (bonne réponse)</span>'); } });
+      if (k !== q.answer) { b.classList.add('bad'); b.insertAdjacentHTML('beforeend', '<span class="sr"> (ta réponse, incorrecte)</span>'); }
       tries = 1; end(k === q.answer);
     };
     kb = e => { // clavier : 1 à 4 (ou A à D) pour choisir, Entrée pour valider
@@ -274,9 +271,10 @@ function renderExercise(q, body, done, opts = {}) {
   /* --- Exercice guidé : étapes à choix (mode « learn »), puis réponse finale saisie ; en « bilan », seule la saisie --- */
   if (q.type === 'guide') {
     const steps = q.steps, stepErrors = [], total = steps.length + 1;
-    const fin = (ok, x) => end(ok, { stepErrors, hint: false, ...x }); // en bilan, les étapes sont montrées à la fin (« Revoir mes erreurs »)
+    const recap = () => `<div class="card"><div class="muted">Les étapes</div><ol class="mine">${steps.map(s => `<li>${esc(s.ask)} <b>${esc(s.choices[s.answer])}</b><div class="muted">${esc(s.why)}</div></li>`).join('')}</ol></div>`;
+    const fin = (ok, x) => { if (single) body.insertAdjacentHTML('beforeend', recap()); end(ok, { stepErrors, hint: false, ...x }); }; // en bilan, les étapes ne sont pas demandées : on les montre après la réponse finale
     const drawFinal = () => {
-      body.innerHTML = `<div class="muted" id="prog">${neutral ? 'Ta réponse' : `Étape ${total} / ${total} · ta réponse`}</div><input id="ans" placeholder="Ta réponse…" autocomplete="off"><div id="fb" class="fb" role="status"></div><div class="actbar"><button id="chk" style="width:100%">Vérifier</button></div>`;
+      body.innerHTML = `<div class="muted" id="prog">${single ? 'Ta réponse' : `Étape ${total} / ${total} · ta réponse`}</div><input id="ans" placeholder="Ta réponse…" autocomplete="off"><div id="fb" class="fb" role="status"></div><div class="actbar"><button id="chk" style="width:100%">Vérifier</button></div>`;
       const inp = body.querySelector('#ans'); wireTyped(inp, body.querySelector('#chk'), fin); inp.focus();
     };
     const drawStep = i => {
@@ -295,7 +293,7 @@ function renderExercise(q, body, done, opts = {}) {
       });
       chs[0].focus();
     };
-    if (neutral) drawFinal(); else drawStep(0);
+    if (single) drawFinal(); else drawStep(0);
     return;
   }
 
@@ -331,7 +329,6 @@ function renderExercise(q, body, done, opts = {}) {
         if (!val.every(Boolean)) return;
         tries++;
         const okRows = val.map((v, i) => v.t === q.pairs[i][1]);
-        if (neutral) { locked = true; act = -1; draw(); return end(okRows.every(Boolean)); }
         if (okRows.every(Boolean)) { locked = true; draw(okRows); body.querySelector('#fb').innerHTML = tries > 1 ? '<span class="soft">✔ Bien vu, c\'est juste à la 2e tentative !</span>' : '<span class="okmsg">✔ Bravo !</span>'; return end(tries === 1, tries > 1 ? { late: true } : undefined); }
         if (tries < maxTries) { // les bonnes associations restent, on refait seulement les autres
           okRows.forEach((ok, i) => { if (!ok) val[i] = null; }); const nx = val.findIndex(v => !v); act = nx < 0 ? 0 : nx;
@@ -361,7 +358,6 @@ function renderExercise(q, body, done, opts = {}) {
       document.getElementById('chk').onclick = () => {
         tries++;
         const ok = mine.every((x, k) => x.i === k);
-        if (neutral) { body.querySelectorAll('button').forEach(b => { b.disabled = true; }); return end(ok); }
         if (ok) { body.querySelectorAll('button').forEach(b => { b.disabled = true; }); body.querySelector('#fb').innerHTML = tries > 1 ? '<span class="soft">✔ Bien vu, c\'est juste à la 2e tentative !</span>' : '<span class="okmsg">✔ Bravo !</span>'; return end(tries === 1, tries > 1 ? { late: true } : undefined); }
         if (tries < maxTries) { mine = []; draw(); body.querySelector('#fb').innerHTML = '<span class="soft">Ce n\'est pas le bon ordre. Réessaie !</span>'; return; }
         body.querySelectorAll('button').forEach(b => { b.disabled = true; });
