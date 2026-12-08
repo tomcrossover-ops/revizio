@@ -4,13 +4,14 @@ const { make, check, done } = require('./harness');
   const course = () => ({ id: 'a', subject: 'maths', level: '6e', title: 'Cours a', createdAt: 1, lastOpened: 1, summary: 's', lesson: [], keyPoints: [], questions: qsFor(), scores: [], skills: {}, mistakes: [], path: {} });
   const mk = extra => { const h = make({ store: { v: 2, settings: Object.assign({ name: 'Léo', level: '6e', profileDone: true, lastBackup: Date.now() }, extra || {}), courses: [course()], cards: [], decks: [], activity: { days: [] } } }); h.w.REVIZIO_NOAUTOOK = true; return h; };
   const pick = (h, k) => { h.$(`.choice[data-k="${k}"]`).click(); h.$('#ok').click(); };
+  const cnt = h => { const n = h.$('.qcount .n'); return n ? n.textContent.trim() : null; };
   const bar = h => h.$('.qtop .bar.thick > i');
 
   // --- hors bilan (quiz ciblé) : correct
   let h = mk(); await h.wait(60);
   h.t.db.courses[0].lastMissed = qsFor().map(q => q.id); await h.go('#/quiz/a/missed'); await h.wait(20);
   check('en-tête : bouton ✕ avec aria-label Quitter, data-quit et data-msg', (() => { const b = h.$('.qtop button[data-quit]'); return !!b && b.getAttribute('aria-label') === 'Quitter' && b.textContent.trim() === '✕' && !!b.dataset.msg && b.dataset.quit === '#/course/a'; })());
-  check('en-tête : compteur « ✔ 0 » au départ', h.$('.qtop .qcount').textContent.trim() === '✔ 0', h.$('.qtop .qcount').textContent);
+  check('en-tête : compteur « ✔ 0 » au départ (hors bilan)', cnt(h) === '0' && /✔\s*0/.test(h.$('.qtop .qcount').textContent) && !h.$('.qcount[aria-label]') && !!h.$('.qcount .sr'));
   check('en-tête : barre épaisse à 0 %', !!h.$('.qtop .bar.thick') && bar(h).style.width === '0%', bar(h) && bar(h).style.width);
   check('ligne de titre conservée', /Question 1 \/ 4/.test(h.$('.qhead').textContent));
   check('pas de bandeau avant la réponse', !h.$('.fbanner') && !h.$('#nx'));
@@ -19,25 +20,25 @@ const { make, check, done } = require('./harness');
   check('juste : bandeau .good « Correct ! » role=status', !!fb && fb.classList.contains('good') && fb.getAttribute('role') === 'status' && /Correct !/.test(fb.textContent), fb && fb.textContent);
   check('juste : explication dans le bandeau, pas de « bonne réponse » ni piège', /Explication/.test(fb.textContent) && !/Bonne réponse/.test(fb.textContent) && !/Piège/.test(fb.textContent));
   check('juste : #nx « Continuer » dans le bandeau et focalisé', h.$('#nx').textContent.trim() === 'Continuer' && fb.contains(h.$('#nx')) && h.w.document.activeElement === h.$('#nx'));
-  check('juste : compteur « ✔ 1 »', h.$('.qcount').textContent.trim() === '✔ 1');
+  check('juste : compteur « ✔ 1 »', cnt(h) === '1');
   check('juste : barre à 1/4', bar(h).style.width === '25%', bar(h).style.width);
   check('juste : aria-valuenow = 1', h.$('.qtop .bar.thick').getAttribute('aria-valuenow') === '1');
   await h.wait(15);
   check('« Signaler une erreur » avant #nx', (() => { const r = h.$('.reportbtn'), n = h.$('#nx'); return !!r && !!(r.compareDocumentPosition(n) & 4); })());
   h.$('#nx').click();
-  check('question suivante : bandeau retiré, compteur gardé, barre 25 %', !h.$('.fbanner') && h.$('.qcount').textContent.trim() === '✔ 1' && bar(h).style.width === '25%' && /Question 2 \/ 4/.test(h.$('.qhead').textContent));
+  check('question suivante : bandeau retiré, compteur gardé, barre 25 %', !h.$('.fbanner') && cnt(h) === '1' && bar(h).style.width === '25%' && /Question 2 \/ 4/.test(h.$('.qhead').textContent));
 
   // --- faux
   pick(h, 0);
   fb = h.$('.fbanner');
   check('faux : bandeau .bad « Pas tout à fait »', !!fb && fb.classList.contains('bad') && /Pas tout à fait/.test(fb.textContent));
   check('faux : bonne réponse, explication et erreur fréquente', /Bonne réponse/.test(fb.textContent) && /Juste \d/.test(fb.textContent) && /Explication/.test(fb.textContent) && /Piège/.test(fb.textContent), fb.textContent);
-  check('faux : compteur inchangé « ✔ 1 », barre 2/4', h.$('.qcount').textContent.trim() === '✔ 1' && bar(h).style.width === '50%');
+  check('faux : compteur inchangé « ✔ 1 », barre 2/4', cnt(h) === '1' && bar(h).style.width === '50%');
   check('faux : #nx focalisé', h.w.document.activeElement === h.$('#nx'));
 
   // --- dernière question : « Voir mon bilan »
   h.$('#nx').click(); pick(h, 1); h.$('#nx').click(); pick(h, 1);
-  check('dernière question : libellé « Voir mon bilan »', h.$('#nx').textContent.trim() === 'Voir mon bilan' && h.$('.qcount').textContent.trim() === '✔ 3' && bar(h).style.width === '100%');
+  check('dernière question : libellé « Voir mon bilan »', h.$('#nx').textContent.trim() === 'Voir mon bilan' && cnt(h) === '3' && bar(h).style.width === '100%');
   h.$('#nx').click(); await h.wait(10);
   check('fin : écran de résultat affiché', !h.$('.fbanner') && /3/.test(h.$('#app').textContent));
 
@@ -55,9 +56,9 @@ const { make, check, done } = require('./harness');
   pick(h, 0); fb = h.$('.fbanner');
   check('bilan faux : bandeau .neutral « Réponse enregistrée »', !!fb && fb.classList.contains('neutral') && /Réponse enregistrée/.test(fb.textContent), fb && fb.textContent);
   check('bilan : ni explication, ni piège, ni bonne réponse, ni vert/rouge', !/Explication|Piège|Bonne réponse|Juste \d|Correct|Pas tout à fait/.test(fb.textContent) && !h.$('.good,.bad,.sr') && !fb.classList.contains('good') && !fb.classList.contains('bad'), h.$('#body').textContent);
-  check('bilan : #nx focalisé et compteur « ✔ 0 »', h.w.document.activeElement === h.$('#nx') && h.$('.qcount').textContent.trim() === '✔ 0');
+  check('bilan : #nx focalisé, compteur absent', h.w.document.activeElement === h.$('#nx') && !h.$('.qcount'));
   h.$('#nx').click(); pick(h, 1);
-  check('bilan juste : toujours neutre, compteur « ✔ 1 » à jour', h.$('.fbanner').classList.contains('neutral') && h.$('.qcount').textContent.trim() === '✔ 1' && bar(h).style.width === '50%');
+  check('bilan juste : toujours neutre, aucun compteur', h.$('.fbanner').classList.contains('neutral') && !h.$('.qcount') && bar(h).style.width === '50%');
   await h.wait(15);
   check('bilan : « Signaler une erreur » avant #nx', (() => { const r = h.$('.reportbtn'), n = h.$('#nx'); return !!r && !!(r.compareDocumentPosition(n) & 4); })());
 
@@ -66,9 +67,9 @@ const { make, check, done } = require('./harness');
   const ids = qsFor().map(q => q.id);
   h.t.db.courses[0].bilanDraft = { ids, i: 2, score: 1, res: [{ id: ids[0], ok: true }, { id: ids[1], ok: false }] };
   await h.go('#/quiz/a'); await h.wait(20);
-  check('reprise : compteur = score du brouillon, barre à la bonne question', h.$('.qcount').textContent.trim() === '✔ 1' && bar(h).style.width === '50%' && /Question 3 \/ 4/.test(h.$('.qhead').textContent), h.$('.qcount').textContent + bar(h).style.width);
+  check('reprise : barre à la bonne question, aucun compteur en bilan', !h.$('.qcount') && bar(h).style.width === '50%' && /Question 3 \/ 4/.test(h.$('.qhead').textContent), bar(h).style.width);
   pick(h, 1);
-  check('reprise : réponse juste → « ✔ 2 », brouillon avancé', h.$('.qcount').textContent.trim() === '✔ 2' && h.t.db.courses[0].bilanDraft.score === 2 && h.t.db.courses[0].bilanDraft.i === 3);
+  check('reprise : réponse juste → brouillon avancé, toujours sans compteur', !h.$('.qcount') && h.t.db.courses[0].bilanDraft.score === 2 && h.t.db.courses[0].bilanDraft.i === 3);
 
   // --- sons : verdict hors bilan seulement
   let osc = 0; const AC = function () { this.currentTime = 0; this.destination = {}; this.state = 'running'; this.resume = () => {};
@@ -87,5 +88,39 @@ const { make, check, done } = require('./harness');
     this.createOscillator = () => ({ frequency: {}, connect() {}, start() {}, stop() {} }); this.createGain = () => ({ gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {} }); };
   h.t.sfx('good'); await new Promise(r => setTimeout(r, 30)); process.off('unhandledRejection', onU);
   check('sfx : resume() rejeté → capturé', !unhandled);
+
+  // --- #nx décrit par le titre du bandeau
+  h = mk(); await h.wait(60); h.t.db.courses[0].lastMissed = ids; await h.go('#/quiz/a/missed'); await h.wait(20); pick(h, 1);
+  check('a11y : #nx aria-describedby → titre du bandeau', h.$('#nx').getAttribute('aria-describedby') === 'fbt' && h.$('#fbt').classList.contains('fbtitle'));
+
+  // --- juste à la 2e tentative (saisie, association, ordre) : comptée fausse, bandeau non rouge, pas de « Bonne réponse », pas de son
+  const mkLate = async (rawQ, sons) => {
+    const hh = make({ store: { v: 2, settings: { name: 'Léo', level: '6e', profileDone: true, lastBackup: Date.now(), sons: !!sons }, courses: [Object.assign(course(), { questions: [rawQ, Object.assign({}, rawQ, { id: 'z2', q: rawQ.q + ' bis' })], lastMissed: [rawQ.id, 'z2'] })], cards: [], decks: [], activity: { days: [] } } });
+    hh.w.REVIZIO_NOAUTOOK = true; await hh.wait(60); await hh.go('#/quiz/a/missed'); await hh.wait(20); return hh;
+  };
+  const lateOk = (hh, n) => { const f = hh.$('.fbanner'); check(n + ' : bandeau non rouge « Juste à la 2e tentative »', !!f && !f.classList.contains('bad') && !f.classList.contains('good') && /Juste à la 2e tentative/.test(f.textContent), f && f.textContent);
+    check(n + ' : pas de « Bonne réponse », explication gardée', !/Bonne réponse/.test(f.textContent) && /Explication L/.test(f.textContent), f.textContent);
+    check(n + ' : compteur inchangé (comptée fausse)', cnt(hh) === '0'); };
+  let hl = await mkLate({ id: 'L1', type: 'trous', q: 'Le chat ___ sur le toit.', answer: 'dort', accept: ['dort'], explanation: 'Explication L' });
+  hl.$('#ans').value = 'mange'; hl.$('#chk').click(); hl.$('#ans').value = 'dort'; hl.$('#chk').click(); lateOk(hl, 'saisie');
+  hl = await mkLate({ id: 'L2', type: 'assoc', q: 'Associe', pairs: [['un', '1'], ['deux', '2'], ['trois', '3']], explanation: 'Explication L' });
+  [1, 0, 2].forEach(i => hl.$(`[data-r="${i}"]`).click()); hl.$('#chk').click();
+  check('association : 1re tentative fausse → pas de bandeau', !hl.$('.fbanner'));
+  [0, 1].forEach(i => { const b = hl.$(`[data-r="${i}"]`); if (b) b.click(); }); hl.$('#chk').click(); lateOk(hl, 'association');
+  hl = await mkLate({ id: 'L3', type: 'ordre', q: 'Ordonne', items: ['a', 'b', 'c'], explanation: 'Explication L' });
+  [1, 0, 2].forEach(i => hl.$(`.choice[data-i="${i}"]`).click()); hl.$('#chk').click();
+  check('ordre : 1re tentative fausse → pas de bandeau', !hl.$('.fbanner'));
+  [0, 1, 2].forEach(i => hl.$(`.choice[data-i="${i}"]`).click()); hl.$('#chk').click(); lateOk(hl, 'ordre');
+  // aucun son « bad » pour une réponse tardive ; un vrai échec reste rouge avec son
+  osc = 0;
+  hl = await mkLate({ id: 'L4', type: 'trous', q: 'Le chat ___ sur le toit.', answer: 'dort', accept: ['dort'], explanation: 'Explication L' }, true); hl.w.AudioContext = AC;
+  hl.$('#ans').value = 'mange'; hl.$('#chk').click(); hl.$('#ans').value = 'dort'; hl.$('#chk').click();
+  check('saisie tardive : aucun son', osc === 0, String(osc));
+  hl = await mkLate({ id: 'L5', type: 'trous', q: 'Le chat ___ sur le toit.', answer: 'dort', accept: ['dort'], explanation: 'Explication L' }, true); hl.w.AudioContext = AC;
+  hl.$('#ans').value = 'mange'; hl.$('#chk').click(); hl.$('#ans').value = 'vole'; hl.$('#chk').click(); if (hl.$('#no')) hl.$('#no').click();
+  check('saisie fausse 2 fois : bandeau rouge, bonne réponse, son', hl.$('.fbanner').classList.contains('bad') && /Bonne réponse/.test(hl.$('.fbanner').textContent) && osc > 0);
+  hl = await mkLate({ id: 'L6', type: 'trous', q: 'Le chat ___ sur le toit.', answer: 'dort', accept: ['dort'], explanation: 'Explication L' });
+  hl.$('#ans').value = 'dort'; hl.$('#chk').click();
+  check('saisie juste du 1er coup : bandeau vert, compteur 1', hl.$('.fbanner').classList.contains('good') && cnt(hl) === '1');
   done();
 })();

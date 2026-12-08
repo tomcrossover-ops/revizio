@@ -489,23 +489,24 @@ function viewQuiz(id, mode) {
     const { q, c: qc } = qs[i];
     const isBilan = !mini && !mode, quitMsg = isBilan ? 'Quitter le bilan ? Ta progression est gardée : tu pourras le reprendre.' : 'Quitter ? Tes réponses de cette série ne seront pas comptées.';
     $app.innerHTML = `
-      <div class="qtop"><button type="button" class="ghost quit" aria-label="Quitter" data-quit="${backTo}" data-msg="${quitMsg}">✕</button><div class="bar thick" role="progressbar" aria-label="Progression" aria-valuemin="0" aria-valuemax="${qs.length}" aria-valuenow="${i}"><i style="width:${i / qs.length * 100}%"></i></div><span class="qcount" aria-label="Bonnes réponses : ${score}">✔ ${score}</span></div>
+      <div class="qtop"><button type="button" class="ghost quit" aria-label="Quitter" data-quit="${backTo}" data-msg="${quitMsg}">✕</button><div class="bar thick" role="progressbar" aria-label="Progression" aria-valuemin="0" aria-valuemax="${qs.length}" aria-valuenow="${i}"><i style="width:${i / qs.length * 100}%"></i></div>${isBilan ? '' : `<span class="qcount"><span aria-hidden="true">✔ </span><span class="n">${score}</span><span class="sr"> bonnes réponses</span></span>`}</div>
       <div class="qhead"><span class="muted">${mode === 'weak' ? 'Quiz ciblé · ' : mode === 'missed' ? 'Questions ratées · ' : mini ? 'Mini-quiz · ' : 'Bilan de compétence · '}Question ${i + 1} / ${qs.length}</span><span class="row" style="gap:8px;flex-wrap:nowrap">${subjChip(qc.subject)}</span></div>
       <div class="card"><b>${qHtml(q)}</b><div class="muted" style="margin-top:4px;font-size:.8rem">${exLabel(q)} ${levelDots(q)}</div></div><div id="body"></div>`;
     const body = document.getElementById('body');
-    const finish = ok => {
+    const finish = (ok, info) => {
       if (ok) score++;
       results.push({ q, c: qc, ok });
       if (!mini && !mode) { c.bilanDraft = { ids: qs.map(x => qid(x.q)), i: i + 1, score, res: results.map(r => ({ id: qid(r.q), ok: r.ok })) }; save(); } // progression gardée
-      const cnt = $app.querySelector('.qcount'); if (cnt) { cnt.textContent = '✔ ' + score; cnt.setAttribute('aria-label', 'Bonnes réponses : ' + score); }
+      const cnt = $app.querySelector('.qcount .n'); if (cnt) cnt.textContent = score;
       const fill = $app.querySelector('.bar.thick > i'); if (fill) { fill.style.width = (i + 1) / qs.length * 100 + '%'; const pb = fill.parentNode; pb.setAttribute('aria-valuenow', i + 1); }
-      if (!isBilan) sfx(ok ? 'good' : 'bad'); // en bilan : aucun son de verdict
-      const kind = isBilan ? 'neutral' : ok ? 'good' : 'bad', title = isBilan ? 'Réponse enregistrée' : ok ? 'Correct !' : 'Pas tout à fait';
-      const detail = isBilan ? '' : `${!ok ? `<div class="fbans"><span class="muted">Bonne réponse :</span> <b>${esc(answerText(q))}</b></div>` : ''}${q.explanation ? `<div class="fbtxt">${esc(q.explanation)}</div>` : ''}${!ok && q.pitfall ? `<div class="fbtxt"><b>Erreur fréquente :</b> ${esc(q.pitfall)}</div>` : ''}`;
-      body.insertAdjacentHTML('beforeend', `<div class="fbanner ${kind}" role="status"><div class="fbtitle">${title}</div>${detail}<button id="nx" type="button">${i + 1 < qs.length ? 'Continuer' : 'Voir mon bilan'}</button></div>`);
+      const late = !ok && !!(info && info.late) && !isBilan; // juste à la 2e tentative : comptée fausse, mais pas présentée comme un échec
+      if (!isBilan && !late) sfx(ok ? 'good' : 'bad'); // en bilan : aucun son de verdict
+      const kind = isBilan || late ? 'neutral' : ok ? 'good' : 'bad', title = isBilan ? 'Réponse enregistrée' : late ? 'Juste à la 2e tentative' : ok ? 'Correct !' : 'Pas tout à fait';
+      const detail = isBilan ? '' : `${!ok && !late ? `<div class="fbans"><span class="muted">Bonne réponse :</span> <b>${esc(answerText(q))}</b></div>` : ''}${q.explanation ? `<div class="fbtxt">${esc(q.explanation)}</div>` : ''}${!ok && q.pitfall ? `<div class="fbtxt"><b>Erreur fréquente :</b> ${esc(q.pitfall)}</div>` : ''}`;
+      body.insertAdjacentHTML('beforeend', `<div class="fbanner ${kind}" role="status"><div class="fbtitle" id="fbt">${title}</div>${detail}<button id="nx" type="button" aria-describedby="fbt">${i + 1 < qs.length ? 'Continuer' : 'Voir mon bilan'}</button></div>`);
       const nx = document.getElementById('nx'); nx.onclick = () => { i++; step(); }; nx.focus({ preventScroll: true });
     };
-    renderExercise(q, body, ok => finish(ok), { course: qc, mode: !mini && !mode ? 'bilan' : 'learn' });
+    renderExercise(q, body, (ok, info) => finish(ok, info), { course: qc, mode: !mini && !mode ? 'bilan' : 'learn' });
   };
   const end = () => {
     if (c && c.bilanDraft) { c.bilanDraft = null; save(); }

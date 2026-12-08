@@ -1,5 +1,5 @@
 /* Révizio — moteur d'exercices : QCM, vrai/faux, réponse courte, texte à trous, calcul mental, association, classement.
-   Chaque exercice : consigne, indice facultatif, 1 ou 2 tentatives, correction immédiate (l'explication est ajoutée par l'écran appelant).
+   Chaque exercice : consigne, indice facultatif, 1 ou 2 tentatives (1 en bilan), correction immédiate (l'explication est ajoutée par l'écran appelant).
    renderExercise(q, body, done) dessine l'exercice dans `body` et appelle done(ok, {tries, hint}) quand l'élève a fini. */
 'use strict';
 
@@ -170,7 +170,7 @@ function renderExercise(q, body, done, opts = {}) {
   };
   const retry = msg => { const n = body.querySelector('#fb'); if (n) n.innerHTML = `<span class="soft">${msg}</span>`; };
   const failMsg = q.type === 'guide' ? '<span class="soft">Pas tout à fait. Relis l\'énoncé et essaie encore.</span>' : '<span class="soft">Pas tout à fait. Essaie encore, tu peux t\'aider de l\'indice.</span>';
-  /* Vérification d'une réponse saisie (trous, calcul, réponse courte corrigée, réponse finale d'un guide) : 2 tentatives, puis l'élève tranche. fin(ok) termine. */
+  /* Vérification d'une réponse saisie (trous, calcul, réponse courte corrigée, réponse finale d'un guide) : 2 tentatives (1 en bilan), puis l'élève tranche. fin(ok) termine. */
   const wireTyped = (inp, chk, fin) => {
     inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); chk.click(); } });
     chk.onclick = () => {
@@ -180,7 +180,7 @@ function renderExercise(q, body, done, opts = {}) {
       if (sameAnswer(mine, q)) {
         inp.disabled = chk.disabled = true; inp.classList.add('good');
         body.querySelector('#fb').innerHTML = tries > 1 ? '<span class="soft">✔ Bien vu, tu as trouvé à la 2e tentative !</span>' : '<span class="okmsg">✔ Bravo !</span>';
-        return fin(tries === 1);
+        return fin(tries === 1, tries > 1 ? { late: true } : undefined); // juste à la 2e tentative : ok reste faux, `late` le signale à l'écran appelant
       }
       if (tries < maxTries) { body.querySelector('#fb').innerHTML = failMsg; if (hint && !hinted) showHint(); inp.select(); return; }
       inp.disabled = chk.disabled = true; inp.classList.add('bad');
@@ -267,10 +267,10 @@ function renderExercise(q, body, done, opts = {}) {
 
   /* --- Exercice guidé : étapes à choix (mode « learn »), puis réponse finale saisie ; en « bilan », seule la saisie --- */
   if (q.type === 'guide') {
-    const bilan = neutral, steps = q.steps, stepErrors = [], total = steps.length + 1;
-    const fin = ok => end(ok, { stepErrors, hint: false }); // en bilan, les étapes sont montrées à la fin (« Revoir mes erreurs »)
+    const steps = q.steps, stepErrors = [], total = steps.length + 1;
+    const fin = (ok, x) => end(ok, { stepErrors, hint: false, ...x }); // en bilan, les étapes sont montrées à la fin (« Revoir mes erreurs »)
     const drawFinal = () => {
-      body.innerHTML = `<div class="muted" id="prog">${bilan ? 'Ta réponse' : `Étape ${total} / ${total} · ta réponse`}</div><input id="ans" placeholder="Ta réponse…" autocomplete="off"><div id="fb" class="fb" role="status"></div><div class="actbar"><button id="chk" style="width:100%">Vérifier</button></div>`;
+      body.innerHTML = `<div class="muted" id="prog">${neutral ? 'Ta réponse' : `Étape ${total} / ${total} · ta réponse`}</div><input id="ans" placeholder="Ta réponse…" autocomplete="off"><div id="fb" class="fb" role="status"></div><div class="actbar"><button id="chk" style="width:100%">Vérifier</button></div>`;
       const inp = body.querySelector('#ans'); wireTyped(inp, body.querySelector('#chk'), fin); inp.focus();
     };
     const drawStep = i => {
@@ -289,7 +289,7 @@ function renderExercise(q, body, done, opts = {}) {
       });
       chs[0].focus();
     };
-    if (bilan) drawFinal(); else drawStep(0);
+    if (neutral) drawFinal(); else drawStep(0);
     return;
   }
 
@@ -326,7 +326,7 @@ function renderExercise(q, body, done, opts = {}) {
         tries++;
         const okRows = val.map((v, i) => v.t === q.pairs[i][1]);
         if (neutral) { locked = true; act = -1; draw(); return end(okRows.every(Boolean)); }
-        if (okRows.every(Boolean)) { locked = true; draw(okRows); body.querySelector('#fb').innerHTML = tries > 1 ? '<span class="soft">✔ Bien vu, c\'est juste à la 2e tentative !</span>' : '<span class="okmsg">✔ Bravo !</span>'; return end(tries === 1); }
+        if (okRows.every(Boolean)) { locked = true; draw(okRows); body.querySelector('#fb').innerHTML = tries > 1 ? '<span class="soft">✔ Bien vu, c\'est juste à la 2e tentative !</span>' : '<span class="okmsg">✔ Bravo !</span>'; return end(tries === 1, tries > 1 ? { late: true } : undefined); }
         if (tries < maxTries) { // les bonnes associations restent, on refait seulement les autres
           okRows.forEach((ok, i) => { if (!ok) val[i] = null; }); const nx = val.findIndex(v => !v); act = nx < 0 ? 0 : nx;
           msg0 = '<span class="soft">Certaines associations étaient fausses : elles sont vidées. Essaie encore !</span>'; draw(); return;
@@ -356,7 +356,7 @@ function renderExercise(q, body, done, opts = {}) {
         tries++;
         const ok = mine.every((x, k) => x.i === k);
         if (neutral) { body.querySelectorAll('button').forEach(b => { b.disabled = true; }); return end(ok); }
-        if (ok) { body.querySelectorAll('button').forEach(b => { b.disabled = true; }); body.querySelector('#fb').innerHTML = tries > 1 ? '<span class="soft">✔ Bien vu, c\'est juste à la 2e tentative !</span>' : '<span class="okmsg">✔ Bravo !</span>'; return end(tries === 1); }
+        if (ok) { body.querySelectorAll('button').forEach(b => { b.disabled = true; }); body.querySelector('#fb').innerHTML = tries > 1 ? '<span class="soft">✔ Bien vu, c\'est juste à la 2e tentative !</span>' : '<span class="okmsg">✔ Bravo !</span>'; return end(tries === 1, tries > 1 ? { late: true } : undefined); }
         if (tries < maxTries) { mine = []; draw(); body.querySelector('#fb').innerHTML = '<span class="soft">Ce n\'est pas le bon ordre. Réessaie !</span>'; return; }
         body.querySelectorAll('button').forEach(b => { b.disabled = true; });
         body.querySelector('#fb').innerHTML = `<div class="card"><b>Le bon ordre :</b> ${esc(q.items.join(' → '))}</div>`; end(false);

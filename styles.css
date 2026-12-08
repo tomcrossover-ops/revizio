@@ -369,7 +369,7 @@ body.focus main { padding-bottom: 0; }
 .qtop .bar.thick { flex: 1; }
 .bar.thick { height: 16px; border-radius: 99px; }
 .bar.thick > i { border-radius: 99px; }
-.qcount { flex: none; min-width: 3.2em; text-align: right; font-weight: 800; font-size: 1.05rem; color: var(--ok); font-variant-numeric: tabular-nums; }
+.qcount { flex: none; min-width: 3.2em; text-align: right; font-weight: 800; font-size: 1.05rem; color: color-mix(in srgb, var(--ok) 60%, var(--text)); font-variant-numeric: tabular-nums; }
 .fbanner { position: sticky; bottom: 0; z-index: 6; margin: 12px -16px 0; padding: 14px 16px calc(14px + env(safe-area-inset-bottom)); border-top: 3px solid var(--line); background: var(--card); color: var(--text); }
 .fbanner .fbtitle { font-weight: 800; font-size: 1.15rem; margin-bottom: 4px; }
 .fbanner .fbans, .fbanner .fbtxt { margin: 4px 0; font-size: .95rem; }
@@ -420,7 +420,8 @@ ol.steps li::before { content: counter(st); position: absolute; left: 0; top: 5p
 
 /* Confettis de fin de quiz (supprimés sous « réduire les animations » : confetti() ne les crée pas) */
 .confetti { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 50; }
-.confetti .cf { position: absolute; top: -12px; width: 8px; height: 14px; border-radius: 2px; opacity: 0; animation: cf-fall 1.5s ease-in forwards; }
+.confetti .cf { position: absolute; top: -12px; width: 8px; height: 14px; border-radius: 2px; opacity: 0; }
+@media (prefers-reduced-motion: no-preference) { .confetti .cf { animation: cf-fall 1.5s ease-in forwards; } }
 @keyframes cf-fall { 0% { opacity: 1; transform: translate(0, 0) rotate(0); } 100% { opacity: 0; transform: translate(var(--dx, 0), 100vh) rotate(540deg); } }
 
 /* Écran de fin de quiz */
