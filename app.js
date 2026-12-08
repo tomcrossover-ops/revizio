@@ -514,6 +514,7 @@ function viewQuiz(id, mode) {
     const pct = Math.round(score / qs.length * 100), wrong = results.filter(r => !r.ok).map(r => r.q);
     if (!mini && (!mode || mode === 'missed')) { c.lastMissed = wrong.map(qid); save(); }
     const made = !mini && wrong.length ? cardsFromMistakes(c, wrong) : 0; // les erreurs deviennent des flashcards automatiquement
+    const xpGain = results.reduce((n, r) => n + (r.c && r.ok ? XP_GAIN.quizOk : 0), 0); // même règle que recordQuizResults/onQuizAnswered (mini-quiz inclus : ses résultats portent leur cours) ; hors bonus de quête
     const msg = pct >= 80 ? 'Magnifique, cette leçon est bien maîtrisée !' : pct >= 50 ? 'Pas mal : quelques notions à consolider.' : 'À retravailler : on va cibler ce qui pose problème.';
     // analyse par compétence : maîtrisée / fragile / non acquise
     const groups = {};
@@ -528,7 +529,7 @@ function viewQuiz(id, mode) {
     $app.innerHTML = `
       ${mini ? '' : backLink(back, 'Chapitre')}
       <h1>${mini ? 'Bilan' : mode === 'weak' ? 'Quiz ciblé terminé' : mode === 'missed' ? 'Questions ratées : bilan' : 'Bilan de compétence'}</h1>
-      <div class="card"><div class="score">${score}/${qs.length}</div><p style="text-align:center">${msg}</p></div>
+      <div class="card endhero"><div class="score">${score}/${qs.length}</div><div class="endstats"><span class="chip endxp">+${xpGain} XP</span><span class="chip endacc">Précision ${pct} %</span></div><p style="text-align:center">${msg}</p></div>
       ${!mini && !mode && pct === 100 ? '<div class="card">👑 <b>Chapitre validé !</b> Bilan réussi à 100 % : ce chapitre est considéré comme maîtrisé.</div>' : ''}
       <div class="card"><b>${reco}</b></div>
       ${made ? `<div class="card">🃏 <b>${plural(made, 'flashcard')} créée${made > 1 ? 's' : ''}</b> à partir de tes erreurs. Elles reviendront dans tes révisions.</div>` : ''}
@@ -544,6 +545,7 @@ function viewQuiz(id, mode) {
       </div>
       <a class="btn ghost" href="${back}">${mini ? 'Retour' : 'Retour au chapitre'}</a>
       <div id="errs" hidden>${wrong.map(q => `<div class="card"><b>${qHtml(q)}</b><div class="muted">Réponse : ${esc(answerText(q))}</div>${q.explanation ? `<div class="explain">${esc(q.explanation)}</div>` : ''}${q.pitfall ? `<div class="explain"><b>Erreur fréquente :</b> ${esc(q.pitfall)}</div>` : ''}</div>`).join('')}</div>`;
+    if (pct >= 50) { confetti($app); sfx('end'); }
     const se = document.getElementById('seeErr');
     if (se) se.onclick = () => { const e = document.getElementById('errs'); e.hidden = !e.hidden; if (!e.hidden && e.scrollIntoView) e.scrollIntoView({ behavior: 'smooth' }); };
   };

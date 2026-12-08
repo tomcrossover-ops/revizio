@@ -422,3 +422,14 @@ ol.steps li::before { content: counter(st); position: absolute; left: 0; top: 5p
 .confetti { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 50; }
 .confetti .cf { position: absolute; top: -12px; width: 8px; height: 14px; border-radius: 2px; opacity: 0; animation: cf-fall 1.5s ease-in forwards; }
 @keyframes cf-fall { 0% { opacity: 1; transform: translate(0, 0) rotate(0); } 100% { opacity: 0; transform: translate(var(--dx, 0), 100vh) rotate(540deg); } }
+
+/* Écran de fin de quiz */
+.endhero { text-align: center; border-color: var(--primary); background: color-mix(in srgb, var(--primary) 8%, var(--card)); }
+.endhero .endstats { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; margin: 6px 0 10px; }
+.endhero .endxp { background: color-mix(in srgb, var(--gold) 22%, var(--card)); color: var(--text); font-weight: 700; }
+.endhero .endacc { background: color-mix(in srgb, var(--primary) 14%, var(--card)); color: var(--text); font-weight: 700; }
+@media (prefers-reduced-motion: no-preference) {
+  .endhero { animation: end-pop .45s ease-out both; }
+  .endhero .endxp { animation: end-pop .45s .2s ease-out both; }
+}
+@keyframes end-pop { from { transform: scale(.92); opacity: 0; } to { transform: none; opacity: 1; } }
