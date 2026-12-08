@@ -21,6 +21,7 @@ const { make, check, done } = require('./harness');
   check('juste : #nx « Continuer » dans le bandeau et focalisé', h.$('#nx').textContent.trim() === 'Continuer' && fb.contains(h.$('#nx')) && h.w.document.activeElement === h.$('#nx'));
   check('juste : compteur « ✔ 1 »', h.$('.qcount').textContent.trim() === '✔ 1');
   check('juste : barre à 1/4', bar(h).style.width === '25%', bar(h).style.width);
+  check('juste : aria-valuenow = 1', h.$('.qtop .bar.thick').getAttribute('aria-valuenow') === '1');
   await h.wait(15);
   check('« Signaler une erreur » avant #nx', (() => { const r = h.$('.reportbtn'), n = h.$('#nx'); return !!r && !!(r.compareDocumentPosition(n) & 4); })());
   h.$('#nx').click();

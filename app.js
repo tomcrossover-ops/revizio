@@ -498,12 +498,12 @@ function viewQuiz(id, mode) {
       results.push({ q, c: qc, ok });
       if (!mini && !mode) { c.bilanDraft = { ids: qs.map(x => qid(x.q)), i: i + 1, score, res: results.map(r => ({ id: qid(r.q), ok: r.ok })) }; save(); } // progression gardée
       const cnt = $app.querySelector('.qcount'); if (cnt) { cnt.textContent = '✔ ' + score; cnt.setAttribute('aria-label', 'Bonnes réponses : ' + score); }
-      const fill = $app.querySelector('.bar.thick > i'); if (fill) fill.style.width = (i + 1) / qs.length * 100 + '%';
+      const fill = $app.querySelector('.bar.thick > i'); if (fill) { fill.style.width = (i + 1) / qs.length * 100 + '%'; const pb = fill.parentNode; pb.setAttribute('aria-valuenow', i + 1); }
       if (!isBilan) sfx(ok ? 'good' : 'bad'); // en bilan : aucun son de verdict
       const kind = isBilan ? 'neutral' : ok ? 'good' : 'bad', title = isBilan ? 'Réponse enregistrée' : ok ? 'Correct !' : 'Pas tout à fait';
       const detail = isBilan ? '' : `${!ok ? `<div class="fbans"><span class="muted">Bonne réponse :</span> <b>${esc(answerText(q))}</b></div>` : ''}${q.explanation ? `<div class="fbtxt">${esc(q.explanation)}</div>` : ''}${!ok && q.pitfall ? `<div class="fbtxt"><b>Erreur fréquente :</b> ${esc(q.pitfall)}</div>` : ''}`;
       body.insertAdjacentHTML('beforeend', `<div class="fbanner ${kind}" role="status"><div class="fbtitle">${title}</div>${detail}<button id="nx" type="button">${i + 1 < qs.length ? 'Continuer' : 'Voir mon bilan'}</button></div>`);
-      const nx = document.getElementById('nx'); nx.onclick = () => { i++; step(); }; nx.focus();
+      const nx = document.getElementById('nx'); nx.onclick = () => { i++; step(); }; nx.focus({ preventScroll: true });
     };
     renderExercise(q, body, ok => finish(ok), { course: qc, mode: !mini && !mode ? 'bilan' : 'learn' });
   };
