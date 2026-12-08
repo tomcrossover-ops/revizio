@@ -1,0 +1,90 @@
+const { make, check, done } = require('./harness');
+(async () => {
+  const N = 4, qsFor = () => Array.from({ length: N }, (_, i) => ({ id: 'q' + i, type: 'qcm', q: 'Question numéro ' + i, choices: ['Faux ' + i, 'Juste ' + i, 'Autre ' + i], answer: 1, explanation: 'Explication ' + i, pitfall: 'Piège ' + i, skill: 'S' }));
+  const course = () => ({ id: 'a', subject: 'maths', level: '6e', title: 'Cours a', createdAt: 1, lastOpened: 1, summary: 's', lesson: [], keyPoints: [], questions: qsFor(), scores: [], skills: {}, mistakes: [], path: {} });
+  const mk = extra => { const h = make({ store: { v: 2, settings: Object.assign({ name: 'Léo', level: '6e', profileDone: true, lastBackup: Date.now() }, extra || {}), courses: [course()], cards: [], decks: [], activity: { days: [] } } }); h.w.REVIZIO_NOAUTOOK = true; return h; };
+  const pick = (h, k) => { h.$(`.choice[data-k="${k}"]`).click(); h.$('#ok').click(); };
+  const bar = h => h.$('.qtop .bar.thick > i');
+
+  // --- hors bilan (quiz ciblé) : correct
+  let h = mk(); await h.wait(60);
+  h.t.db.courses[0].lastMissed = qsFor().map(q => q.id); await h.go('#/quiz/a/missed'); await h.wait(20);
+  check('en-tête : bouton ✕ avec aria-label Quitter, data-quit et data-msg', (() => { const b = h.$('.qtop button[data-quit]'); return !!b && b.getAttribute('aria-label') === 'Quitter' && b.textContent.trim() === '✕' && !!b.dataset.msg && b.dataset.quit === '#/course/a'; })());
+  check('en-tête : compteur « ✔ 0 » au départ', h.$('.qtop .qcount').textContent.trim() === '✔ 0', h.$('.qtop .qcount').textContent);
+  check('en-tête : barre épaisse à 0 %', !!h.$('.qtop .bar.thick') && bar(h).style.width === '0%', bar(h) && bar(h).style.width);
+  check('ligne de titre conservée', /Question 1 \/ 4/.test(h.$('.qhead').textContent));
+  check('pas de bandeau avant la réponse', !h.$('.fbanner') && !h.$('#nx'));
+  pick(h, 1);
+  let fb = h.$('.fbanner');
+  check('juste : bandeau .good « Correct ! » role=status', !!fb && fb.classList.contains('good') && fb.getAttribute('role') === 'status' && /Correct !/.test(fb.textContent), fb && fb.textContent);
+  check('juste : explication dans le bandeau, pas de « bonne réponse » ni piège', /Explication/.test(fb.textContent) && !/Bonne réponse/.test(fb.textContent) && !/Piège/.test(fb.textContent));
+  check('juste : #nx « Continuer » dans le bandeau et focalisé', h.$('#nx').textContent.trim() === 'Continuer' && fb.contains(h.$('#nx')) && h.w.document.activeElement === h.$('#nx'));
+  check('juste : compteur « ✔ 1 »', h.$('.qcount').textContent.trim() === '✔ 1');
+  check('juste : barre à 1/4', bar(h).style.width === '25%', bar(h).style.width);
+  await h.wait(15);
+  check('« Signaler une erreur » avant #nx', (() => { const r = h.$('.reportbtn'), n = h.$('#nx'); return !!r && !!(r.compareDocumentPosition(n) & 4); })());
+  h.$('#nx').click();
+  check('question suivante : bandeau retiré, compteur gardé, barre 25 %', !h.$('.fbanner') && h.$('.qcount').textContent.trim() === '✔ 1' && bar(h).style.width === '25%' && /Question 2 \/ 4/.test(h.$('.qhead').textContent));
+
+  // --- faux
+  pick(h, 0);
+  fb = h.$('.fbanner');
+  check('faux : bandeau .bad « Pas tout à fait »', !!fb && fb.classList.contains('bad') && /Pas tout à fait/.test(fb.textContent));
+  check('faux : bonne réponse, explication et erreur fréquente', /Bonne réponse/.test(fb.textContent) && /Juste \d/.test(fb.textContent) && /Explication/.test(fb.textContent) && /Piège/.test(fb.textContent), fb.textContent);
+  check('faux : compteur inchangé « ✔ 1 », barre 2/4', h.$('.qcount').textContent.trim() === '✔ 1' && bar(h).style.width === '50%');
+  check('faux : #nx focalisé', h.w.document.activeElement === h.$('#nx'));
+
+  // --- dernière question : « Voir mon bilan »
+  h.$('#nx').click(); pick(h, 1); h.$('#nx').click(); pick(h, 1);
+  check('dernière question : libellé « Voir mon bilan »', h.$('#nx').textContent.trim() === 'Voir mon bilan' && h.$('.qcount').textContent.trim() === '✔ 3' && bar(h).style.width === '100%');
+  h.$('#nx').click(); await h.wait(10);
+  check('fin : écran de résultat affiché', !h.$('.fbanner') && /3/.test(h.$('#app').textContent));
+
+  // --- ✕ ouvre la confirmation existante
+  h = mk(); await h.wait(60); await h.go('#/quiz/a'); await h.wait(20);
+  let asked = null; h.w.confirm = m => { asked = m; return false; };
+  h.$('.qtop [data-quit]').click();
+  check('✕ : confirmation affichée (bilan : reprise possible)', /reprendre/.test(asked || ''), String(asked));
+  check('✕ refusé : on reste dans le quiz', /quiz\/a/.test(h.w.location.hash));
+  h.w.confirm = () => true; h.$('.qtop [data-quit]').click(); await h.wait(20);
+  check('✕ confirmé : retour au cours', h.w.location.hash === '#/course/a', h.w.location.hash);
+
+  // --- bilan : bandeau neutre, rien de révélé
+  h = mk(); await h.wait(60); await h.go('#/quiz/a'); await h.wait(20);
+  pick(h, 0); fb = h.$('.fbanner');
+  check('bilan faux : bandeau .neutral « Réponse enregistrée »', !!fb && fb.classList.contains('neutral') && /Réponse enregistrée/.test(fb.textContent), fb && fb.textContent);
+  check('bilan : ni explication, ni piège, ni bonne réponse, ni vert/rouge', !/Explication|Piège|Bonne réponse|Juste \d|Correct|Pas tout à fait/.test(fb.textContent) && !h.$('.good,.bad,.sr') && !fb.classList.contains('good') && !fb.classList.contains('bad'), h.$('#body').textContent);
+  check('bilan : #nx focalisé et compteur « ✔ 0 »', h.w.document.activeElement === h.$('#nx') && h.$('.qcount').textContent.trim() === '✔ 0');
+  h.$('#nx').click(); pick(h, 1);
+  check('bilan juste : toujours neutre, compteur « ✔ 1 » à jour', h.$('.fbanner').classList.contains('neutral') && h.$('.qcount').textContent.trim() === '✔ 1' && bar(h).style.width === '50%');
+  await h.wait(15);
+  check('bilan : « Signaler une erreur » avant #nx', (() => { const r = h.$('.reportbtn'), n = h.$('#nx'); return !!r && !!(r.compareDocumentPosition(n) & 4); })());
+
+  // --- reprise d'un brouillon
+  h = mk(); await h.wait(60);
+  const ids = qsFor().map(q => q.id);
+  h.t.db.courses[0].bilanDraft = { ids, i: 2, score: 1, res: [{ id: ids[0], ok: true }, { id: ids[1], ok: false }] };
+  await h.go('#/quiz/a'); await h.wait(20);
+  check('reprise : compteur = score du brouillon, barre à la bonne question', h.$('.qcount').textContent.trim() === '✔ 1' && bar(h).style.width === '50%' && /Question 3 \/ 4/.test(h.$('.qhead').textContent), h.$('.qcount').textContent + bar(h).style.width);
+  pick(h, 1);
+  check('reprise : réponse juste → « ✔ 2 », brouillon avancé', h.$('.qcount').textContent.trim() === '✔ 2' && h.t.db.courses[0].bilanDraft.score === 2 && h.t.db.courses[0].bilanDraft.i === 3);
+
+  // --- sons : verdict hors bilan seulement
+  let osc = 0; const AC = function () { this.currentTime = 0; this.destination = {}; this.state = 'running'; this.resume = () => {};
+    this.createOscillator = () => ({ type: '', frequency: { value: 0 }, connect() {}, start() { osc++; }, stop() {} });
+    this.createGain = () => ({ gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {} }); };
+  h = mk({ sons: true }); await h.wait(60); h.w.AudioContext = AC;
+  await h.go('#/quiz/a'); await h.wait(20); pick(h, 1);
+  check('sons : aucun son de verdict en bilan', osc === 0, String(osc));
+  h = mk({ sons: true }); await h.wait(60); h.w.AudioContext = AC;
+  h.t.db.courses[0].lastMissed = ids; await h.go('#/quiz/a/missed'); await h.wait(20); pick(h, 1);
+  check('sons : son de verdict hors bilan', osc > 0, String(osc));
+  // sfx : ctx.resume() rejeté → pas de rejet non géré
+  let unhandled = false; const onU = () => { unhandled = true; }; process.on('unhandledRejection', onU);
+  h = mk({ sons: true }); await h.wait(60);
+  h.w.AudioContext = function () { this.currentTime = 0; this.destination = {}; this.state = 'suspended'; this.resume = () => Promise.reject(new Error('refusé'));
+    this.createOscillator = () => ({ frequency: {}, connect() {}, start() {}, stop() {} }); this.createGain = () => ({ gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {} }); };
+  h.t.sfx('good'); await new Promise(r => setTimeout(r, 30)); process.off('unhandledRejection', onU);
+  check('sfx : resume() rejeté → capturé', !unhandled);
+  done();
+})();

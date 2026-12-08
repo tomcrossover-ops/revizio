@@ -487,17 +487,23 @@ function viewQuiz(id, mode) {
   const step = () => {
     if (i >= qs.length) return end();
     const { q, c: qc } = qs[i];
+    const isBilan = !mini && !mode, quitMsg = isBilan ? 'Quitter le bilan ? Ta progression est gardée : tu pourras le reprendre.' : 'Quitter ? Tes réponses de cette série ne seront pas comptées.';
     $app.innerHTML = `
-      <div class="qhead"><span class="muted">${mode === 'weak' ? 'Quiz ciblé · ' : mode === 'missed' ? 'Questions ratées · ' : mini ? 'Mini-quiz · ' : 'Bilan de compétence · '}Question ${i + 1} / ${qs.length}</span><span class="row" style="gap:8px;flex-wrap:nowrap">${subjChip(qc.subject)}<button type="button" class="ghost small quit" data-quit="${backTo}" data-msg="${!mini && !mode ? 'Quitter le bilan ? Ta progression est gardée : tu pourras le reprendre.' : 'Quitter ? Tes réponses de cette série ne seront pas comptées.'}">✕ Quitter</button></span></div>
-      <div class="bar" style="margin:8px 0"><i style="width:${i / qs.length * 100}%"></i></div>
+      <div class="qtop"><button type="button" class="ghost quit" aria-label="Quitter" data-quit="${backTo}" data-msg="${quitMsg}">✕</button><div class="bar thick" role="progressbar" aria-label="Progression" aria-valuemin="0" aria-valuemax="${qs.length}" aria-valuenow="${i}"><i style="width:${i / qs.length * 100}%"></i></div><span class="qcount" aria-label="Bonnes réponses : ${score}">✔ ${score}</span></div>
+      <div class="qhead"><span class="muted">${mode === 'weak' ? 'Quiz ciblé · ' : mode === 'missed' ? 'Questions ratées · ' : mini ? 'Mini-quiz · ' : 'Bilan de compétence · '}Question ${i + 1} / ${qs.length}</span><span class="row" style="gap:8px;flex-wrap:nowrap">${subjChip(qc.subject)}</span></div>
       <div class="card"><b>${qHtml(q)}</b><div class="muted" style="margin-top:4px;font-size:.8rem">${exLabel(q)} ${levelDots(q)}</div></div><div id="body"></div>`;
     const body = document.getElementById('body');
     const finish = ok => {
       if (ok) score++;
       results.push({ q, c: qc, ok });
       if (!mini && !mode) { c.bilanDraft = { ids: qs.map(x => qid(x.q)), i: i + 1, score, res: results.map(r => ({ id: qid(r.q), ok: r.ok })) }; save(); } // progression gardée
-      body.insertAdjacentHTML('beforeend', `${q.explanation ? `<div class="explain">${esc(q.explanation)}</div>` : ''}${!ok && q.pitfall ? `<div class="explain"><b>Erreur fréquente :</b> ${esc(q.pitfall)}</div>` : ''}<button id="nx" style="width:100%">${i + 1 < qs.length ? 'Suivant' : 'Voir mon bilan'}</button>`);
-      document.getElementById('nx').onclick = () => { i++; step(); };
+      const cnt = $app.querySelector('.qcount'); if (cnt) { cnt.textContent = '✔ ' + score; cnt.setAttribute('aria-label', 'Bonnes réponses : ' + score); }
+      const fill = $app.querySelector('.bar.thick > i'); if (fill) fill.style.width = (i + 1) / qs.length * 100 + '%';
+      if (!isBilan) sfx(ok ? 'good' : 'bad'); // en bilan : aucun son de verdict
+      const kind = isBilan ? 'neutral' : ok ? 'good' : 'bad', title = isBilan ? 'Réponse enregistrée' : ok ? 'Correct !' : 'Pas tout à fait';
+      const detail = isBilan ? '' : `${!ok ? `<div class="fbans"><span class="muted">Bonne réponse :</span> <b>${esc(answerText(q))}</b></div>` : ''}${q.explanation ? `<div class="fbtxt">${esc(q.explanation)}</div>` : ''}${!ok && q.pitfall ? `<div class="fbtxt"><b>Erreur fréquente :</b> ${esc(q.pitfall)}</div>` : ''}`;
+      body.insertAdjacentHTML('beforeend', `<div class="fbanner ${kind}" role="status"><div class="fbtitle">${title}</div>${detail}<button id="nx" type="button">${i + 1 < qs.length ? 'Continuer' : 'Voir mon bilan'}</button></div>`);
+      const nx = document.getElementById('nx'); nx.onclick = () => { i++; step(); }; nx.focus();
     };
     renderExercise(q, body, ok => finish(ok), { course: qc, mode: !mini && !mode ? 'bilan' : 'learn' });
   };

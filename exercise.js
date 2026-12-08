@@ -11,7 +11,7 @@ function sfx(kind) { // joue seulement si Réglages > Sons est coché ; n'échou
     if (!db || !db.settings || db.settings.sons !== true) return;
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
     if (!_sfxCtx) _sfxCtx = new AC();
-    const ctx = _sfxCtx; if (ctx.state === 'suspended' && ctx.resume) ctx.resume();
+    const ctx = _sfxCtx; if (ctx.state === 'suspended' && ctx.resume) { const r = ctx.resume(); r && r.catch && r.catch(() => {}); }
     (SFX_NOTES[kind] || []).forEach(([freq, at]) => {
       const t0 = ctx.currentTime + at, o = ctx.createOscillator(), g = ctx.createGain();
       o.type = kind === 'bad' ? 'triangle' : 'sine'; o.frequency.value = freq;
@@ -124,7 +124,7 @@ function answerText(q) {
 function addReportBtn(q, body) {
   if (!body.isConnected || body.querySelector('.reportbtn')) return;
   const b = document.createElement('button'); b.type = 'button'; b.className = 'ghost small reportbtn'; b.textContent = '⚠️ Signaler une erreur';
-  const nx = body.querySelector('#nx'), anchor = nx ? (nx.closest('.actbar') || nx) : null;
+  const nx = body.querySelector('#nx'), anchor = nx ? (nx.closest('.actbar, .fbanner') || nx) : null;
   if (anchor && anchor.parentNode === body) body.insertBefore(b, anchor); else body.appendChild(b);
   b.onclick = () => {
     const c = db.courses.find(x => (x.questions || []).some(y => y.q === q.q));
