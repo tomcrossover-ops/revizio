@@ -57,7 +57,7 @@ const { make, check, done } = require('./harness');
     const bn = h.$('#rm');
     check('bandeau : rappel affiché en fin de journée (région nommée, phrase rappel, sans mascotte propre)', !!bn && bn.getAttribute('role') === 'region' && !!bn.getAttribute('aria-label') && !bn.querySelector('svg') && T.MASCOT_LINES.rappel.some(s => bn.textContent.includes(s)), bn && bn.outerHTML.slice(0, 300));
     const ringSvg = h.$('.goal svg.mascot'), parseL = x => x && x.getAttribute('aria-label');
-    check('anneau : mascotte endormie quand le rappel est dû', parseL(ringSvg) === new h.w.DOMParser().parseFromString(T.mascot('endormi'), 'image/svg+xml').documentElement.getAttribute('aria-label') && T.MASCOT_LINES.rappel.some(s => h.$('.goal-say').textContent.includes(s)), parseL(ringSvg));
+    check('anneau : mascotte endormie seule (sans phrase) quand le bandeau de rappel est visible', parseL(ringSvg) === new h.w.DOMParser().parseFromString(T.mascot('endormi'), 'image/svg+xml').documentElement.getAttribute('aria-label') && h.$('.goal-say').textContent.trim() === '' && h.$$('.goal-say span').length === 0, parseL(ringSvg));
     check('bandeau : cible de fermeture >= 44 px (classe remind-x)', h.$('#rmLater').classList.contains('remind-x'));
     check('bandeau : ton positif (aucun mot culpabilisant)', bn && !/perdu|rate|raté|dommage|oubli|déçu|manqu|dernière chance|vite|urgent/i.test(bn.textContent), bn && bn.textContent);
     check('bandeau : un seul bandeau à la fois', h.$$('.banner').length === 1);
@@ -67,6 +67,7 @@ const { make, check, done } = require('./harness');
     // priorité profil / sauvegarde
     T.db.settings.remindSnooze = ''; T.db.settings.profileDone = false; await h.go('#/progress'); await h.go('#/');
     check('bandeau : profil prioritaire sur rappel', !!h.$('#pf') && !h.$('#rm') && h.$$('.banner').length === 1);
+    check('anneau : sans bandeau de rappel (profil affiché), mascotte endormie AVEC sa phrase de rappel', !!h.$('.goal-say span') && T.MASCOT_LINES.rappel.some(s => h.$('.goal-say').textContent.includes(s)));
     T.db.settings.profileDone = true; T.db.settings.lastBackup = 0; T.db.activity.days = [T.today(), T.addDays(T.today(), -1), T.addDays(T.today(), -2)]; await h.go('#/progress'); await h.go('#/');
     check('bandeau : sauvegarde prioritaire sur rappel', !!h.$('#bk') && !h.$('#rm') && h.$$('.banner').length === 1);
     fake(10); T.db.settings.lastBackup = Date.now(); await h.go('#/progress'); await h.go('#/');
@@ -79,21 +80,24 @@ const { make, check, done } = require('./harness');
     check('rendu pur : homeBanner et goalRingHtml n\'écrivent pas dans db', JSON.stringify(T.db) === snap && /endormi|sieste/i.test(ring) && /id="rm"/.test(html) && /id="rm"/.test(html2));
   }
   // --- notification locale : décision pure, puis livraison
-  { const T = mk().t; withStreak(T); setToday(T, { n: 3, cards: 3 }); const W = (hr, hidden, perm) => T.remindNotifyWanted(at(hr), hidden, perm);
-    check('décision : permission accordée + dû + appli en arrière-plan → oui', W(19, true, 'granted') === true);
-    check('décision : appli au premier plan → non (le bandeau suffit)', W(19, false, 'granted') === false);
-    check('décision : permission default/denied/absente → non', ['default', 'denied', '', undefined].every(p => W(19, true, p === undefined ? '' : p) === false));
-    check('décision : avant 17 h → non', W(16, true, 'granted') === false);
-    setToday(T, { n: 15, done: true }); check('décision : objectif atteint → non', W(19, true, 'granted') === false);
-    setToday(T, { n: 3 }); T.db.settings.remindSnooze = T.today(); check('décision : bandeau fermé aujourd\'hui → non', W(19, true, 'granted') === false);
-    T.db.settings.remindSnooze = ''; T.db.settings.lastRemindNotif = T.today(); check('décision : déjà notifié aujourd\'hui → non', W(19, true, 'granted') === false);
-    T.db.settings.lastRemindNotif = T.addDays(T.today(), -1); check('décision : notifié hier → oui', W(19, true, 'granted') === true);
+  { const T = mk().t; withStreak(T); setToday(T, { n: 3, cards: 3 }); const W = (hr, perm) => T.remindNotifyWanted(at(hr), perm);
+    check('décision : permission accordée + dû → oui', W(19, 'granted') === true);
+    check('décision : permission default/denied/absente → non', ['default', 'denied', ''].every(p => W(19, p) === false));
+    check('décision : avant 17 h → non', W(16, 'granted') === false);
+    setToday(T, { n: 15, done: true }); check('décision : objectif atteint → non', W(19, 'granted') === false);
+    setToday(T, { n: 3 }); T.db.settings.remindSnooze = T.today(); check('décision : bandeau fermé aujourd\'hui → non', W(19, 'granted') === false);
+    T.db.settings.remindSnooze = ''; T.db.settings.lastRemindNotif = T.today(); check('décision : déjà notifié aujourd\'hui → non', W(19, 'granted') === false);
+    T.db.settings.lastRemindNotif = T.addDays(T.today(), -1); check('décision : notifié hier → oui', W(19, 'granted') === true);
+  }
+  { const sw = require('fs').readFileSync(require('path').join(__dirname, '..', 'sw.js'), 'utf8'), app = require('fs').readFileSync(require('path').join(__dirname, '..', 'app.js'), 'utf8');
+    check('sw.js : gestionnaire notificationclick qui ferme, focalise ou ouvre l\'appli', /addEventListener\('notificationclick'/.test(sw) && /notification\.close\(\)/.test(sw) && /focus\(\)/.test(sw) && /openWindow\(/.test(sw));
+    check('app : pas de setInterval ni de déclenchement au passage en arrière-plan pour la notification', !/setInterval\(remindNotify|visibilitychange'[^)]*remindNotify/.test(app) && !/addEventListener\('visibilitychange', \(\) => \{ remindNotify/.test(app));
   }
   { const mkn = (perm, sw, ctor) => {
       const h = mk(); const T = h.t; withStreak(T); setToday(T, { n: 3, cards: 3 }); const calls = { ctor: [], sw: [] }; let asked = 0;
       if (perm !== null) { h.w.Notification = ctor || function (title, o) { calls.ctor.push([title, o]); }; h.w.Notification.permission = perm; h.w.Notification.requestPermission = () => { asked++; return Promise.resolve('granted'); }; }
       if (sw) Object.defineProperty(h.w.navigator, 'serviceWorker', { configurable: true, value: { getRegistration: async () => sw === 'none' ? undefined : { showNotification: async (t, o) => { if (sw === 'fail') throw new Error('x'); calls.sw.push([t, o]); } } } });
-      return { h, T, calls, get asked() { return asked; }, run: (hr = 19, hidden = true) => T.remindNotify(at(hr), hidden) };
+      return { h, T, calls, get asked() { return asked; }, run: (hr = 19) => T.remindNotify(at(hr)) };
     };
     let c = mkn('granted', 'ok'); const r1 = await c.run(), r2 = await c.run();
     check('notif : via service worker quand une registration existe (une seule fois par jour)', r1 === true && r2 === false && c.calls.sw.length === 1 && c.calls.ctor.length === 0, JSON.stringify([r1, r2, c.calls.sw.length, c.calls.ctor.length]));
@@ -107,7 +111,6 @@ const { make, check, done } = require('./harness');
     c.h.w.Notification = function (t, o) { c.calls.ctor.push([t, o]); }; c.h.w.Notification.permission = 'granted';
     check('notif : nouvel essai possible après un échec', await c.run() === true && c.T.db.settings.lastRemindNotif === c.T.today());
     c = mkn('default', 'ok'); check('notif : permission non accordée → rien, aucune demande', await c.run() === false && !c.calls.sw.length && !c.calls.ctor.length && c.asked === 0);
-    c = mkn('granted', 'ok'); check('notif : appli au premier plan → rien', await c.run(19, false) === false && !c.calls.sw.length && !c.calls.ctor.length);
     c = mkn(null, null); check('notif : API absente → false sans exception', await c.run() === false);
     c = mkn('granted', 'ok'); const both = await Promise.all([c.run(), c.run()]);
     check('notif : deux déclenchements simultanés → une seule notification', c.calls.sw.length === 1 && both.filter(Boolean).length === 1, JSON.stringify(both));

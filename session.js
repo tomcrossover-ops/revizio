@@ -62,7 +62,10 @@ function pickNew(avoid = new Set()) {
 const explainRef = q => [q.explanation, answerText(q)].filter(Boolean).join(' ');
 
 /* Construit la séance : { steps, counts, minutes, weak } */
-function buildSession(n = SESSION_N) {
+/* Taille par défaut : de quoi atteindre l'objectif du jour. Les étapes « carte » et « exercice » comptent pour l'objectif ;
+   la section de leçon et l'auto-explication (facultatives) n'y comptent pas, d'où + 2. Au moins SESSION_N étapes comptables. */
+const sessionTarget = () => Math.max(SESSION_N, dailyGoal() - questState().n);
+function buildSession(n = sessionTarget() + 2) {
   const dueAll = smartDue();
   const want = { cards: Math.round(n * SESSION_MIX.cards), ex: Math.round(n * SESSION_MIX.ex), nw: Math.round(n * SESSION_MIX.nw), expl: n - Math.round(n * SESSION_MIX.cards) - Math.round(n * SESSION_MIX.ex) - Math.round(n * SESSION_MIX.nw) };
   const nwPick = pickNew();
@@ -209,7 +212,7 @@ function viewSession() {
       ${explained.length ? `<div class="card">💬 Explication : ${esc(explained[explained.length - 1].level === 'ok' ? 'tu as retrouvé l\'essentiel, bravo !' : 'tu es sur la bonne voie, continue d\'expliquer avec tes mots.')}</div>` : ''}
       ${rows.length ? `<h2>Mes compétences</h2><div class="card">${rows.map(r => `<div class="row between" style="margin-bottom:6px"><span>${esc(r.name)} <span class="muted">${r.ok}/${r.n}</span></span><span class="chip ${SKILL_CLASS[r.lv]}">${SKILL_LV[r.lv]}</span></div>`).join('')}</div>` : ''}
       <div class="card"><b>🎯 Recommandation :</b> ${esc(rec || 'Tout est à jour, bravo ! Reviens demain.')}</div>
-      <div class="card endgoal">${mascot(q.done ? 'fete' : 'content', 52)}<div><b>🔥 ${streak()} jour${streak() > 1 ? 's' : ''} de suite</b>${db.activity.jokers > 0 ? ` · 🃏 ×\u00a0${Math.floor(db.activity.jokers)}` : ''}<div>${q.done ? '🏅 ' + esc(tx('quest_title')) + ' accomplie' : '🎯 ' + esc(tx('quest_title')) + ' : ' + Math.min(q.n, dailyGoal()) + ' / ' + dailyGoal()}</div>${q.done && !q.chestShown && q.sticker ? '<div class="muted">🎁 Ton coffre t\'attend à l\'accueil.</div>' : ''}</div></div>
+      <div class="card endgoal">${mascot(q.done ? 'fete' : 'content', 52)}<div><b>🔥 ${streak()} jour${streak() > 1 ? 's' : ''} de suite</b>${db.activity.jokers > 0 ? ` · 🃏 ×\u00a0${Math.floor(db.activity.jokers)}` : ''}<div>${q.done ? '🏅 ' + esc(tx('quest_title')) + ' accomplie' : '🎯 ' + esc(tx('quest_title')) + ' : ' + Math.min(q.n, dailyGoal()) + ' / ' + dailyGoal()}</div>${!q.done ? `<div class="muted">Encore ${dailyGoal() - q.n} réponse${dailyGoal() - q.n > 1 ? 's' : ''} pour ton coffre 🎁</div>` : ''}${q.done && !q.chestShown && q.sticker ? '<div class="muted">🎁 Ton coffre t\'attend à l\'accueil.</div>' : ''}</div></div>
       <div class="row" id="acts">${wrong.length ? `<button id="mk">Créer des cartes avec mes erreurs (${wrong.length})</button>` : ''}<a class="btn ghost" href="#/">Retour à l'accueil</a></div>`;
     const mk = document.getElementById('mk');
     if (mk) mk.onclick = () => {

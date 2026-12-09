@@ -65,8 +65,8 @@ const fs = require('fs'), path = require('path');
     check('ligue : célébration mémorisée (celebrated = weekStart)', A.league.celebrated === ws && A.league.promoted === true);
     await h.go('#/'); await h.go('#/progress');
     check('ligue : plus de message au rendu suivant, même semaine', !h.$('.league .promo'));
-    A.league.celebrated = T.addDays(ws, -14); A.league.weekStart = T.addDays(ws, -7); A.league.promoted = false; A.league.rank = 2; A.weeks[A.league.weekStart] = 999; A.league.goal = 100; T.rollWeek(); await h.go('#/'); await h.go('#/progress');
-    check('ligue : une nouvelle promotion à une autre semaine est célébrée à nouveau', A.league.promoted === true && A.league.rank === 3 && !!h.$('.league .promo') && A.league.celebrated === ws, JSON.stringify(A.league));
+    A.league.celebrated = T.addDays(ws, -14); A.league.weekStart = T.addDays(ws, -7); A.league.promoted = false; A.league.rank = 2; A.weeks[A.league.weekStart] = 999; A.league.goal = 100; T.rollWeek(); await h.go('#/');
+    check('ligue : une nouvelle promotion à une autre semaine est célébrée à nouveau (dès l\'accueil, quel que soit le jour)', A.league.promoted === true && A.league.rank === 3 && !!h.$('.home-league .promo') && A.league.celebrated === ws, JSON.stringify(A.league));
   }
   // --- schéma : celebrated migré et fusionné avec des valeurs sûres
   { const h = mk(), T = h.t;

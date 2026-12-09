@@ -118,5 +118,20 @@ const { make, check, done } = require('./harness');
     check('démarrage : aucune erreur', h.errors.length === 0, h.errors.join('|'));
     const s2 = make({ store: st }); check('démarrage : seconde ouverture sans second joker', s2.t.db.activity.jokers === 0 && s2.t.db.activity.jokerDays.length === 1);
   }
+  // --- revue finale I1 : deux jours manqués d'affilée, même si l'appli est ouverte entre-temps sans réviser
+  { const h = mk({ jokers: 1, jokerMilestone: 0 }), T = h.t, A = () => T.db.activity, day = n => T.addDays(T.today(), n);
+    A().days = [day(-4), day(-3), day(-2)]; // actif jusqu'à avant-hier... (scénario : actif le 9, ouverture le 11 = « aujourd'hui − 1 », puis le 12)
+    const r1 = T.applyJoker(); // hier manqué : joker utilisé
+    check('I1 : 1 jour manqué + joker marche toujours (used, hier couvert)', r1 === 'used' && A().jokers === 0 && A().jokerDays.length === 1 && A().jokerDays[0] === day(-1));
+    const snap = JSON.stringify(A()); check('I1 : idempotent : réouverture le même jour = none, rien ne change', T.applyJoker() === 'none' && T.applyJoker() === 'none' && JSON.stringify(A()) === snap);
+    // le lendemain : toujours aucune activité réelle depuis day(-2) ; on simule en reculant les jours de 1
+    A().days = A().days.map(d => T.addDays(d, -1)); A().jokerDays = A().jokerDays.map(d => T.addDays(d, -1)); A().jokers = 1;
+    const r2 = T.applyJoker();
+    check('I1 : 2e jour manqué d\'affilée (ouverture sans réviser) → broken, aucun joker consommé, jokerDays inchangé', r2 === 'broken' && A().jokers === 1 && A().jokerDays.length === 1 && T.streak() === 0, JSON.stringify([r2, A().jokers, A().jokerDays, T.streak()]));
+  }
+  { const h = mk({ jokers: 1 }), T = h.t, A = () => T.db.activity, day = n => T.addDays(T.today(), n); // scénario daté : actif le 9, joker le 10 (ouverture le 11), ouverture le 12
+    A().days = [day(-3)]; A().jokerDays = [day(-2)]; // aujourd'hui = 12 : actif le 9, joker posé le 10 à l'ouverture du 11
+    check('I1 : actif le 9, ouverture le 12 (10 couvert) → broken, jokers inchangés', T.applyJoker() === 'broken' && A().jokers === 1 && A().jokerDays.length === 1 && A().jokerDays[0] === day(-2));
+  }
   done();
 })();

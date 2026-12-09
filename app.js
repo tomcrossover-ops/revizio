@@ -124,7 +124,7 @@ function goalRingHtml() {
     <div class="goal-body">
       <b class="goal-title">${esc(tx('quest_title'))}</b>
       <span class="goal-sub">${esc(sub)}</span>
-      <div class="goal-say">${mascot(q.done ? 'fete' : sleepy ? 'endormi' : 'content', 44)}<span>${esc(mascotLine(q.done ? 'bravo' : sleepy ? 'rappel' : 'accueil'))}</span></div>
+      <div class="goal-say">${mascot(q.done ? 'fete' : sleepy ? 'endormi' : 'content', 44)}${sleepy && bannerKind() === 'rm' ? '' : `<span>${esc(mascotLine(q.done ? 'bravo' : sleepy ? 'rappel' : 'accueil'))}</span>`}</div>
     </div>
     <ul class="goal-meta" aria-label="Ma série et mon rang">
       <li title="Série">🔥 <b>${s}</b> jour${s > 1 ? 's' : ''}</li>${jk > 0 ? `<li title="Jokers de série">🃏 ×${NBSP}${jk}</li>` : ''}
@@ -218,10 +218,16 @@ function subjTiles(keys) {
     return `<a class="card tile subj" href="#/subject/${k}" style="--sc:${s.color}"><span class="ico">${s.emoji}</span><b>${esc(s.short)}</b><span class="muted">${n ? plural(n, 'chapitre') : 'à découvrir'}</span>${prep.includes(k) ? '<span class="prepflag" title="À préparer pour les prochains jours de cours">⭐</span>' : ''}</a>`;
   }).join('')}</div>`;
 }
-function homeBanner() { // un seul bandeau à la fois, toujours fermable
-  if (!db.settings.profileDone && !(db.settings.profileSnooze > Date.now())) return `<div class="card banner" id="pf" role="region" aria-label="Profil"><div><b>👤 Crée ton profil</b><div class="muted">Ta classe et ton emploi du temps : Révizio te dit quoi préparer.</div></div><div class="row"><a class="btn small" href="#/profile">Créer</a><button class="ghost small" id="pfLater" aria-label="Masquer">✕</button></div></div>`;
-  if (backupDue()) return `<div class="card banner" id="bk" role="region" aria-label="Rappel de sauvegarde"><div><b>💾 Pense à sauvegarder</b><div class="muted">${db.settings.lastBackup ? 'Dernière sauvegarde : ' + fmtDate(db.settings.lastBackup) + '.' : 'Tu n\'as encore jamais sauvegardé.'}</div></div><div class="row"><button class="small" id="bkNow">Sauvegarder</button><button class="ghost small" id="bkLater" aria-label="Plus tard">✕</button></div></div>`;
-  if (reminderDue()) return `<div class="card banner remind" id="rm" role="region" aria-label="Rappel du jour"><div>${esc(mascotLine('rappel'))}</div><div class="row"><button class="ghost small remind-x" id="rmLater" aria-label="Fermer ce rappel jusqu'à demain">✕</button></div></div>`;
+function bannerKind() { // un seul bandeau à la fois : profil, sauvegarde, puis rappel
+  if (!db.settings.profileDone && !(db.settings.profileSnooze > Date.now())) return 'pf';
+  if (backupDue()) return 'bk';
+  return reminderDue() ? 'rm' : '';
+}
+function homeBanner() { // toujours fermable
+  const kind = bannerKind();
+  if (kind === 'pf') return `<div class="card banner" id="pf" role="region" aria-label="Profil"><div><b>👤 Crée ton profil</b><div class="muted">Ta classe et ton emploi du temps : Révizio te dit quoi préparer.</div></div><div class="row"><a class="btn small" href="#/profile">Créer</a><button class="ghost small" id="pfLater" aria-label="Masquer">✕</button></div></div>`;
+  if (kind === 'bk') return `<div class="card banner" id="bk" role="region" aria-label="Rappel de sauvegarde"><div><b>💾 Pense à sauvegarder</b><div class="muted">${db.settings.lastBackup ? 'Dernière sauvegarde : ' + fmtDate(db.settings.lastBackup) + '.' : 'Tu n\'as encore jamais sauvegardé.'}</div></div><div class="row"><button class="small" id="bkNow">Sauvegarder</button><button class="ghost small" id="bkLater" aria-label="Plus tard">✕</button></div></div>`;
+  if (kind === 'rm') return `<div class="card banner remind" id="rm" role="region" aria-label="Rappel du jour"><div>${esc(mascotLine('rappel'))}</div><div class="row"><button class="ghost small remind-x" id="rmLater" aria-label="Fermer ce rappel jusqu'à demain">✕</button></div></div>`;
   return '';
 }
 /* Rappels (sans serveur) : bandeau en fin de journée, notification locale seulement si déjà autorisée et appli ouverte */
@@ -229,15 +235,15 @@ const REMIND_FROM_HOUR = 17;
 function reminderDue(now = new Date()) {
   return now.getHours() >= REMIND_FROM_HOUR && streak() >= 1 && !questState().done && db.settings.remindSnooze !== today();
 }
-/* Décision pure : notifier seulement si le navigateur a déjà la permission, que le rappel est dû, pas déjà fait aujourd'hui,
-   et que l'appli est en arrière-plan (au premier plan, le bandeau suffit). */
-function remindNotifyWanted(now = new Date(), hidden = document.hidden, perm = typeof Notification === 'undefined' ? '' : Notification.permission) {
-  return perm === 'granted' && hidden === true && db.settings.lastRemindNotif !== today() && reminderDue(now);
+/* Décision pure : notifier seulement si le navigateur a déjà la permission, que le rappel est dû et pas déjà fait aujourd'hui.
+   Appelée une seule fois, à l'ouverture de l'appli (spec) : jamais quand l'enfant la quitte. */
+function remindNotifyWanted(now = new Date(), perm = typeof Notification === 'undefined' ? '' : Notification.permission) {
+  return perm === 'granted' && db.settings.lastRemindNotif !== today() && reminderDue(now);
 }
 /* lastRemindNotif : état propre à l'appareil (comme la permission), volontairement absent de BACKUP_SETTINGS, tout comme remindSnooze. */
 let remindBusy = false;
-async function remindNotify(now = new Date(), hidden = document.hidden) { // jamais de demande de permission ; marqué « fait » seulement après un succès
-  if (remindBusy || !remindNotifyWanted(now, hidden)) return false;
+async function remindNotify(now = new Date()) { // jamais de demande de permission ; marqué « fait » seulement après un succès
+  if (remindBusy || !remindNotifyWanted(now)) return false;
   remindBusy = true;
   try {
     const title = 'Révizio', opts = { body: mascotLine('rappel'), icon: 'icon-192.png', tag: 'revizio-rappel' };
@@ -255,7 +261,7 @@ function viewHome() {
   const hello = db.settings.name ? `Salut ${esc(db.settings.name)} ${esc(db.settings.avatar || '🥷')}` : `${esc(tx('hello_new'))} ${esc(db.settings.avatar || '🥷')}`;
   const n = nextStep(), sj = homeSubjectKeys(), total = db.cards.length;
   rollWeek();
-  const wkend = weekendLeague();
+  const wkend = weekendLeague() || leagueCelebrating(); // la montée est fêtée dès la première ouverture, quel que soit le jour
   $app.innerHTML = `
     <h1>${hello}</h1>
     <a class="card hero go" href="${n.href}" id="go1"><span class="ico">${n.ico}</span><span class="gt"><b>${esc(n.title)}</b><small>${esc(n.sub)}</small></span><span class="arrow" aria-hidden="true">›</span></a>
@@ -825,7 +831,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
 }
 applyJoker(); // série : joker éventuel, avant le premier rendu
 rollWeek(); // ligue : nouvelle semaine éventuelle
-remindNotify(); // notification locale : au démarrage et quand l'appli passe en arrière-plan, une seule par jour
-document.addEventListener('visibilitychange', () => { remindNotify(); });
+checkQuest(); // une journée déjà au-dessus de l'objectif (montée de version, restauration) est validée avant le premier rendu
+remindNotify(); // notification locale : à l'ouverture de l'appli seulement, une seule par jour
 route();
 applyCorrections().catch(() => 0).then(() => enrichAudio()).then(n => { if (n) toast('🎧 Exercices d\'écoute ajoutés à tes chapitres de langues'); }).catch(() => {}); // hors ligne : on réessaiera au prochain démarrage

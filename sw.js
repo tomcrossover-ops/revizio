@@ -18,6 +18,15 @@ self.addEventListener('activate', e => {
   );
 });
 
+// Toucher la notification de rappel ouvre (ou ramène au premier plan) l'appli.
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
+    const c = list.find(x => 'focus' in x);
+    return c ? c.focus() : self.clients.openWindow('./');
+  }));
+});
+
 // Réseau d'abord, mais si le réseau traîne (> NET_TIMEOUT ms) et qu'une copie existe, on sert la copie.
 const NET_TIMEOUT = 4000;
 self.addEventListener('fetch', e => {

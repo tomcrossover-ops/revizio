@@ -353,17 +353,18 @@ function streak() { return runLength(new Set([...db.activity.days, ...(db.activi
 function realStreak() { return runLength(new Set(db.activity.days)); } // activité réelle seule (sert aux paliers de joker)
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/, JOKER_DAYS_MAX = 60, JOKER_MAX = 2, JOKER_EVERY = 7;
 const dayGap = (a, b) => Math.round((new Date(b + 'T12:00:00') - new Date(a + 'T12:00:00')) / 864e5); // jours entre a et b (négatif si b < a)
-/* Joker : à l'ouverture et à chaque activité. 'used' = hier manqué et couvert ; 'broken' = au moins 2 jours manqués ;
+/* Joker : à l'ouverture et à chaque activité. 'used' = hier manqué et couvert ; 'broken' = au moins 2 jours manqués depuis la dernière activité réelle ;
    'none' = rien à faire. Idempotente : on peut l'appeler autant de fois que voulu dans la journée. */
 function applyJoker() {
   const A = db.activity; let changed = false, res = 'none';
   const jd = [...new Set((A.jokerDays || []).filter(x => typeof x === 'string' && DAY_RE.test(x)))].sort().slice(-JOKER_DAYS_MAX);
   if (jd.length !== (A.jokerDays || []).length) { A.jokerDays = jd; changed = true; }
-  const t = today(), covered = [...A.days, ...A.jokerDays].filter(x => typeof x === 'string' && DAY_RE.test(x) && x <= t).sort(); // un jour futur (horloge déréglée) est ignoré
-  if (covered.length) {
-    const gap = dayGap(covered[covered.length - 1], t);
-    if (gap === 2 && A.jokers > 0) {
-      A.jokerDays = [...A.jokerDays, addDays(today(), -1)].sort().slice(-JOKER_DAYS_MAX); A.jokers--; res = 'used'; changed = true;
+  const t = today(), real = A.days.filter(x => typeof x === 'string' && DAY_RE.test(x) && x <= t).sort(); // un jour futur (horloge déréglée) est ignoré
+  if (real.length) { // l'écart se mesure depuis le dernier jour de VRAIE activité : un jour couvert par joker ne prolonge pas le droit à un second
+    const gap = dayGap(real[real.length - 1], t), yest = addDays(t, -1);
+    if (gap === 2 && A.jokerDays.includes(yest)) { /* hier déjà couvert : rien à faire (réouverture) */ }
+    else if (gap === 2 && A.jokers > 0) {
+      A.jokerDays = [...A.jokerDays, yest].sort().slice(-JOKER_DAYS_MAX); A.jokers--; res = 'used'; changed = true;
     } else if (gap >= 2) {
       res = 'broken'; if (A.jokerMilestone !== 0) { A.jokerMilestone = 0; changed = true; }
     }
