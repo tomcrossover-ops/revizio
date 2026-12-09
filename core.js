@@ -327,16 +327,16 @@ function applyJoker() {
   const A = db.activity; let changed = false, res = 'none';
   const jd = [...new Set((A.jokerDays || []).filter(x => typeof x === 'string' && DAY_RE.test(x)))].sort().slice(-JOKER_DAYS_MAX);
   if (jd.length !== (A.jokerDays || []).length) { A.jokerDays = jd; changed = true; }
-  const covered = [...A.days, ...A.jokerDays].filter(x => typeof x === 'string' && DAY_RE.test(x)).sort();
+  const t = today(), covered = [...A.days, ...A.jokerDays].filter(x => typeof x === 'string' && DAY_RE.test(x) && x <= t).sort(); // un jour futur (horloge déréglée) est ignoré
   if (covered.length) {
-    const gap = dayGap(covered[covered.length - 1], today()); // horloge qui recule : gap < 0 → on ne touche à rien
+    const gap = dayGap(covered[covered.length - 1], t);
     if (gap === 2 && A.jokers > 0) {
       A.jokerDays = [...A.jokerDays, addDays(today(), -1)].sort().slice(-JOKER_DAYS_MAX); A.jokers--; res = 'used'; changed = true;
     } else if (gap >= 2) {
       res = 'broken'; if (A.jokerMilestone !== 0) { A.jokerMilestone = 0; changed = true; }
     }
   }
-  const m = Math.floor(realStreak() / JOKER_EVERY) * JOKER_EVERY; // plus haut multiple de 7 atteint
+  const m = Math.floor(streak() / JOKER_EVERY) * JOKER_EVERY; // plus haut multiple de 7 atteint par la série affichée (jours couverts inclus)
   if (m > 0 && m > A.jokerMilestone) { A.jokers = Math.min(JOKER_MAX, A.jokers + 1); A.jokerMilestone = m; changed = true; }
   if (changed) save();
   if (res === 'used') toast('🃏 Ton joker a protégé ta série d\'hier. Content de te revoir !');

@@ -61,6 +61,23 @@ const { make, check, done } = require('./harness');
     check('joker : palier déjà mémorisé non réaccordé', T2.db.activity.jokers === 1);
   }
 
+  // --- paliers sur la série affichée (jours couverts inclus)
+  { const h = mk({ jokers: 1, jokerMilestone: 7 }), T = h.t, A = () => T.db.activity;
+    A().days = run(T, -2, 7); // 7 jours réels (palier 7 déjà acquis), puis hier manqué
+    check('joker : 7 jours réels puis un jour manqué → used', T.applyJoker() === 'used' && A().jokers === 0 && A().jokerMilestone === 7);
+    A().days = run(T, 0, 7).concat(run(T, -8, 7)); // 7 réels, jour couvert, 7 réels
+    A().jokerDays = off(T, -7); A().jokers = 0; A().jokerMilestone = 7;
+    check('joker : série affichée 15 (7 + couvert + 7), réelle 7', T.streak() === 15 && T.realStreak() === 7, T.streak() + '/' + T.realStreak());
+    T.applyJoker(); T.applyJoker(); T.markActivity();
+    check('joker : palier 14 accordé une seule fois', A().jokers === 1 && A().jokerMilestone === 14, JSON.stringify([A().jokers, A().jokerMilestone]));
+    A().jokers = 2; A().jokerMilestone = 7; T.applyJoker();
+    check('joker : jour couvert franchissant un multiple de 7, réserve plafonnée à 2', A().jokers === 2 && A().jokerMilestone === 14);
+    // le jour couvert lui-même franchit le multiple : 6 réels + couvert = 7
+    const h2 = mk({ jokers: 1 }), T2 = h2.t, B = () => T2.db.activity;
+    B().days = run(T2, -2, 6); T2.applyJoker();
+    check('joker : jour couvert qui atteint 7 → joker accordé (0 consommé, +1)', B().jokers === 1 && B().jokerMilestone === 7 && B().jokerDays.length === 1 && T2.streak() === 7, JSON.stringify(B()));
+  }
+
   // --- jours couverts : streak oui, realStreak non
   { const h = mk(), T = h.t, A = () => T.db.activity;
     A().days = off(T, -3, -2, 0); A().jokerDays = off(T, -1);
@@ -86,7 +103,9 @@ const { make, check, done } = require('./harness');
     const s = T.streak(), r = T.realStreak(), res = T.applyJoker();
     check('série : horloge qui recule → ni NaN ni négatif', Number.isInteger(s) && s >= 0 && Number.isInteger(r) && r >= 0, s + '/' + r);
     check('série : horloge qui recule → joker non consommé, rien cassé', res === 'none' && JSON.stringify(A()) === j, res);
-    A().days = off(T, -5, 4); check('série : un jour futur parmi d\'anciens ne consomme rien', T.applyJoker() === 'none' && A().jokers === 1);
+    A().days = off(T, -2, 5); A().jokerMilestone = 0;
+    check('série : un jour futur n\'empêche pas le joker de couvrir hier', T.applyJoker() === 'used' && A().jokers === 0 && A().jokerDays.includes(off(T, -1)[0]) && Number.isInteger(T.streak()) && T.streak() >= 0, JSON.stringify(A()));
+    A().jokers = 1; A().jokerDays = []; A().days = off(T, -5, 4); check('série : un jour futur parmi d\'anciens ne consomme rien de faux', T.applyJoker() === 'broken' && A().jokers === 1);
     T.markActivity(); check('série : markActivity après recul reste sain', Number.isInteger(T.streak()) && T.streak() >= 0);
   }
 
