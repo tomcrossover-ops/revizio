@@ -65,20 +65,22 @@ function courseMastery(c) {
 const masteryChip = c => `<span class="chip mastery-${courseMastery(c)}">${MASTERY_COURSE[courseMastery(c)]}</span>`;
 
 /* ---------- Révision intelligente : session quotidienne de 10 à 15 minutes ---------- */
-const SMART_CARDS = 12, SMART_QUESTIONS = 5;
+/* tailles de la révision du jour selon l'objectif : 70 % de cartes, le reste en questions (15 → 11 + 4) */
+function smartSizes() { const g = dailyGoal(), cards = Math.round(g * 0.7); return { cards, questions: g - cards }; }
 function smartPlan() {
+  const sizes = smartSizes();
   // cartes dues : d'abord les plus fragiles (beaucoup d'échecs, étape basse), jamais une file infinie
   const prio = prepSubjects(); // matières des prochains jours de cours : d'abord
   const rank = x => { const i = prio.indexOf(x.card.subject); return i < 0 ? 99 : i; };
   const items = dueItems().sort((a, b) => {
     const sa = stateOf(a.card, a.dir), sb = stateOf(b.card, b.dir);
     return rank(a) - rank(b) || (sb.lapses || 0) - (sa.lapses || 0) || sa.step - sb.step;
-  }).slice(0, SMART_CARDS);
+  }).slice(0, sizes.cards);
   // questions : uniquement sur les notions fragiles, réparties entre les cours
   const pools = db.courses.map(c => ({ c, qs: shuffle(weakQuestions(c)) })).filter(p => p.qs.length);
   const questions = [], seenK = new Set(); let k = 0;
-  while (questions.length < SMART_QUESTIONS && pools.some(p => p.qs.length > k)) {
-    pools.forEach(p => { if (p.qs[k] && questions.length < SMART_QUESTIONS && !seenK.has(qKey(p.qs[k]))) { seenK.add(qKey(p.qs[k])); questions.push({ q: p.qs[k], c: p.c }); } });
+  while (questions.length < sizes.questions && pools.some(p => p.qs.length > k)) {
+    pools.forEach(p => { if (p.qs[k] && questions.length < sizes.questions && !seenK.has(qKey(p.qs[k]))) { seenK.add(qKey(p.qs[k])); questions.push({ q: p.qs[k], c: p.c }); } });
     k++;
   }
   return { items, questions, minutes: Math.max(3, Math.round(items.length * 0.5 + questions.length * 1)) };
@@ -130,10 +132,36 @@ const RANKS = [['E', 1], ['D', 5], ['C', 10], ['B', 17], ['A', 25], ['S', 35]];
 const levelOf = xp => Math.floor(Math.sqrt(Math.max(0, xp) / 50)) + 1;
 const xpFloor = lv => 50 * (lv - 1) * (lv - 1);
 const rankOf = lv => RANKS.reduce((r, [k, min]) => (lv >= min ? k : r), 'E');
-const QUEST = { cards: 10, qs: 3 };
+/* objectif du jour : n réponses (cartes notées + questions répondues, exercices de séance compris) */
+const GOALS = [10, 15, 25];
+const dailyGoal = () => (GOALS.includes(db.settings.dailyGoal) ? db.settings.dailyGoal : 15);
+/* autocollants du coffre : 20 objets de savoir et d'aventure */
+const STICKERS = [
+  { id: 'livres', emoji: '📚', name: 'Pile de livres' }, { id: 'cartable', emoji: '🎒', name: 'Cartable' },
+  { id: 'boussole', emoji: '🧭', name: 'Boussole' }, { id: 'telescope', emoji: '🔭', name: 'Télescope' },
+  { id: 'fiole', emoji: '🧪', name: 'Fiole' }, { id: 'palette', emoji: '🎨', name: 'Palette' },
+  { id: 'note', emoji: '🎵', name: 'Note de musique' }, { id: 'ballon', emoji: '⚽', name: 'Ballon' },
+  { id: 'fusee', emoji: '🚀', name: 'Fusée' }, { id: 'arcenciel', emoji: '🌈', name: 'Arc-en-ciel' },
+  { id: 'trefle', emoji: '🍀', name: 'Trèfle' }, { id: 'tortue', emoji: '🐢', name: 'Tortue' },
+  { id: 'pieuvre', emoji: '🐙', name: 'Pieuvre' }, { id: 'licorne', emoji: '🦄', name: 'Licorne' },
+  { id: 'abeille', emoji: '🐝', name: 'Abeille' }, { id: 'tournesol', emoji: '🌻', name: 'Tournesol' },
+  { id: 'etoile', emoji: '⭐', name: 'Étoile' }, { id: 'puzzle', emoji: '🧩', name: 'Puzzle' },
+  { id: 'trophee', emoji: '🏆', name: 'Trophée' }, { id: 'cerfvolant', emoji: '🪁', name: 'Cerf-volant' },
+];
+/* tire un autocollant non possédé dans le cycle courant (20 par cycle) et l'enregistre */
+function drawSticker() {
+  const list = db.activity.stickers, cycle = Math.floor(list.length / STICKERS.length);
+  const owned = new Set(list.slice(cycle * STICKERS.length).map(x => x.id));
+  const free = STICKERS.filter(x => !owned.has(x.id)), pool = free.length ? free : STICKERS;
+  const id = pool[Math.floor(Math.random() * pool.length)].id;
+  list.push({ id, day: today() });
+  return id;
+}
 function questState() {
   const q = db.activity.today;
-  if (q.date !== today()) Object.assign(q, { date: today(), cards: 0, qs: 0, done: false });
+  if (q.date !== today()) Object.assign(q, { date: today(), cards: 0, qs: 0, n: 0, done: false, sticker: '' });
+  q.n = (q.cards || 0) + (q.qs || 0);
+  if (typeof q.sticker !== 'string') q.sticker = '';
   return q;
 }
 function addXP(n) {
@@ -144,12 +172,13 @@ function addXP(n) {
 }
 function checkQuest() {
   const q = questState();
-  if (!q.done && q.cards >= QUEST.cards && q.qs >= QUEST.qs) {
-    q.done = true; addXP(XP_GAIN.quest); toast('🏅 ' + tx('quest_title') + ' accomplie ! +' + XP_GAIN.quest + ' XP');
+  if (!q.done && q.n >= dailyGoal()) {
+    q.done = true; addXP(XP_GAIN.quest); q.sticker = drawSticker(); save(); // enregistré tout de suite : le coffre ne se rejoue pas
+    toast('🏅 ' + tx('quest_title') + ' accomplie ! +' + XP_GAIN.quest + ' XP');
   }
 }
 function onCardGraded(rating) {
-  questState().cards++; addXP(XP_GAIN[rating] || 0); checkQuest();
+  questState().cards++; addXP(XP_GAIN[rating] || 0); checkQuest(); // checkQuest relit questState : n est recalculé
 }
 function onQuizAnswered(ok) {
   questState().qs++; if (ok) addXP(XP_GAIN.quizOk); checkQuest();

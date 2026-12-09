@@ -209,7 +209,7 @@ function viewSession() {
       ${explained.length ? `<div class="card">💬 Explication : ${esc(explained[explained.length - 1].level === 'ok' ? 'tu as retrouvé l\'essentiel, bravo !' : 'tu es sur la bonne voie, continue d\'expliquer avec tes mots.')}</div>` : ''}
       ${rows.length ? `<h2>Mes compétences</h2><div class="card">${rows.map(r => `<div class="row between" style="margin-bottom:6px"><span>${esc(r.name)} <span class="muted">${r.ok}/${r.n}</span></span><span class="chip ${SKILL_CLASS[r.lv]}">${SKILL_LV[r.lv]}</span></div>`).join('')}</div>` : ''}
       <div class="card"><b>🎯 Recommandation :</b> ${esc(rec || 'Tout est à jour, bravo ! Reviens demain.')}</div>
-      <div class="card">🔥 ${streak()} jour${streak() > 1 ? 's' : ''} de suite · ${q.done ? '🏅 ' + esc(tx('quest_title')) + ' accomplie' : '🎯 ' + esc(tx('quest_title')) + ' : ' + Math.min(q.cards, QUEST.cards) + '/' + QUEST.cards + ' cartes, ' + Math.min(q.qs, QUEST.qs) + '/' + QUEST.qs + ' questions'}</div>
+      <div class="card">🔥 ${streak()} jour${streak() > 1 ? 's' : ''} de suite · ${q.done ? '🏅 ' + esc(tx('quest_title')) + ' accomplie' : '🎯 ' + esc(tx('quest_title')) + ' : ' + Math.min(q.n, dailyGoal()) + ' / ' + dailyGoal()}</div>
       <div class="row" id="acts">${wrong.length ? `<button id="mk">Créer des cartes avec mes erreurs (${wrong.length})</button>` : ''}<a class="btn ghost" href="#/">Retour à l'accueil</a></div>`;
     const mk = document.getElementById('mk');
     if (mk) mk.onclick = () => {

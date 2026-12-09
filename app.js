@@ -89,7 +89,7 @@ function subjectGrid() {
 
 /* ---------- Fiche du joueur : niveau, rang, XP, stats, quête du jour ---------- */
 function statusHtml() {
-  const p = playerStats(), q = questState();
+  const p = playerStats(), q = questState(), goal = dailyGoal();
   const bar = (v, max) => `<span class="qbar"><i style="width:${Math.min(100, Math.round(v / max * 100))}%"></i></span>`;
   return `<section class="card status" aria-label="${esc(tx('status_title'))}">
       <div class="st-head">
@@ -105,8 +105,7 @@ function statusHtml() {
       </div>
       <div class="quest${q.done ? ' done' : ''}">
         <div class="row between"><b>${q.done ? '🏅' : '🎯'} ${esc(tx('quest_title'))}</b><span class="muted">${q.done ? 'Accomplie ✔ +' + XP_GAIN.quest + ' XP' : '+' + XP_GAIN.quest + ' XP'}</span></div>
-        <div class="qline"><span>Réviser ${QUEST.cards} cartes</span>${bar(q.cards, QUEST.cards)}<small>${Math.min(q.cards, QUEST.cards)}/${QUEST.cards}</small></div>
-        <div class="qline"><span>Répondre à ${QUEST.qs} questions</span>${bar(q.qs, QUEST.qs)}<small>${Math.min(q.qs, QUEST.qs)}/${QUEST.qs}</small></div>
+        <div class="qline"><span>Réponses du jour</span>${bar(q.n, goal)}<small>${Math.min(q.n, goal)} / ${goal}</small></div>
       </div>
     </section>`;
 }
@@ -461,7 +460,7 @@ function viewDaily() {
 function viewQuiz(id, mode) {
   const mini = id === 'mini', c = mini ? null : getCourse(id);
   let qs;
-  if (mini) qs = capGuides(uniqueQs(shuffle(smartPlan().questions), x => x.q), SMART_QUESTIONS - 1, x => x.q); // séance : plafond de guides (max réduit d'un cran : smartPlan a déjà tronqué à SMART_QUESTIONS, sinon la liste entière « tient » et rien n'est écarté)
+  if (mini) qs = capGuides(uniqueQs(shuffle(smartPlan().questions), x => x.q), smartSizes().questions - 1, x => x.q); // séance : plafond de guides (max réduit d'un cran : smartPlan a déjà tronqué à smartSizes().questions, sinon la liste entière « tient » et rien n'est écarté)
   else if (c) {
     let pool;
     if (mode === 'weak') pool = weakQuestions(c);
@@ -560,6 +559,8 @@ function viewSettings() {
     <h1>Réglages</h1>
     <form id="f" class="card">
       <label>Prénom</label><input id="name" value="${esc(s.name)}" placeholder="Ton prénom">
+      <label>Objectif du jour</label>
+      <select id="goal">${GOALS.map(g => `<option value="${g}" ${dailyGoal() === g ? 'selected' : ''}>${g} réponses${g === 15 ? ' (conseillé)' : ''}</option>`).join('')}</select>
       <label>Apparence</label>
       <select id="theme">${Object.entries(THEMES).map(([k, v]) => `<option value="${k}" ${(THEMES[s.theme] ? s.theme : DEFAULT_THEME) === k ? 'selected' : ''}>${esc(v.label)}</option>`).join('')}</select>
       <label>Intelligence artificielle</label>
@@ -601,6 +602,7 @@ function viewSettings() {
     s.name = document.getElementById('name').value.trim(); s.apiKey = document.getElementById('key').value.trim();
     s.model = sel.value === '__custom' ? (cm.value.trim() || P.models[0][0]) : sel.value; s.bonus = document.getElementById('bonus').checked; s.micro = document.getElementById('micro').checked; s.sons = document.getElementById('sons').checked; save(); syncAiUi();
   };
+  document.getElementById('goal').onchange = ev => { s.dailyGoal = parseInt(ev.target.value, 10); save(); checkQuest(); toast('Objectif du jour : ' + dailyGoal() + ' ✔'); };
   document.getElementById('theme').onchange = ev => { s.theme = ev.target.value; save(); applyTheme(); toast('Apparence changée ✔'); };
   document.getElementById('provider').onchange = ev => { read(); switchProvider(ev.target.value); save(); viewSettings(); };
   document.getElementById('f').onsubmit = ev => { ev.preventDefault(); read(); toast('Réglages enregistrés ✔'); };
