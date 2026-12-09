@@ -149,19 +149,23 @@ const STICKERS = [
   { id: 'trophee', emoji: '🏆', name: 'Trophée' }, { id: 'cerfvolant', emoji: '🪁', name: 'Cerf-volant' },
 ];
 /* tire un autocollant non possédé dans le cycle courant (20 par cycle) et l'enregistre */
+function stickerCycle() { // cycle courant = plus petit nombre d'exemplaires ; possédé = déjà tiré dans ce cycle
+  const count = {}; STICKERS.forEach(x => { count[x.id] = 0; }); db.activity.stickers.forEach(x => { if (x && Object.prototype.hasOwnProperty.call(count, x.id)) count[x.id]++; });
+  const cycle = Math.min(...STICKERS.map(x => count[x.id]));
+  return { cycle, owned: new Set(STICKERS.filter(x => count[x.id] > cycle).map(x => x.id)) };
+}
 function drawSticker() {
-  const list = db.activity.stickers, count = {};
-  STICKERS.forEach(x => { count[x.id] = 0; }); list.forEach(x => { if (x && x.id in count) count[x.id]++; });
-  const cycle = Math.min(...STICKERS.map(x => count[x.id])); // cycle courant = plus petit nombre d'exemplaires ; possédé = déjà tiré dans ce cycle
-  const free = STICKERS.filter(x => count[x.id] <= cycle), id = free[Math.floor(Math.random() * free.length)].id;
+  const list = db.activity.stickers, owned = stickerCycle().owned;
+  const free = STICKERS.filter(x => !owned.has(x.id)), id = free[Math.floor(Math.random() * free.length)].id;
   list.push({ id, day: today() });
   return id;
 }
 function questState() {
   const q = db.activity.today;
-  if (q.date !== today()) Object.assign(q, { date: today(), cards: 0, qs: 0, n: 0, done: false, sticker: '' });
+  if (q.date !== today()) Object.assign(q, { date: today(), cards: 0, qs: 0, n: 0, done: false, sticker: '', chestShown: false });
   q.n = (q.cards || 0) + (q.qs || 0);
   if (typeof q.sticker !== 'string') q.sticker = '';
+  q.chestShown = q.chestShown === true; // le coffre ne s'ouvre qu'une fois par jour
   return q;
 }
 /* ---------- Ligue personnelle : on ne se mesure qu'à soi-même, jamais de descente ---------- */
@@ -171,7 +175,7 @@ function weekStart(s) { const d = new Date(s + 'T12:00:00'); return addDays(s, -
    sans montée ; les clés de semaines futures sont retirées pour ne jamais évincer le passé. */
 function rollWeek() {
   const A = db.activity, cur = weekStart(today());
-  if (!A.league || typeof A.league !== 'object') A.league = { rank: 0, weekStart: '', goal: 0, promoted: false };
+  if (!A.league || typeof A.league !== 'object') A.league = { rank: 0, weekStart: '', goal: 0, promoted: false, celebrated: '' };
   if (!A.weeks || typeof A.weeks !== 'object' || Array.isArray(A.weeks)) A.weeks = {};
   const L = A.league, W = A.weeks;
   let changed = false;

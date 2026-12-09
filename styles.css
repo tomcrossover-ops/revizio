@@ -403,10 +403,7 @@ main#app { padding-bottom: 84px; }
 .card.go .gt { flex: 1; display: flex; flex-direction: column; gap: 2px; }
 .card.go b { font-size: 1.15rem; }
 .card.go small { opacity: .9; font-size: .82rem; line-height: 1.3; }
-.card.go .arrow, .statusline .arrow { font-size: 1.6rem; opacity: .8; }
-.statusline { display: flex; align-items: center; gap: 10px; margin: 8px 0 12px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--text); text-decoration: none; }
-.statusline .st-av { font-size: 1.3rem; }
-.statusline .xpbar { flex: 1; }
+.card.go .arrow { font-size: 1.6rem; opacity: .8; }
 .banner { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; font-size: .9rem; }
 .banner .row { flex: none; gap: 6px; }
 .others summary { cursor: pointer; padding: 10px 2px; color: var(--muted); font-weight: 600; min-height: 44px; }
@@ -439,3 +436,58 @@ ol.steps li::before { content: counter(st); position: absolute; left: 0; top: 5p
 .mascot { display: inline-block; vertical-align: middle; flex: none; overflow: visible; }
 .mascot-body { transform-box: fill-box; transform-origin: 50% 100%; }
 @media (prefers-reduced-motion: no-preference) { .mascot .mascot-body { animation: mascot-breathe 3.6s ease-in-out infinite alternate; } @keyframes mascot-breathe { from { transform: scale(1); } to { transform: scale(1.04, .97); } } }
+
+/* Habitude quotidienne : anneau d'objectif, ligue, collection, coffre (couleurs = variables du thème) */
+.goal { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; align-items: center; padding: 14px; margin: 8px 0 12px; }
+.ring { width: 92px; height: 92px; border-radius: 50%; display: grid; place-items: center; flex: none; background: conic-gradient(var(--primary) calc(var(--p, 0) * 1%), var(--line) 0); }
+.ring-in { width: 74px; height: 74px; border-radius: 50%; background: var(--card); color: var(--text); display: grid; place-content: center; text-align: center; line-height: 1.05; }
+.ring-in b { display: block; font-size: 1.7rem; font-weight: 800; }
+.ring-in small { display: block; font-size: .8rem; color: var(--muted); font-weight: 700; }
+.goal.done .ring { background: var(--ok); }
+.goal-body { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.goal-title { font-size: 1.05rem; }
+.goal-sub { font-size: .88rem; color: var(--muted); line-height: 1.3; }
+.goal.done .goal-sub { color: var(--ok); font-weight: 700; }
+.goal-say { display: flex; align-items: center; gap: 8px; margin-top: 4px; font-size: .88rem; line-height: 1.3; }
+.goal-say span { min-width: 0; }
+.goal-meta { grid-column: 1 / -1; list-style: none; margin: 4px 0 0; padding: 10px 0 0; border-top: 1px dashed var(--line); display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; font-size: .9rem; }
+.goal-meta li { white-space: nowrap; }
+.goal-meta .goal-more { margin-left: auto; }
+.goal-meta .goal-more a { display: inline-block; padding: 10px 2px; font-weight: 700; color: var(--link); text-decoration: none; }
+.league { display: block; margin: 8px 0 12px; padding: 14px; color: var(--text); text-decoration: none; }
+.league .row.between { flex-wrap: nowrap; align-items: center; }
+.pips { display: inline-flex; gap: 5px; flex: none; }
+.pip { width: 11px; height: 11px; border-radius: 50%; border: 2px solid var(--line); background: var(--bg); }
+.pip.on { background: var(--gold); border-color: var(--gold); }
+.lbar { height: 12px; margin: 10px 0 6px; border-radius: 99px; background: var(--bg); border: 1px solid var(--line); overflow: hidden; }
+.lbar > i { display: block; height: 100%; background: linear-gradient(90deg, var(--primary), var(--gold)); border-radius: 99px; }
+.lnote { font-size: .88rem; flex-wrap: wrap; gap: 2px 10px; }
+.promo { display: flex; align-items: center; gap: 8px; margin: 10px 0 0; padding: 8px 10px; border-radius: 10px; font-weight: 700; background: color-mix(in srgb, var(--gold) 20%, var(--card)); border: 1px solid var(--gold); }
+.collec h2 { margin-top: 0; }
+.collection { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+.stk { aspect-ratio: 1; min-width: 0; display: grid; place-items: center; border-radius: 12px; border: 2px solid var(--line); background: var(--bg); font-size: 1.7rem; line-height: 1; }
+.stk.own { border-color: var(--gold); background: color-mix(in srgb, var(--gold) 16%, var(--card)); }
+.stk.lock { border-style: dashed; color: var(--muted); font-size: 1.15rem; font-weight: 800; }
+.collec-note { font-size: .82rem; margin: 10px 0 0; }
+.endgoal { display: flex; align-items: center; gap: 12px; }
+.endgoal > div { min-width: 0; }
+body.chest-open { overflow: hidden; }
+.chest-overlay { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 16px; overflow: hidden; background: color-mix(in srgb, var(--text) 62%, transparent); }
+.chest-box { width: min(100%, 340px); max-height: 100%; overflow: auto; text-align: center; padding: 20px 18px; border-radius: var(--radius); background: var(--card); color: var(--text); border: 2px solid var(--gold); }
+.chest-box h2 { margin: 6px 0 4px; padding: 0; border: 0; text-align: center; }
+.collec h2 { padding-left: 0; border-left: 0; }
+.chest-box p { margin: 4px 0 10px; }
+.chest-art { position: relative; width: 120px; height: 124px; margin: 0 auto; }
+.chest-base { position: absolute; left: 10px; right: 10px; bottom: 0; height: 52px; border-radius: 6px 6px 10px 10px; background: var(--primary-d); border: 3px solid var(--text); border-top: 6px solid var(--gold); }
+.chest-lid { position: absolute; left: 10px; right: 10px; bottom: 50px; height: 28px; border-radius: 14px 14px 4px 4px; background: var(--primary); border: 3px solid var(--text); border-bottom: 0; transform-origin: 0 100%; transform: rotate(-52deg); }
+.chest-sticker { position: absolute; left: 50%; bottom: 40px; transform: translateX(-50%); font-size: 3.4rem; line-height: 1; z-index: 1; }
+.chest-say { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 4px 0 14px; text-align: left; font-size: .92rem; line-height: 1.3; }
+.chest-ok { min-width: 160px; min-height: 44px; font-size: 1.05rem; font-weight: 800; }
+@media (prefers-reduced-motion: no-preference) {
+  .chest-lid { animation: chest-lid .6s .25s ease-out both; }
+  .chest-sticker { animation: chest-pop .7s .75s cubic-bezier(.2, 1.4, .4, 1) both; }
+  .chest-box { animation: end-pop .35s ease-out both; }
+  .goal.done .ring { animation: end-pop .6s ease-out both; }
+}
+@keyframes chest-lid { from { transform: rotate(0); } to { transform: rotate(-52deg); } }
+@keyframes chest-pop { from { transform: translateX(-50%) translateY(40px) scale(.2); opacity: 0; } to { transform: translateX(-50%); opacity: 1; } }

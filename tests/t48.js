@@ -24,7 +24,7 @@ const { make, check, done } = require('./harness');
     check('joker : 1 jour manqué + joker → used', T.applyJoker() === 'used');
     check('joker : joker consommé, hier couvert, days intact', A().jokers === 0 && JSON.stringify(A().jokerDays) === JSON.stringify(off(T, -1)) && JSON.stringify(A().days) === JSON.stringify(d0));
     check('joker : la série continue (4)', T.streak() === 4, T.streak());
-    const t = h.$('#toast'); check('joker : message bienveillant affiché', t && !t.hidden && /joker/i.test(t.textContent) && !/rat|perdu|échou|tard/i.test(t.textContent), t && t.textContent);
+    const t = h.$('#toast'); check('joker : message bienveillant affiché', t && !t.hidden && h.t.MASCOT_LINES.jokerUtilise.some(l => t.textContent.includes(l)) && !/rat|perdu|échou|tard/i.test(t.textContent), t && t.textContent);
     // réouverture le même jour
     A().jokers = 2; const j = JSON.stringify(A());
     check('joker : réouverture le même jour → none, aucun second joker', T.applyJoker() === 'none' && T.applyJoker() === 'none' && JSON.stringify(A()) === j);

@@ -40,7 +40,7 @@ function route() {
   document.querySelectorAll('nav a').forEach(a => { const on = a.dataset.nav === area; a.classList.toggle('active', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
   for (const [re, fn] of routes) {
     const m = path.match(re);
-    if (m) { window.scrollTo(0, 0); return fn(...m.slice(1)); }
+    if (m) { window.scrollTo(0, 0); const r = fn(...m.slice(1)); maybeShowChest(); return r; }
   }
   location.hash = '#/';
 }
@@ -63,7 +63,7 @@ if (typeof MutationObserver !== 'undefined') new MutationObserver(queueA11y).obs
 function announceScreen() {
   const h = document.querySelector('#app h1, #app h2');
   document.title = (h && h.textContent.trim() ? h.textContent.trim() + ' · ' : '') + 'Révizio';
-  const app = document.getElementById('app'); if (app && app.focus) app.focus({ preventScroll: true });
+  const app = document.getElementById('app'); if (app && app.focus && !document.getElementById('chest')) app.focus({ preventScroll: true }); // le coffre ouvert garde le focus
 }
 document.addEventListener('click', e => { // bouton « Quitter » d'un exercice : confirmation, puis retour
   const q = e.target.closest && e.target.closest('[data-quit]'); if (!q) return;
@@ -110,6 +110,79 @@ function statusHtml() {
     </section>`;
 }
 
+/* ---------- Habitude quotidienne : anneau d'objectif, ligue, collection, coffre ---------- */
+const NBSP = '\u00a0';
+function goalRingHtml() {
+  const q = questState(), goal = dailyGoal(), n = Math.min(q.n, goal), pct = Math.round(n / goal * 100), left = goal - n;
+  const p = playerStats(), L = leagueState(), jk = Math.floor(fin(db.activity.jokers)), s = streak();
+  const sub = q.done ? `Objectif atteint ✔ +${XP_GAIN.quest}${NBSP}XP` : `Plus que ${left} réponse${left > 1 ? 's' : ''} pour ouvrir ton coffre 🎁`;
+  return `<section class="card goal${q.done ? ' done' : ''}" aria-label="Mon objectif du jour">
+    <div class="goalring"><div class="ring" role="progressbar" aria-label="${esc(tx('quest_title'))}" aria-valuemin="0" aria-valuemax="${goal}" aria-valuenow="${n}" aria-valuetext="${n} réponses sur ${goal}" style="--p:${pct}"><span class="ring-in"><b>${n}</b> <small>/ ${goal}</small></span></div></div>
+    <div class="goal-body">
+      <b class="goal-title">${esc(tx('quest_title'))}</b>
+      <span class="goal-sub">${esc(sub)}</span>
+      <div class="goal-say">${mascot(q.done ? 'fete' : 'content', 44)}<span>${esc(mascotLine(q.done ? 'bravo' : 'accueil'))}</span></div>
+    </div>
+    <ul class="goal-meta" aria-label="Ma série et mon rang">
+      <li title="Série">🔥 <b>${s}</b> jour${s > 1 ? 's' : ''}</li>${jk > 0 ? `<li title="Jokers de série">🃏 ×${NBSP}${jk}</li>` : ''}
+      <li title="Ligue">🏅 ${esc(L.name)}</li><li title="Niveau">Niv.${NBSP}${p.level}</li>
+      <li class="goal-more"><a href="#/progress">Mes progrès ›</a></li>
+    </ul>
+  </section>`;
+}
+/* ligue : dimanche et lundi sur l'accueil, toujours dans Progrès. La montée est fêtée une seule fois (league.celebrated = semaine fêtée). */
+function weekendLeague() { const d = new Date(today() + 'T12:00:00').getDay(); return d === 0 || d === 1; }
+function leagueCardHtml(home) {
+  rollWeek();
+  const L = leagueState(), A = db.activity.league, wk = A.weekStart;
+  const celebrate = L.promoted && /^\d{4}-\d{2}-\d{2}$/.test(wk) && A.celebrated !== wk;
+  if (celebrate) { A.celebrated = wk; save(); }
+  const promo = celebrate ? `<p class="promo">${mascot('fete', 36)}<span>🎉 Bravo, tu montes en ligue ${esc(L.name)}${NBSP}!</span></p>` : '';
+  const pips = `<span class="pips" aria-hidden="true">${LEAGUES.map((x, i) => `<i class="pip${i <= L.rank ? ' on' : ''}"></i>`).join('')}</span>`;
+  const bar = `<div class="lbar" role="progressbar" aria-label="Objectif de la semaine" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${L.pct}"><i style="width:${L.pct}%"></i></div>`;
+  const note = L.pct >= 100 ? 'Objectif de la semaine atteint ✔' : 'de l\'objectif de la semaine';
+  const inner = `<div class="row between"><b>🏅 Ligue ${esc(L.name)}</b>${pips}</div>${bar}
+    <div class="row between lnote"><span><b>${L.pct}${NBSP}%</b> ${esc(note)}</span><span class="muted">${Math.round(L.weekXp)} / ${Math.round(L.goal)}${NBSP}XP</span></div>${promo}`;
+  return home ? `<a class="card league home-league" href="#/progress" aria-label="Ma ligue : voir mes progrès">${inner}</a>` : `<section class="card league" aria-label="Ma ligue">${inner}</section>`;
+}
+function collectionHtml() {
+  const { cycle, owned } = stickerCycle(), n = owned.size;
+  const cell = s => owned.has(s.id)
+    ? `<li class="stk own" title="${esc(s.name)}"><span class="e" role="img" aria-label="${esc(s.name)}">${s.emoji}</span></li>`
+    : `<li class="stk lock"><span class="e" role="img" aria-label="Autocollant à découvrir">?</span></li>`;
+  return `<section class="card collec" aria-label="Ma collection"><h2>Ma collection <span class="muted">${n} / ${STICKERS.length}</span>${cycle > 0 ? ` <span class="muted">· Série ${cycle + 1}</span>` : ''}</h2>
+    <ul class="collection">${STICKERS.map(cell).join('')}</ul><p class="muted collec-note">Chaque objectif atteint ouvre un coffre avec un nouvel autocollant.</p></section>`;
+}
+/* Coffre : la récompense est déjà enregistrée par checkQuest ; l'overlay n'est que l'animation, une fois par jour (chestShown posé à l'ouverture). */
+function maybeShowChest() {
+  if (document.getElementById('chest') || document.body.classList.contains('focus')) return;
+  const q = questState();
+  if (!q.done || !q.sticker || q.chestShown) return;
+  q.chestShown = true; save();
+  const st = STICKERS.find(x => x.id === q.sticker); if (!st) return;
+  const prev = document.activeElement, bg = [...document.querySelectorAll('.topbar, #app, .tabbar')];
+  const ov = document.createElement('div'); ov.id = 'chest'; ov.className = 'chest-overlay';
+  ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-labelledby', 'chestT'); ov.setAttribute('aria-describedby', 'chestD');
+  ov.innerHTML = `<div class="chest-box">
+    <div class="chest-art" aria-hidden="true"><span class="chest-sticker">${st.emoji}</span><span class="chest-lid"></span><span class="chest-base"></span></div>
+    <h2 id="chestT">Coffre ouvert${NBSP}!</h2>
+    <p id="chestD">Nouvel autocollant : <b>${esc(st.name)}</b> ${st.emoji} · +${XP_GAIN.quest}${NBSP}XP</p>
+    <div class="chest-say">${mascot('fete', 64)}<span>${esc(mascotLine('coffre'))}</span></div>
+    <button type="button" class="chest-ok">Super${NBSP}!</button></div>`;
+  const btn = ov.querySelector('button');
+  const onKey = e => { if (e.key === 'Escape') { e.preventDefault(); close(); } else if (e.key === 'Tab') { e.preventDefault(); btn.focus(); } };
+  const onFocus = e => { if (!ov.contains(e.target)) btn.focus(); };
+  function close() {
+    document.removeEventListener('keydown', onKey, true); document.removeEventListener('focusin', onFocus);
+    ov.remove(); document.body.classList.remove('chest-open'); bg.forEach(el => el.removeAttribute('inert'));
+    const back = prev && prev !== document.body && document.contains(prev) ? prev : document.getElementById('app'); if (back && back.focus) back.focus({ preventScroll: true });
+  }
+  btn.onclick = close;
+  document.body.appendChild(ov); document.body.classList.add('chest-open'); bg.forEach(el => el.setAttribute('inert', ''));
+  document.addEventListener('keydown', onKey, true); document.addEventListener('focusin', onFocus);
+  btn.focus(); sfx('end'); confetti(ov);
+}
+
 /* ---------- Accueil ---------- */
 function exportData() {
   const blob = new Blob([JSON.stringify(backupData(), null, 1)], { type: 'application/json' });
@@ -147,11 +220,12 @@ function homeBanner() { // un seul bandeau à la fois, toujours fermable
 }
 function viewHome() {
   const hello = db.settings.name ? `Salut ${esc(db.settings.name)} ${esc(db.settings.avatar || '🥷')}` : `${esc(tx('hello_new'))} ${esc(db.settings.avatar || '🥷')}`;
-  const n = nextStep(), p = playerStats(), sj = homeSubjectKeys(), total = db.cards.length;
+  const n = nextStep(), sj = homeSubjectKeys(), total = db.cards.length;
   $app.innerHTML = `
     <h1>${hello}</h1>
     <a class="card hero go" href="${n.href}" id="go1"><span class="ico">${n.ico}</span><span class="gt"><b>${esc(n.title)}</b><small>${esc(n.sub)}</small></span><span class="arrow" aria-hidden="true">›</span></a>
-    <a class="statusline" href="#/progress" aria-label="Voir mes progrès"><span class="st-av">${esc(db.settings.avatar || '🥷')}</span><b>Niv. ${p.level}</b><span class="xpbar" role="progressbar" aria-valuenow="${p.pct}" aria-valuemin="0" aria-valuemax="100"><i style="width:${p.pct}%"></i></span><span>🔥 ${streak()}</span><span class="arrow" aria-hidden="true">›</span></a>
+    ${goalRingHtml()}
+    ${weekendLeague() ? leagueCardHtml(true) : ''}
     ${homeBanner()}
     <h2>Matières</h2>
     ${subjTiles(sj.main)}
@@ -197,6 +271,8 @@ function viewProgress() {
       <div class="card stat"><b>${toReview}</b><span class="muted">à revoir</span></div>
       <div class="card stat"><b>🔥 ${streak()}</b><span class="muted">jour${streak() > 1 ? 's' : ''} de suite</span></div>
     </div>
+    ${leagueCardHtml(false)}
+    ${collectionHtml()}
     ${progressBySubject()}
     ${(() => { const b = computeBadges(), n = b.filter(x => x.got).length; return `<h2>${esc(tx('badges_title'))} <span class="muted">${n}/${b.length}</span></h2><div class="card badges">${b.map(x => `<span class="badge${x.got ? ' got' : ''}" title="${x.got ? 'Obtenu' : 'À débloquer'}"><span>${x.ico}</span><span><b>${esc(x.label)}</b><small>${esc(x.desc)}</small></span></span>`).join('')}</div>`; })()}`;
 }

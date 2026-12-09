@@ -95,7 +95,7 @@ function migrate(d) {
   d.decks = Array.isArray(d.decks) ? d.decks : [];
   d.activity = d.activity && Array.isArray(d.activity.days) ? d.activity : { days: [] };
   if (typeof d.activity.xp !== 'number') d.activity.xp = 0;
-  if (!d.activity.today || typeof d.activity.today !== 'object') d.activity.today = { date: '', cards: 0, qs: 0, n: 0, done: false, sticker: '' };
+  if (!d.activity.today || typeof d.activity.today !== 'object') d.activity.today = { date: '', cards: 0, qs: 0, n: 0, done: false, sticker: '', chestShown: false };
   const A = d.activity, arr = v => (Array.isArray(v) ? v : []);
   A.jokers = fin(A.jokers);
   A.jokerDays = arr(A.jokerDays);
@@ -103,7 +103,8 @@ function migrate(d) {
   A.stickers = arr(A.stickers);
   if (!A.weeks || typeof A.weeks !== 'object' || Array.isArray(A.weeks)) A.weeks = {};
   if (!A.league || typeof A.league !== 'object') A.league = {};
-  A.league = Object.assign({ rank: 0, weekStart: '', goal: 0, promoted: false }, A.league); A.league.rank = fin(A.league.rank); A.league.goal = fin(A.league.goal); if (!(typeof A.league.weekStart === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(A.league.weekStart))) A.league.weekStart = '';
+  A.league = Object.assign({ rank: 0, weekStart: '', goal: 0, promoted: false, celebrated: '' }, A.league); A.league.rank = fin(A.league.rank); A.league.goal = fin(A.league.goal); if (!(typeof A.league.weekStart === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(A.league.weekStart))) A.league.weekStart = '';
+  if (!(typeof A.league.celebrated === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(A.league.celebrated))) A.league.celebrated = ''; // semaine de la dernière célébration de montée
   Object.keys(A.weeks).forEach(k => { A.weeks[k] = fin(A.weeks[k]); });
   d.courses.forEach(c => {
     c.scores = c.scores || []; c.questions = c.questions || []; c.keyPoints = c.keyPoints || [];
@@ -166,7 +167,7 @@ function applyBackup(d, mode) {
     A.jokerDays = [...new Set([...A.jokerDays, ...B.jokerDays])].sort();
     const haveSt = new Set(A.stickers.filter(Boolean).map(x => x.id + '|' + x.day)); B.stickers.forEach(x => { if (x && typeof x.id === 'string' && typeof x.day === 'string' && STICKERS.some(k => k.id === x.id) && !haveSt.has(x.id + '|' + x.day)) { A.stickers.push(x); haveSt.add(x.id + '|' + x.day); } });
     Object.keys(B.weeks).forEach(k => { A.weeks[k] = Math.max(fin(A.weeks[k]), fin(B.weeks[k])); });
-    A.league.rank = Math.max(fin(A.league.rank), fin(B.league.rank));
+    A.league.rank = Math.max(fin(A.league.rank), fin(B.league.rank)); A.league.celebrated = [A.league.celebrated, B.league.celebrated].sort().pop(); // la plus récente : une montée déjà fêtée ne l'est pas deux fois
     takeSettings(!db.settings.profileDone && !!inc && !!inc.profileDone);
   }
   if (res.courses) { db.settings.fixesDone = []; db.settings.hintsDone = []; db.settings.guidesDone = []; } // des chapitres anciens sont arrivés : on rejoue les corrections de contenu (sans effet si déjà à jour)
@@ -337,9 +338,10 @@ function applyJoker() {
     }
   }
   const m = Math.floor(streak() / JOKER_EVERY) * JOKER_EVERY; // plus haut multiple de 7 atteint par la série affichée (jours couverts inclus)
-  if (m > 0 && m > A.jokerMilestone) { A.jokers = Math.min(JOKER_MAX, A.jokers + 1); A.jokerMilestone = m; changed = true; }
+  let gained = false;
+  if (m > 0 && m > A.jokerMilestone) { A.jokers = Math.min(JOKER_MAX, A.jokers + 1); A.jokerMilestone = m; changed = true; gained = true; }
   if (changed) save();
-  if (res === 'used') toast('🃏 Ton joker a protégé ta série d\'hier. Content de te revoir !');
+  if (res === 'used' || gained) toast('🃏 ' + [res === 'used' ? mascotLine('jokerUtilise') : '', gained ? mascotLine('jokerGagne') : ''].filter(Boolean).join(' '));
   return res;
 }
 function avgScore(c) {
