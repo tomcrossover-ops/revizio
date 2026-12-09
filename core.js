@@ -148,6 +148,8 @@ function applyBackup(d, mode) {
     if (inc.packDone && typeof inc.packDone === 'object') { const cur = db.settings.packDone = db.settings.packDone || {}; Object.keys(inc.packDone).forEach(key => { cur[key] = [...new Set([...(cur[key] || []), ...(Array.isArray(inc.packDone[key]) ? inc.packDone[key] : [])])]; }); } };
   if (mode === 'replace') {
     db.courses = m.courses; db.cards = m.cards; db.decks = m.decks; db.activity = m.activity;
+    if (db.activity.today.done) db.activity.today.chestShown = true; // une sauvegarde restaurée le jour même ne rejoue ni coffre
+    if (db.activity.league.promoted && db.activity.league.weekStart) db.activity.league.celebrated = db.activity.league.weekStart; // ni félicitation de ligue
     res.courses = m.courses.length; res.cards = m.cards.length; res.decks = m.decks.length;
     takeSettings(true);
   } else {

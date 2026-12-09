@@ -83,6 +83,33 @@ const fs = require('fs'), path = require('path');
     check('schéma : today ancien sans chestShown → false', (() => { T.db.activity.today = { date: T.today(), cards: 1, qs: 0, n: 1, done: false, sticker: '' }; return T.questState().chestShown === false; })());
     check('schéma : migrate pose chestShown', T.migrate({}).activity.today.chestShown === false);
   }
+  // --- revue : rendu pur, restauration, accessibilité, anneau
+  { const h = mk(), T = h.t, A = T.db.activity, ws = T.weekStart(T.today());
+    A.league = { rank: 2, weekStart: ws, goal: 100, promoted: true, celebrated: '' };
+    const snap = JSON.stringify(T.db); const html = T.leagueCardHtml(false), html2 = T.leagueCardHtml(true), ring = T.goalRingHtml();
+    check('rendu pur : leagueCardHtml / goalRingHtml n\'écrivent pas dans db', JSON.stringify(T.db) === snap && /promo/.test(html) && /promo/.test(html2));
+    await h.go('#/progress'); check('célébration marquée par la vue après affichage', A.league.celebrated === ws);
+    for (const [n, txt] of [[0, '0 réponse sur 15'], [1, '1 réponse sur 15'], [2, '2 réponses sur 15']]) { setToday(T, { cards: n }); const d = new h.w.DOMParser().parseFromString(T.goalRingHtml(), 'text/html'); check('aria-valuetext : ' + txt, d.querySelector('[role="progressbar"]').getAttribute('aria-valuetext') === txt); }
+    const hb = mk({ today: { date: '2000-01-01' } }), Tb = hb.t; setToday(Tb, { cards: 15, n: 15, done: true, sticker: 'livres', chestShown: false });
+    Tb.db.activity.league = { rank: 1, weekStart: Tb.weekStart(Tb.today()), goal: 100, promoted: true, celebrated: '' };
+    const bk = JSON.parse(JSON.stringify(Tb.backupData())); const hc = mk(), Tc = hc.t;
+    Tc.applyBackup(bk, 'replace');
+    check('restauration (replace) le jour même : pas de coffre rejoué, pas de félicitation rejouée', Tc.db.activity.today.chestShown === true && Tc.db.activity.league.celebrated === Tc.db.activity.league.weekStart);
+    await hc.go('#/'); check('restauration : aucun overlay', !hc.$('#chest'));
+    const hd = mk(); setToday(hd.t, { cards: 15, n: 15, done: true, sticker: 'livres', chestShown: false }); const stored = JSON.parse(JSON.stringify(hd.t.db)); hd.t.migrate(stored);
+    check('chargement : un coffre non ouvert reste à ouvrir (migrate ne le marque pas)', stored.activity.today.chestShown === false);
+    const he = mk(); await he.go('#/'); let pops = 0; const m0 = he.$('.goal').classList.contains('pop'); setToday(he.t, { cards: 15, n: 15, done: true, sticker: 'x', chestShown: true }); await he.go('#/progress'); await he.go('#/');
+    const popNow = he.$('.goal').classList.contains('pop'); await he.go('#/progress'); await he.go('#/');
+    check('anneau : animation seulement à l\'atteinte de l\'objectif, pas à chaque rendu', !m0 && popNow && !he.$('.goal').classList.contains('pop'));
+    const td = new Date(), tds = td.getFullYear() + '-' + String(td.getMonth() + 1).padStart(2, '0') + '-' + String(td.getDate()).padStart(2, '0'); const hf = mk({ today: { date: tds, cards: 15, qs: 0, n: 15, done: true, sticker: 'x', chestShown: true } }); await hf.go('#/progress'); await hf.go('#/');
+    check('anneau : objectif déjà atteint au chargement → pas d\'animation', !hf.$('.goal').classList.contains('pop'));
+    check('phrases du coffre : coffre déjà ouvert', hf.t.MASCOT_LINES.coffre.length === 3 && !hf.t.MASCOT_LINES.coffre.some(l => /attend|ouvre ton|est à toi/i.test(l)));
+    const hg = mk(); hg.t.rollWeek(); const w = hg.w, RD = w.Date, fx = new RD('2026-12-07T10:00:00').getTime(); w.Date = class extends RD { constructor(...a) { if (a.length) super(...a); else super(fx); } static now() { return fx; } };
+    hg.t.rollWeek(); await hg.go('#/progress'); await hg.go('#/');
+    check('accueil : carte ligue lisible par les lecteurs d\'écran (pas d\'aria-label qui masque)', !hg.$('.home-league').hasAttribute('aria-label'));
+    const css = fs.readFileSync(path.join(__dirname, '..', 'styles.css'), 'utf8');
+    check('styles : override du h2 du coffre plus spécifique que les thèmes', /html\[data-theme\] \.chest-box h2\s*\{[^}]*border:\s*0[^}]*background:\s*none/.test(css));
+  }
   // --- accueil : ligue visible brièvement le dimanche et le lundi seulement
   for (const [day, expect, label] of [['2026-12-06', true, 'dimanche'], ['2026-12-07', true, 'lundi'], ['2026-12-09', false, 'mercredi'], ['2026-12-12', false, 'samedi']]) {
     const h = mk(); const w = h.w, RealDate = w.Date, fixed = new RealDate(day + 'T10:00:00').getTime();

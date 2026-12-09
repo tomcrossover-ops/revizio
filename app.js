@@ -112,12 +112,14 @@ function statusHtml() {
 
 /* ---------- Habitude quotidienne : anneau d'objectif, ligue, collection, coffre ---------- */
 const NBSP = '\u00a0';
+let ringLast = null; // dernier rendu de l'anneau (mémoire de session) : l'animation ne se joue qu'à l'atteinte de l'objectif
 function goalRingHtml() {
   const q = questState(), goal = dailyGoal(), n = Math.min(q.n, goal), pct = Math.round(n / goal * 100), left = goal - n;
+  const pop = q.done && !!ringLast && ringLast.day === q.date && !ringLast.done; ringLast = { day: q.date, done: q.done };
   const p = playerStats(), L = leagueState(), jk = Math.floor(fin(db.activity.jokers)), s = streak();
   const sub = q.done ? `Objectif atteint ✔ +${XP_GAIN.quest}${NBSP}XP` : `Plus que ${left} réponse${left > 1 ? 's' : ''} pour ouvrir ton coffre 🎁`;
-  return `<section class="card goal${q.done ? ' done' : ''}" aria-label="Mon objectif du jour">
-    <div class="goalring"><div class="ring" role="progressbar" aria-label="${esc(tx('quest_title'))}" aria-valuemin="0" aria-valuemax="${goal}" aria-valuenow="${n}" aria-valuetext="${n} réponses sur ${goal}" style="--p:${pct}"><span class="ring-in"><b>${n}</b> <small>/ ${goal}</small></span></div></div>
+  return `<section class="card goal${q.done ? ' done' : ''}${pop ? ' pop' : ''}" aria-label="Mon objectif du jour">
+    <div class="goalring"><div class="ring" role="progressbar" aria-label="${esc(tx('quest_title'))}" aria-valuemin="0" aria-valuemax="${goal}" aria-valuenow="${n}" aria-valuetext="${n} réponse${n > 1 ? 's' : ''} sur ${goal}" style="--p:${pct}"><span class="ring-in"><b>${n}</b> <small>/ ${goal}</small></span></div></div>
     <div class="goal-body">
       <b class="goal-title">${esc(tx('quest_title'))}</b>
       <span class="goal-sub">${esc(sub)}</span>
@@ -132,18 +134,17 @@ function goalRingHtml() {
 }
 /* ligue : dimanche et lundi sur l'accueil, toujours dans Progrès. La montée est fêtée une seule fois (league.celebrated = semaine fêtée). */
 function weekendLeague() { const d = new Date(today() + 'T12:00:00').getDay(); return d === 0 || d === 1; }
-function leagueCardHtml(home) {
-  rollWeek();
-  const L = leagueState(), A = db.activity.league, wk = A.weekStart;
-  const celebrate = L.promoted && /^\d{4}-\d{2}-\d{2}$/.test(wk) && A.celebrated !== wk;
-  if (celebrate) { A.celebrated = wk; save(); }
+function leagueCelebrating() { const A = db.activity.league; return !!A.promoted && /^\d{4}-\d{2}-\d{2}$/.test(A.weekStart) && A.celebrated !== A.weekStart; }
+function ackLeague() { const A = db.activity.league; if (leagueCelebrating()) { A.celebrated = A.weekStart; save(); } } // appelée par la vue une fois la félicitation affichée
+function leagueCardHtml(home) { // rendu pur : aucune écriture dans db
+  const L = leagueState(), celebrate = leagueCelebrating();
   const promo = celebrate ? `<p class="promo">${mascot('fete', 36)}<span>🎉 Bravo, tu montes en ligue ${esc(L.name)}${NBSP}!</span></p>` : '';
   const pips = `<span class="pips" aria-hidden="true">${LEAGUES.map((x, i) => `<i class="pip${i <= L.rank ? ' on' : ''}"></i>`).join('')}</span>`;
   const bar = `<div class="lbar" role="progressbar" aria-label="Objectif de la semaine" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${L.pct}"><i style="width:${L.pct}%"></i></div>`;
   const note = L.pct >= 100 ? 'Objectif de la semaine atteint ✔' : 'de l\'objectif de la semaine';
   const inner = `<div class="row between"><b>🏅 Ligue ${esc(L.name)}</b>${pips}</div>${bar}
     <div class="row between lnote"><span><b>${L.pct}${NBSP}%</b> ${esc(note)}</span><span class="muted">${Math.round(L.weekXp)} / ${Math.round(L.goal)}${NBSP}XP</span></div>${promo}`;
-  return home ? `<a class="card league home-league" href="#/progress" aria-label="Ma ligue : voir mes progrès">${inner}</a>` : `<section class="card league" aria-label="Ma ligue">${inner}</section>`;
+  return home ? `<a class="card league home-league" href="#/progress">${inner}</a>` : `<section class="card league" aria-label="Ma ligue">${inner}</section>`;
 }
 function collectionHtml() {
   const { cycle, owned } = stickerCycle(), n = owned.size;
@@ -221,11 +222,13 @@ function homeBanner() { // un seul bandeau à la fois, toujours fermable
 function viewHome() {
   const hello = db.settings.name ? `Salut ${esc(db.settings.name)} ${esc(db.settings.avatar || '🥷')}` : `${esc(tx('hello_new'))} ${esc(db.settings.avatar || '🥷')}`;
   const n = nextStep(), sj = homeSubjectKeys(), total = db.cards.length;
+  rollWeek();
+  const wkend = weekendLeague();
   $app.innerHTML = `
     <h1>${hello}</h1>
     <a class="card hero go" href="${n.href}" id="go1"><span class="ico">${n.ico}</span><span class="gt"><b>${esc(n.title)}</b><small>${esc(n.sub)}</small></span><span class="arrow" aria-hidden="true">›</span></a>
     ${goalRingHtml()}
-    ${weekendLeague() ? leagueCardHtml(true) : ''}
+    ${wkend ? leagueCardHtml(true) : ''}
     ${homeBanner()}
     <h2>Matières</h2>
     ${subjTiles(sj.main)}
@@ -234,6 +237,7 @@ function viewHome() {
       <a class="card tile" href="#/courses"><span class="ico">📚</span><b>Mes cours</b><span class="muted">${db.courses.length} cours</span></a>
       <a class="card tile" href="#/library"><span class="ico">🗂️</span><b>Mes cartes</b><span class="muted">${total} carte${total > 1 ? 's' : ''}</span></a>
     </div>`;
+  if (wkend) ackLeague();
   const bkNow = document.getElementById('bkNow'), bkLater = document.getElementById('bkLater'), pfLater = document.getElementById('pfLater');
   if (bkNow) bkNow.onclick = () => { exportData(); viewHome(); };
   if (bkLater) bkLater.onclick = () => { db.settings.backupSnooze = Date.now() + BACKUP_SNOOZE_DAYS * 864e5; save(); viewHome(); };
@@ -261,6 +265,7 @@ function viewRevise() {
 /* ---------- Progrès : fiche, quête, chiffres, médailles, moyennes ---------- */
 function viewProgress() {
   const total = db.cards.length;
+  rollWeek();
   const mastered = db.cards.filter(c => cardLevel(c) === 'maitrisee').length, toReview = db.cards.filter(c => cardLevel(c) === 'revoir' && !(isPackCard(c) && dirsOf(c).every(d => isNewState(stateOf(c, d))))).length;
   $app.innerHTML = `
     <h1>Mes progrès</h1>
@@ -275,6 +280,7 @@ function viewProgress() {
     ${collectionHtml()}
     ${progressBySubject()}
     ${(() => { const b = computeBadges(), n = b.filter(x => x.got).length; return `<h2>${esc(tx('badges_title'))} <span class="muted">${n}/${b.length}</span></h2><div class="card badges">${b.map(x => `<span class="badge${x.got ? ' got' : ''}" title="${x.got ? 'Obtenu' : 'À débloquer'}"><span>${x.ico}</span><span><b>${esc(x.label)}</b><small>${esc(x.desc)}</small></span></span>`).join('')}</div>`; })()}`;
+  ackLeague();
 }
 /* ---------- Bibliothèque de cours ---------- */
 const lastSeen = c => c.lastOpened || c.createdAt || 0;

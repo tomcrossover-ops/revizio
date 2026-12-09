@@ -79,7 +79,7 @@ const MASCOT_LINES = Object.fromEntries(Object.entries({
   accueil: ['Bienvenue pour cette séance !', 'On y va à ton rythme ?', 'Une petite séance, quand tu veux !', 'Un peu de révision, et c\'est parti !'],
   bravo: ['Bravo, belle séance !', 'Chaque séance compte, bravo !', 'Joli travail, continue à ton rythme !', 'Merci d\'avoir révisé, c\'est un vrai pas en avant !'],
   rappel: ['Une petite séance quand tu veux !', 'Quelques minutes suffisent pour avancer.', 'Je t\'attends pour réviser ensemble !', 'Ton objectif du jour t\'attend, sans pression.'],
-  coffre: ['Objectif atteint, le coffre est à toi !', 'Un autocollant t\'attend dans le coffre !', 'Belle journée, ouvre ton coffre !'],
+  coffre: ['Bravo, ta collection s\'agrandit !', 'Un nouvel autocollant rejoint ta collection !', 'Belle journée, et un autocollant de plus !'],
   jokerUtilise: ['Ton joker a protégé ta série, elle continue.', 'Pas d\'inquiétude : ta série est en sécurité.', 'Un joker veille sur ta série, on repart ensemble !'],
   jokerGagne: ['Bravo, un joker de plus pour ta série !', 'Joker gagné : ta série est mieux protégée !', 'Un joker t\'attend, tu l\'as bien mérité !'],
 }).map(([k, v]) => [k, v.map(t => t.replace(/ ([!?:;])/g, '\u00a0$1'))]));
