@@ -150,10 +150,10 @@ const STICKERS = [
 ];
 /* tire un autocollant non possédé dans le cycle courant (20 par cycle) et l'enregistre */
 function drawSticker() {
-  const list = db.activity.stickers, cycle = Math.floor(list.length / STICKERS.length);
-  const owned = new Set(list.slice(cycle * STICKERS.length).map(x => x.id));
-  const free = STICKERS.filter(x => !owned.has(x.id)), pool = free.length ? free : STICKERS;
-  const id = pool[Math.floor(Math.random() * pool.length)].id;
+  const list = db.activity.stickers, count = {};
+  STICKERS.forEach(x => { count[x.id] = 0; }); list.forEach(x => { if (x && x.id in count) count[x.id]++; });
+  const cycle = Math.min(...STICKERS.map(x => count[x.id])); // cycle courant = plus petit nombre d'exemplaires ; possédé = déjà tiré dans ce cycle
+  const free = STICKERS.filter(x => count[x.id] <= cycle), id = free[Math.floor(Math.random() * free.length)].id;
   list.push({ id, day: today() });
   return id;
 }

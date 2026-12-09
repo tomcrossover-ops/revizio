@@ -62,6 +62,23 @@ const { make, check, done } = require('./harness');
     check('autocollants : 41e = premier du cycle 3', cyc.length === 1 && cyc[0] === mid);
   }
 
+  // --- autocollants : fusion de deux sauvegardes qui se recoupent, puis tirage
+  { const ids = i => T0.STICKERS[i].id; const T0 = mk().t;
+    const mkS = (from, to) => Array.from({ length: to - from }, (_, i) => ({ id: ids(from + i), day: '2026-12-0' + (1 + (from + i) % 9) }));
+    const base = { format: 'revizio-backup', version: 2, settings: {}, courses: [], cards: [], decks: [] };
+    const h = mk({}, { stickers: mkS(0, 12) }), T = h.t;
+    T.applyBackup(Object.assign({}, base, { activity: { days: [], stickers: mkS(8, 18).concat([{ id: 'inconnu', day: '2026-12-01' }, { id: ids(19) }, null]) } }), 'merge');
+    const own = T.db.activity.stickers;
+    check('fusion : stickers recoupés sans doublon, invalides ignorés', own.length === 18 && new Set(own.map(s => s.id)).size === 18 && own.every(s => typeof s.day === 'string' && T.STICKERS.some(k => k.id === s.id)), own.length);
+    const have = new Set(own.map(s => s.id)), got = [T.drawSticker(), T.drawSticker()];
+    check('tirage après fusion : jamais un id déjà possédé tant qu\'il en reste un libre', got.every(id => !have.has(id)) && got[0] !== got[1], got.join());
+    for (let i = 0; i < 18; i++) T.drawSticker(); // 20e : cycle complet, puis nouveau cycle
+    const cnt = {}; T.db.activity.stickers.forEach(s => { cnt[s.id] = (cnt[s.id] || 0) + 1; });
+    check('tirage après fusion : cycles cohérents (comptes égaux ou +1)', Math.max(...Object.values(cnt)) - Math.min(...T.STICKERS.map(k => cnt[k.id] || 0)) <= 1, JSON.stringify(cnt));
+    const m = T.migrate({ activity: { days: [], jokers: Infinity, jokerMilestone: NaN, weeks: { a: NaN, b: 3 }, league: { rank: Infinity } } }).activity;
+    check('schéma : nombres non finis ramenés à 0', m.jokers === 0 && m.jokerMilestone === 0 && m.weeks.a === 0 && m.weeks.b === 3 && m.league.rank === 0);
+  }
+
   // --- séance : tailles
   { const h = mk(), T = h.t, d = () => T.db;
     const exp = { 10: [7, 3], 15: [11, 4], 25: [18, 7] };
@@ -89,7 +106,7 @@ const { make, check, done } = require('./harness');
 
   // --- sauvegarde
   { const h = mk({ dailyGoal: 25, reminderHour: 18 }), T = h.t, d = () => T.db;
-    d().activity.jokers = 2; d().activity.jokerMilestone = 7; d().activity.jokerDays = ['2026-12-01']; d().activity.stickers = [{ id: 'a', day: '2026-12-01' }, { id: 'b', day: '2026-12-02' }];
+    d().activity.jokers = 2; d().activity.jokerMilestone = 7; d().activity.jokerDays = ['2026-12-01']; d().activity.stickers = [{ id: 'livres', day: '2026-12-01' }, { id: 'cartable', day: '2026-12-02' }];
     d().activity.weeks = { '2026-12-07': 20, '2026-11-30': 5 }; d().activity.league.rank = 3;
     const b = JSON.parse(JSON.stringify(T.backupData()));
     check('sauvegarde : dailyGoal et reminderHour exportés', b.settings.dailyGoal === 25 && b.settings.reminderHour === 18, JSON.stringify(b.settings));
@@ -98,11 +115,11 @@ const { make, check, done } = require('./harness');
     const h2 = mk(), T2 = h2.t; T2.applyBackup(b, 'replace');
     check('sauvegarde : aller-retour (replace)', T2.db.settings.dailyGoal === 25 && T2.db.settings.reminderHour === 18 && T2.db.activity.jokers === 2 && T2.db.activity.stickers.length === 2 && T2.db.activity.weeks['2026-12-07'] === 20 && T2.db.activity.league.rank === 3);
     // fusion
-    const h3 = mk({}, { jokers: 5, jokerMilestone: 3, jokerDays: ['2026-12-03'], stickers: [{ id: 'b', day: '2026-12-02' }, { id: 'c', day: '2026-12-03' }], weeks: { '2026-12-07': 30, '2026-11-23': 9 }, league: { rank: 1, weekStart: '', goal: 0, promoted: false } }), T3 = h3.t;
+    const h3 = mk({}, { jokers: 5, jokerMilestone: 3, jokerDays: ['2026-12-03'], stickers: [{ id: 'cartable', day: '2026-12-02' }, { id: 'boussole', day: '2026-12-03' }], weeks: { '2026-12-07': 30, '2026-11-23': 9 }, league: { rank: 1, weekStart: '', goal: 0, promoted: false } }), T3 = h3.t;
     T3.applyBackup(b, 'merge'); const a = T3.db.activity;
     check('fusion : jokers et jokerMilestone = max', a.jokers === 5 && a.jokerMilestone === 7, a.jokers + '/' + a.jokerMilestone);
     check('fusion : jokerDays union sans doublon', JSON.stringify(a.jokerDays.slice().sort()) === JSON.stringify(['2026-12-01', '2026-12-03']), JSON.stringify(a.jokerDays));
-    check('fusion : stickers union par id+day', a.stickers.length === 3 && ['a|2026-12-01', 'b|2026-12-02', 'c|2026-12-03'].every(k => a.stickers.some(s => s.id + '|' + s.day === k)), JSON.stringify(a.stickers));
+    check('fusion : stickers union par id+day', a.stickers.length === 3 && ['livres|2026-12-01', 'cartable|2026-12-02', 'boussole|2026-12-03'].every(k => a.stickers.some(s => s.id + '|' + s.day === k)), JSON.stringify(a.stickers));
     check('fusion : weeks max par semaine', a.weeks['2026-12-07'] === 30 && a.weeks['2026-11-30'] === 5 && a.weeks['2026-11-23'] === 9, JSON.stringify(a.weeks));
     check('fusion : league.rank = max', a.league.rank === 3);
     // fusion : une sauvegarde ancienne sans les nouveaux champs

@@ -83,6 +83,7 @@ function addDays(s, n) { const t = new Date(s + 'T12:00:00'); t.setDate(t.getDat
 const fmtDate = t => new Date(t).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
 
 /* ---------- Stockage + migration (cartes de l'ancienne version rangées dans les cours) ---------- */
+const fin = v => (typeof v === 'number' && isFinite(v) ? v : 0);
 const freshState = () => ({ step: 0, due: today(), lapses: 0 });
 function migrate(d) {
   d = d && typeof d === 'object' ? d : {};
@@ -96,13 +97,14 @@ function migrate(d) {
   if (typeof d.activity.xp !== 'number') d.activity.xp = 0;
   if (!d.activity.today || typeof d.activity.today !== 'object') d.activity.today = { date: '', cards: 0, qs: 0, n: 0, done: false, sticker: '' };
   const A = d.activity, arr = v => (Array.isArray(v) ? v : []);
-  if (typeof A.jokers !== 'number') A.jokers = 0;
+  A.jokers = fin(A.jokers);
   A.jokerDays = arr(A.jokerDays);
-  if (typeof A.jokerMilestone !== 'number') A.jokerMilestone = 0;
+  A.jokerMilestone = fin(A.jokerMilestone);
   A.stickers = arr(A.stickers);
   if (!A.weeks || typeof A.weeks !== 'object' || Array.isArray(A.weeks)) A.weeks = {};
   if (!A.league || typeof A.league !== 'object') A.league = {};
-  A.league = Object.assign({ rank: 0, weekStart: '', goal: 0, promoted: false }, A.league);
+  A.league = Object.assign({ rank: 0, weekStart: '', goal: 0, promoted: false }, A.league); A.league.rank = fin(A.league.rank);
+  Object.keys(A.weeks).forEach(k => { A.weeks[k] = fin(A.weeks[k]); });
   d.courses.forEach(c => {
     c.scores = c.scores || []; c.questions = c.questions || []; c.keyPoints = c.keyPoints || [];
     c.skills = c.skills || {}; c.mistakes = c.mistakes || [];
@@ -160,11 +162,11 @@ function applyBackup(d, mode) {
     db.activity.days = [...new Set([...db.activity.days, ...m.activity.days])].sort().slice(-400);
     db.activity.xp = Math.max(db.activity.xp || 0, m.activity.xp || 0);
     const A = db.activity, B = m.activity;
-    A.jokers = Math.max(A.jokers || 0, B.jokers || 0); A.jokerMilestone = Math.max(A.jokerMilestone || 0, B.jokerMilestone || 0);
+    A.jokers = Math.max(fin(A.jokers), fin(B.jokers)); A.jokerMilestone = Math.max(fin(A.jokerMilestone), fin(B.jokerMilestone));
     A.jokerDays = [...new Set([...A.jokerDays, ...B.jokerDays])].sort();
-    const haveSt = new Set(A.stickers.map(x => x.id + '|' + x.day)); B.stickers.forEach(x => { if (x && x.id && !haveSt.has(x.id + '|' + x.day)) { A.stickers.push(x); haveSt.add(x.id + '|' + x.day); } });
-    Object.keys(B.weeks).forEach(k => { A.weeks[k] = Math.max(A.weeks[k] || 0, B.weeks[k] || 0); });
-    A.league.rank = Math.max(A.league.rank || 0, B.league.rank || 0);
+    const haveSt = new Set(A.stickers.filter(Boolean).map(x => x.id + '|' + x.day)); B.stickers.forEach(x => { if (x && typeof x.id === 'string' && typeof x.day === 'string' && STICKERS.some(k => k.id === x.id) && !haveSt.has(x.id + '|' + x.day)) { A.stickers.push(x); haveSt.add(x.id + '|' + x.day); } });
+    Object.keys(B.weeks).forEach(k => { A.weeks[k] = Math.max(fin(A.weeks[k]), fin(B.weeks[k])); });
+    A.league.rank = Math.max(fin(A.league.rank), fin(B.league.rank));
     takeSettings(!db.settings.profileDone && !!inc && !!inc.profileDone);
   }
   if (res.courses) { db.settings.fixesDone = []; db.settings.hintsDone = []; db.settings.guidesDone = []; } // des chapitres anciens sont arrivés : on rejoue les corrections de contenu (sans effet si déjà à jour)
