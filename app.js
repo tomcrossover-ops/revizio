@@ -117,13 +117,14 @@ function goalRingHtml() {
   const q = questState(), goal = dailyGoal(), n = Math.min(q.n, goal), pct = Math.round(n / goal * 100), left = goal - n;
   const pop = q.done && !!ringLast && ringLast.day === q.date && !ringLast.done; ringLast = { day: q.date, done: q.done };
   const p = playerStats(), L = leagueState(), jk = Math.floor(fin(db.activity.jokers)), s = streak();
+  const sleepy = !q.done && reminderDue(); // fin de journée, série en jeu : mascotte endormie, sans écriture
   const sub = q.done ? `Objectif atteint ✔ +${XP_GAIN.quest}${NBSP}XP` : `Plus que ${left} réponse${left > 1 ? 's' : ''} pour ouvrir ton coffre 🎁`;
   return `<section class="card goal${q.done ? ' done' : ''}${pop ? ' pop' : ''}" aria-label="Mon objectif du jour">
     <div class="goalring"><div class="ring" role="progressbar" aria-label="${esc(tx('quest_title'))}" aria-valuemin="0" aria-valuemax="${goal}" aria-valuenow="${n}" aria-valuetext="${n} réponse${n > 1 ? 's' : ''} sur ${goal}" style="--p:${pct}"><span class="ring-in"><b>${n}</b> <small>/ ${goal}</small></span></div></div>
     <div class="goal-body">
       <b class="goal-title">${esc(tx('quest_title'))}</b>
       <span class="goal-sub">${esc(sub)}</span>
-      <div class="goal-say">${mascot(q.done ? 'fete' : 'content', 44)}<span>${esc(mascotLine(q.done ? 'bravo' : 'accueil'))}</span></div>
+      <div class="goal-say">${mascot(q.done ? 'fete' : sleepy ? 'endormi' : 'content', 44)}<span>${esc(mascotLine(q.done ? 'bravo' : sleepy ? 'rappel' : 'accueil'))}</span></div>
     </div>
     <ul class="goal-meta" aria-label="Ma série et mon rang">
       <li title="Série">🔥 <b>${s}</b> jour${s > 1 ? 's' : ''}</li>${jk > 0 ? `<li title="Jokers de série">🃏 ×${NBSP}${jk}</li>` : ''}
@@ -220,7 +221,7 @@ function subjTiles(keys) {
 function homeBanner() { // un seul bandeau à la fois, toujours fermable
   if (!db.settings.profileDone && !(db.settings.profileSnooze > Date.now())) return `<div class="card banner" id="pf" role="region" aria-label="Profil"><div><b>👤 Crée ton profil</b><div class="muted">Ta classe et ton emploi du temps : Révizio te dit quoi préparer.</div></div><div class="row"><a class="btn small" href="#/profile">Créer</a><button class="ghost small" id="pfLater" aria-label="Masquer">✕</button></div></div>`;
   if (backupDue()) return `<div class="card banner" id="bk" role="region" aria-label="Rappel de sauvegarde"><div><b>💾 Pense à sauvegarder</b><div class="muted">${db.settings.lastBackup ? 'Dernière sauvegarde : ' + fmtDate(db.settings.lastBackup) + '.' : 'Tu n\'as encore jamais sauvegardé.'}</div></div><div class="row"><button class="small" id="bkNow">Sauvegarder</button><button class="ghost small" id="bkLater" aria-label="Plus tard">✕</button></div></div>`;
-  if (reminderDue()) return `<div class="card banner remind" id="rm" role="region" aria-label="Rappel du jour"><div class="remind-say">${mascot('endormi', 44)}<span>${esc(mascotLine('rappel'))}</span></div><div class="row"><button class="ghost small" id="rmLater" aria-label="Fermer ce rappel jusqu'à demain">✕</button></div></div>`;
+  if (reminderDue()) return `<div class="card banner remind" id="rm" role="region" aria-label="Rappel du jour"><div>${esc(mascotLine('rappel'))}</div><div class="row"><button class="ghost small remind-x" id="rmLater" aria-label="Fermer ce rappel jusqu'à demain">✕</button></div></div>`;
   return '';
 }
 /* Rappels (sans serveur) : bandeau en fin de journée, notification locale seulement si déjà autorisée et appli ouverte */
@@ -228,14 +229,27 @@ const REMIND_FROM_HOUR = 17;
 function reminderDue(now = new Date()) {
   return now.getHours() >= REMIND_FROM_HOUR && streak() >= 1 && !questState().done && db.settings.remindSnooze !== today();
 }
-function remindNotify(now = new Date()) { // au plus une fois par jour ; jamais de demande de permission
+/* Décision pure : notifier seulement si le navigateur a déjà la permission, que le rappel est dû, pas déjà fait aujourd'hui,
+   et que l'appli est en arrière-plan (au premier plan, le bandeau suffit). */
+function remindNotifyWanted(now = new Date(), hidden = document.hidden, perm = typeof Notification === 'undefined' ? '' : Notification.permission) {
+  return perm === 'granted' && hidden === true && db.settings.lastRemindNotif !== today() && reminderDue(now);
+}
+/* lastRemindNotif : état propre à l'appareil (comme la permission), volontairement absent de BACKUP_SETTINGS, tout comme remindSnooze. */
+let remindBusy = false;
+async function remindNotify(now = new Date(), hidden = document.hidden) { // jamais de demande de permission ; marqué « fait » seulement après un succès
+  if (remindBusy || !remindNotifyWanted(now, hidden)) return false;
+  remindBusy = true;
   try {
-    if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return false;
-    if (!reminderDue(now) || db.settings.lastRemindNotif === today()) return false;
-    db.settings.lastRemindNotif = today(); save();
-    new Notification('Révizio', { body: mascotLine('rappel'), icon: 'icon-192.png', tag: 'revizio-rappel' });
-    return true;
-  } catch (e) { return false; }
+    const title = 'Révizio', opts = { body: mascotLine('rappel'), icon: 'icon-192.png', tag: 'revizio-rappel' };
+    let ok = false;
+    try { // Android (même en PWA) exige le service worker ; ailleurs, repli sur le constructeur
+      const reg = navigator.serviceWorker && navigator.serviceWorker.getRegistration ? await navigator.serviceWorker.getRegistration() : null;
+      if (reg && reg.showNotification) { await reg.showNotification(title, opts); ok = true; }
+    } catch (e) { ok = false; }
+    if (!ok) { try { new Notification(title, opts); ok = true; } catch (e) { ok = false; } }
+    if (ok) { db.settings.lastRemindNotif = today(); save(); }
+    return ok;
+  } finally { remindBusy = false; }
 }
 function viewHome() {
   const hello = db.settings.name ? `Salut ${esc(db.settings.name)} ${esc(db.settings.avatar || '🥷')}` : `${esc(tx('hello_new'))} ${esc(db.settings.avatar || '🥷')}`;
@@ -666,7 +680,7 @@ function viewSettings() {
       <label for="remindHour">Heure du rappel quotidien</label>
       <select id="remindHour">${Array.from({ length: REMIND_MAX - REMIND_MIN + 1 }, (_, i) => REMIND_MIN + i).map(h => `<option value="${h}" ${reminderHour() === h ? 'selected' : ''}>${h} h</option>`).join('')}</select>
       <div class="row" style="margin-top:8px"><button type="button" class="ghost" id="icsBtn">📅 Ajouter un rappel à mon calendrier</button></div>
-      <div class="muted">Révizio n'a pas de serveur : le rappel passe par ton calendrier, tous les jours à l'heure choisie (télécharge le fichier, puis ouvre-le).</div>
+      <div class="muted">Révizio n'a pas de serveur : le rappel passe par ton calendrier, tous les jours à l'heure choisie (télécharge le fichier, puis ouvre-le). Si tu changes l'heure, retélécharge le fichier. Dans l'appli, le bandeau de rappel apparaît dès 17 h, quelle que soit cette heure.</div>
       <label>Apparence</label>
       <select id="theme">${Object.entries(THEMES).map(([k, v]) => `<option value="${k}" ${(THEMES[s.theme] ? s.theme : DEFAULT_THEME) === k ? 'selected' : ''}>${esc(v.label)}</option>`).join('')}</select>
       <label>Intelligence artificielle</label>
@@ -710,7 +724,7 @@ function viewSettings() {
   };
   document.getElementById('goal').onchange = ev => { s.dailyGoal = parseInt(ev.target.value, 10); save(); checkQuest(); toast('Objectif du jour : ' + dailyGoal() + ' ✔'); };
   document.getElementById('remindHour').onchange = ev => { s.reminderHour = reminderHour(parseInt(ev.target.value, 10)); save(); toast('Heure du rappel : ' + s.reminderHour + ' h ✔'); };
-  document.getElementById('icsBtn').onclick = () => { downloadFile('revizio-rappel.ics', icsReminder(), 'text/calendar'); toast('Rappel prêt : ouvre le fichier pour l\'ajouter ✔'); };
+  document.getElementById('icsBtn').onclick = () => { downloadFile('revizio-rappel.ics', icsReminder(), 'text/calendar;charset=utf-8'); toast('Rappel prêt : ouvre le fichier pour l\'ajouter ✔'); };
   document.getElementById('theme').onchange = ev => { s.theme = ev.target.value; save(); applyTheme(); toast('Apparence changée ✔'); };
   document.getElementById('provider').onchange = ev => { read(); switchProvider(ev.target.value); save(); viewSettings(); };
   document.getElementById('f').onsubmit = ev => { ev.preventDefault(); read(); toast('Réglages enregistrés ✔'); };
@@ -811,7 +825,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
 }
 applyJoker(); // série : joker éventuel, avant le premier rendu
 rollWeek(); // ligue : nouvelle semaine éventuelle
-remindNotify(); setInterval(remindNotify, 15 * 60 * 1000); // notification locale : une seule par jour, appli ouverte
-document.addEventListener('visibilitychange', () => { if (!document.hidden) remindNotify(); });
+remindNotify(); // notification locale : au démarrage et quand l'appli passe en arrière-plan, une seule par jour
+document.addEventListener('visibilitychange', () => { remindNotify(); });
 route();
 applyCorrections().catch(() => 0).then(() => enrichAudio()).then(n => { if (n) toast('🎧 Exercices d\'écoute ajoutés à tes chapitres de langues'); }).catch(() => {}); // hors ligne : on réessaiera au prochain démarrage
