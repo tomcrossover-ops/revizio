@@ -473,6 +473,9 @@ ol.steps li::before { content: counter(st); position: absolute; left: 0; top: 5p
 .endgoal > div { min-width: 0; }
 body.chest-open { overflow: hidden; }
 .chest-overlay { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 16px; overflow: hidden; background: color-mix(in srgb, var(--text) 62%, transparent); }
+/* thèmes sombres (Système, et parchemin en mode sombre) : le voile suit le fond du thème, sinon il devient blanchâtre */
+html[data-theme="systeme"] .chest-overlay { background: color-mix(in srgb, var(--bg) 84%, transparent); }
+@media (prefers-color-scheme: dark) { html:not([data-theme="anime"]) .chest-overlay { background: color-mix(in srgb, var(--bg) 84%, transparent); } }
 .chest-box { width: min(100%, 340px); max-height: 100%; overflow: auto; text-align: center; padding: 20px 18px; border-radius: var(--radius); background: var(--card); color: var(--text); border: 2px solid var(--gold); }
 html[data-theme] .chest-box h2 { display: block; margin: 6px 0 4px; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; transform: none; text-align: center; color: var(--text); font-style: normal; }
 html[data-theme] .collec h2 { padding-left: 0; border-left: 0; }
