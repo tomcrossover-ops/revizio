@@ -79,6 +79,15 @@ const { make, check, done } = require('./harness');
     check('schéma : nombres non finis ramenés à 0', m.jokers === 0 && m.jokerMilestone === 0 && m.weeks.a === 0 && m.weeks.b === 3 && m.league.rank === 0);
   }
 
+  // --- autocollants : mêmes 18 ids ramenés sur deux jours différents (36 entrées, 2 ids à compte 0)
+  { const T = mk().t, id = i => T.STICKERS[i].id, mkS = day => Array.from({ length: 18 }, (_, i) => ({ id: id(i), day }));
+    T.db.activity.stickers = mkS('2026-12-01');
+    T.applyBackup({ format: 'revizio-backup', version: 2, settings: {}, courses: [], cards: [], decks: [], activity: { days: [], stickers: mkS('2026-12-02') } }, 'merge');
+    check('fusion 2 jours : 36 entrées, 18 ids à compte 2', T.db.activity.stickers.length === 36);
+    const missing = [id(18), id(19)], d1 = T.drawSticker(), d2 = T.drawSticker();
+    check('tirage après fusion 2 jours : les 2 ids manquants, sans doublon', missing.includes(d1) && missing.includes(d2) && d1 !== d2, d1 + ',' + d2);
+  }
+
   // --- séance : tailles
   { const h = mk(), T = h.t, d = () => T.db;
     const exp = { 10: [7, 3], 15: [11, 4], 25: [18, 7] };
