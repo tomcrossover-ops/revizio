@@ -185,9 +185,12 @@ function maybeShowChest() {
 }
 
 /* ---------- Accueil ---------- */
+function downloadFile(name, text, type) { // même mécanisme pour la sauvegarde JSON et le rappel .ics
+  const blob = new Blob([text], { type });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click();
+}
 function exportData() {
-  const blob = new Blob([JSON.stringify(backupData(), null, 1)], { type: 'application/json' });
-  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `revizio-${today()}.json`; a.click();
+  downloadFile(`revizio-${today()}.json`, JSON.stringify(backupData(), null, 1), 'application/json');
   db.settings.lastBackup = Date.now(); save(); toast('Sauvegarde enregistrée ✔');
 }
 /* Une seule action principale : cartes dues → séance du jour → reprendre le dernier chapitre → choisir une matière */
@@ -217,7 +220,22 @@ function subjTiles(keys) {
 function homeBanner() { // un seul bandeau à la fois, toujours fermable
   if (!db.settings.profileDone && !(db.settings.profileSnooze > Date.now())) return `<div class="card banner" id="pf" role="region" aria-label="Profil"><div><b>👤 Crée ton profil</b><div class="muted">Ta classe et ton emploi du temps : Révizio te dit quoi préparer.</div></div><div class="row"><a class="btn small" href="#/profile">Créer</a><button class="ghost small" id="pfLater" aria-label="Masquer">✕</button></div></div>`;
   if (backupDue()) return `<div class="card banner" id="bk" role="region" aria-label="Rappel de sauvegarde"><div><b>💾 Pense à sauvegarder</b><div class="muted">${db.settings.lastBackup ? 'Dernière sauvegarde : ' + fmtDate(db.settings.lastBackup) + '.' : 'Tu n\'as encore jamais sauvegardé.'}</div></div><div class="row"><button class="small" id="bkNow">Sauvegarder</button><button class="ghost small" id="bkLater" aria-label="Plus tard">✕</button></div></div>`;
+  if (reminderDue()) return `<div class="card banner remind" id="rm" role="region" aria-label="Rappel du jour"><div class="remind-say">${mascot('endormi', 44)}<span>${esc(mascotLine('rappel'))}</span></div><div class="row"><button class="ghost small" id="rmLater" aria-label="Fermer ce rappel jusqu'à demain">✕</button></div></div>`;
   return '';
+}
+/* Rappels (sans serveur) : bandeau en fin de journée, notification locale seulement si déjà autorisée et appli ouverte */
+const REMIND_FROM_HOUR = 17;
+function reminderDue(now = new Date()) {
+  return now.getHours() >= REMIND_FROM_HOUR && streak() >= 1 && !questState().done && db.settings.remindSnooze !== today();
+}
+function remindNotify(now = new Date()) { // au plus une fois par jour ; jamais de demande de permission
+  try {
+    if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return false;
+    if (!reminderDue(now) || db.settings.lastRemindNotif === today()) return false;
+    db.settings.lastRemindNotif = today(); save();
+    new Notification('Révizio', { body: mascotLine('rappel'), icon: 'icon-192.png', tag: 'revizio-rappel' });
+    return true;
+  } catch (e) { return false; }
 }
 function viewHome() {
   const hello = db.settings.name ? `Salut ${esc(db.settings.name)} ${esc(db.settings.avatar || '🥷')}` : `${esc(tx('hello_new'))} ${esc(db.settings.avatar || '🥷')}`;
@@ -238,6 +256,8 @@ function viewHome() {
       <a class="card tile" href="#/library"><span class="ico">🗂️</span><b>Mes cartes</b><span class="muted">${total} carte${total > 1 ? 's' : ''}</span></a>
     </div>`;
   if (wkend) ackLeague();
+  const rmLater = document.getElementById('rmLater');
+  if (rmLater) rmLater.onclick = () => { db.settings.remindSnooze = today(); save(); viewHome(); };
   const bkNow = document.getElementById('bkNow'), bkLater = document.getElementById('bkLater'), pfLater = document.getElementById('pfLater');
   if (bkNow) bkNow.onclick = () => { exportData(); viewHome(); };
   if (bkLater) bkLater.onclick = () => { db.settings.backupSnooze = Date.now() + BACKUP_SNOOZE_DAYS * 864e5; save(); viewHome(); };
@@ -643,6 +663,10 @@ function viewSettings() {
       <label>Prénom</label><input id="name" value="${esc(s.name)}" placeholder="Ton prénom">
       <label>Objectif du jour</label>
       <select id="goal">${GOALS.map(g => `<option value="${g}" ${dailyGoal() === g ? 'selected' : ''}>${g} réponses${g === 15 ? ' (conseillé)' : ''}</option>`).join('')}</select>
+      <label for="remindHour">Heure du rappel quotidien</label>
+      <select id="remindHour">${Array.from({ length: REMIND_MAX - REMIND_MIN + 1 }, (_, i) => REMIND_MIN + i).map(h => `<option value="${h}" ${reminderHour() === h ? 'selected' : ''}>${h} h</option>`).join('')}</select>
+      <div class="row" style="margin-top:8px"><button type="button" class="ghost" id="icsBtn">📅 Ajouter un rappel à mon calendrier</button></div>
+      <div class="muted">Révizio n'a pas de serveur : le rappel passe par ton calendrier, tous les jours à l'heure choisie (télécharge le fichier, puis ouvre-le).</div>
       <label>Apparence</label>
       <select id="theme">${Object.entries(THEMES).map(([k, v]) => `<option value="${k}" ${(THEMES[s.theme] ? s.theme : DEFAULT_THEME) === k ? 'selected' : ''}>${esc(v.label)}</option>`).join('')}</select>
       <label>Intelligence artificielle</label>
@@ -685,6 +709,8 @@ function viewSettings() {
     s.model = sel.value === '__custom' ? (cm.value.trim() || P.models[0][0]) : sel.value; s.bonus = document.getElementById('bonus').checked; s.micro = document.getElementById('micro').checked; s.sons = document.getElementById('sons').checked; save(); syncAiUi();
   };
   document.getElementById('goal').onchange = ev => { s.dailyGoal = parseInt(ev.target.value, 10); save(); checkQuest(); toast('Objectif du jour : ' + dailyGoal() + ' ✔'); };
+  document.getElementById('remindHour').onchange = ev => { s.reminderHour = reminderHour(parseInt(ev.target.value, 10)); save(); toast('Heure du rappel : ' + s.reminderHour + ' h ✔'); };
+  document.getElementById('icsBtn').onclick = () => { downloadFile('revizio-rappel.ics', icsReminder(), 'text/calendar'); toast('Rappel prêt : ouvre le fichier pour l\'ajouter ✔'); };
   document.getElementById('theme').onchange = ev => { s.theme = ev.target.value; save(); applyTheme(); toast('Apparence changée ✔'); };
   document.getElementById('provider').onchange = ev => { read(); switchProvider(ev.target.value); save(); viewSettings(); };
   document.getElementById('f').onsubmit = ev => { ev.preventDefault(); read(); toast('Réglages enregistrés ✔'); };
@@ -785,5 +811,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
 }
 applyJoker(); // série : joker éventuel, avant le premier rendu
 rollWeek(); // ligue : nouvelle semaine éventuelle
+remindNotify(); setInterval(remindNotify, 15 * 60 * 1000); // notification locale : une seule par jour, appli ouverte
+document.addEventListener('visibilitychange', () => { if (!document.hidden) remindNotify(); });
 route();
 applyCorrections().catch(() => 0).then(() => enrichAudio()).then(n => { if (n) toast('🎧 Exercices d\'écoute ajoutés à tes chapitres de langues'); }).catch(() => {}); // hors ligne : on réessaiera au prochain démarrage

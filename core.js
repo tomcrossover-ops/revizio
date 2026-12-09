@@ -132,6 +132,35 @@ function save() {
   try { localStorage.setItem(KEY, JSON.stringify(db)); }
   catch (e) { toast('Stockage plein : exporte tes données depuis les Réglages.'); }
 }
+/* ---------- Rappels : heure choisie et fichier calendrier (.ics) ---------- */
+const REMIND_MIN = 7, REMIND_MAX = 21, REMIND_DEFAULT = 18;
+function reminderHour(v = db.settings.reminderHour) { // entier 7 à 21, sinon 18
+  const n = typeof v === 'string' && /^\d{1,2}$/.test(v) ? parseInt(v, 10) : v;
+  return Number.isInteger(n) && n >= REMIND_MIN && n <= REMIND_MAX ? n : REMIND_DEFAULT;
+}
+function icsEscape(t) { return String(t).replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n'); }
+function icsFold(line) { // lignes de 75 octets au plus (UTF-8), suite précédée d'un espace, jamais au milieu d'un caractère
+  const out = []; let cur = '', n = 0, max = 75;
+  for (const ch of line) {
+    const b = new TextEncoder().encode(ch).length;
+    if (n + b > max) { out.push(cur); cur = ' '; n = 1; max = 75; }
+    cur += ch; n += b;
+  }
+  out.push(cur); return out.join('\r\n');
+}
+function icsReminder(hour) {
+  const h = reminderHour(hour), p2 = n => String(n).padStart(2, '0'), d = new Date();
+  const stamp = d.getUTCFullYear() + p2(d.getUTCMonth() + 1) + p2(d.getUTCDate()) + 'T' + p2(d.getUTCHours()) + p2(d.getUTCMinutes()) + p2(d.getUTCSeconds()) + 'Z';
+  const text = 'Une petite séance de Révizio, quand tu veux : ton objectif du jour t\'attend.';
+  return [
+    'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Revizio//Rappel//FR', 'CALSCALE:GREGORIAN',
+    'BEGIN:VEVENT', 'UID:revizio-rappel@revizio', 'DTSTAMP:' + stamp,
+    'DTSTART:' + today().replace(/-/g, '') + 'T' + p2(h) + '0000', 'DURATION:PT15M', 'RRULE:FREQ=DAILY',
+    'SUMMARY:' + icsEscape('Révizio — ta séance du jour'), 'DESCRIPTION:' + icsEscape(text),
+    'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + icsEscape('Révizio — ta séance du jour'), 'TRIGGER:PT0S', 'END:VALARM',
+    'END:VEVENT', 'END:VCALENDAR',
+  ].map(icsFold).join('\r\n') + '\r\n';
+}
 /* ---------- Sauvegarde complète ---------- */
 const BACKUP_SETTINGS = ['name', 'avatar', 'theme', 'schedule', 'profileDone', 'level', 'bonus', 'micro', 'sons', 'packDone', 'reports', 'dailyGoal', 'reminderHour']; // jamais la clé API
 function backupData() {
