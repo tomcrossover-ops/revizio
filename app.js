@@ -702,5 +702,6 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   document.addEventListener('visibilitychange', () => { if (!document.hidden && swReg) swReg.update().catch(() => {}); });
 }
 applyJoker(); // série : joker éventuel, avant le premier rendu
+rollWeek(); // ligue : nouvelle semaine éventuelle
 route();
 applyCorrections().catch(() => 0).then(() => enrichAudio()).then(n => { if (n) toast('🎧 Exercices d\'écoute ajoutés à tes chapitres de langues'); }).catch(() => {}); // hors ligne : on réessaiera au prochain démarrage
