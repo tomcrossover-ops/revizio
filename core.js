@@ -257,8 +257,10 @@ function previewLabel(s, rating) {
 }
 function markActivity() {
   const t = today();
+  applyJoker(); // avant d'ajouter aujourd'hui : un jour manqué hier doit encore pouvoir être couvert
   if (!db.activity.days.includes(t)) db.activity.days.push(t);
   db.activity.days = db.activity.days.slice(-400);
+  applyJoker(); // palier de 7 jours éventuel
 }
 function gradeItem(card, dir, rating) {
   const s = stateOf(card, dir), n = nextInterval(s, rating);
@@ -308,11 +310,37 @@ function cardLevel(c) {
   const m = Math.min(...dirsOf(c).map(d => stateOf(c, d).step));
   return m === 0 ? 'revoir' : m >= 3 ? 'maitrisee' : 'cours';
 }
-function streak() {
-  const days = new Set(db.activity.days); let d = today(), n = 0;
+/* Série : jours consécutifs en partant d'aujourd'hui (ou d'hier si aujourd'hui est vide). Pure : ne modifie rien. */
+function runLength(days) {
+  let d = today(), n = 0;
   if (!days.has(d)) d = addDays(d, -1);
   while (days.has(d)) { n++; d = addDays(d, -1); }
   return n;
+}
+function streak() { return runLength(new Set([...db.activity.days, ...(db.activity.jokerDays || [])])); } // activité réelle + jours couverts par un joker
+function realStreak() { return runLength(new Set(db.activity.days)); } // activité réelle seule (sert aux paliers de joker)
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/, JOKER_DAYS_MAX = 60, JOKER_MAX = 2, JOKER_EVERY = 7;
+const dayGap = (a, b) => Math.round((new Date(b + 'T12:00:00') - new Date(a + 'T12:00:00')) / 864e5); // jours entre a et b (négatif si b < a)
+/* Joker : à l'ouverture et à chaque activité. 'used' = hier manqué et couvert ; 'broken' = au moins 2 jours manqués ;
+   'none' = rien à faire. Idempotente : on peut l'appeler autant de fois que voulu dans la journée. */
+function applyJoker() {
+  const A = db.activity; let changed = false, res = 'none';
+  const jd = [...new Set((A.jokerDays || []).filter(x => typeof x === 'string' && DAY_RE.test(x)))].sort().slice(-JOKER_DAYS_MAX);
+  if (jd.length !== (A.jokerDays || []).length) { A.jokerDays = jd; changed = true; }
+  const covered = [...A.days, ...A.jokerDays].filter(x => typeof x === 'string' && DAY_RE.test(x)).sort();
+  if (covered.length) {
+    const gap = dayGap(covered[covered.length - 1], today()); // horloge qui recule : gap < 0 → on ne touche à rien
+    if (gap === 2 && A.jokers > 0) {
+      A.jokerDays = [...A.jokerDays, addDays(today(), -1)].sort().slice(-JOKER_DAYS_MAX); A.jokers--; res = 'used'; changed = true;
+    } else if (gap >= 2) {
+      res = 'broken'; if (A.jokerMilestone !== 0) { A.jokerMilestone = 0; changed = true; }
+    }
+  }
+  const m = Math.floor(realStreak() / JOKER_EVERY) * JOKER_EVERY; // plus haut multiple de 7 atteint
+  if (m > 0 && m > A.jokerMilestone) { A.jokers = Math.min(JOKER_MAX, A.jokers + 1); A.jokerMilestone = m; changed = true; }
+  if (changed) save();
+  if (res === 'used') toast('🃏 Ton joker a protégé ta série d\'hier. Content de te revoir !');
+  return res;
 }
 function avgScore(c) {
   if (!c.scores.length) return null;
