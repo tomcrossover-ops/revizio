@@ -434,3 +434,8 @@ ol.steps li::before { content: counter(st); position: absolute; left: 0; top: 5p
   .endhero .endxp { animation: end-pop .45s .2s ease-out both; }
 }
 @keyframes end-pop { from { transform: scale(.92); opacity: 0; } to { transform: none; opacity: 1; } }
+
+/* Mascotte Bulle */
+.mascot { display: inline-block; vertical-align: middle; flex: none; overflow: visible; }
+.mascot-body { transform-box: fill-box; transform-origin: 50% 100%; }
+@media (prefers-reduced-motion: no-preference) { .mascot .mascot-body { animation: mascot-breathe 3.6s ease-in-out infinite alternate; } @keyframes mascot-breathe { from { transform: scale(1); } to { transform: scale(1.04, .97); } } }

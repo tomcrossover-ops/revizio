@@ -44,3 +44,42 @@ function applyTheme() {
   if (m) m.setAttribute('content', THEMES[id].color);
 }
 applyTheme();
+
+/* Mascotte « Bulle » : petite créature ronde, deux yeux, une bouche, deux pattes. Couleurs = variables du thème ; aucun id (plusieurs mascottes possibles). */
+const MASCOT_MOODS = {
+  neutre: { label: 'Bulle, la mascotte, est tranquille',
+    eyes: '<circle cx="39" cy="53" r="5" fill="var(--card)" stroke="var(--text)" stroke-width="2"/><circle cx="61" cy="53" r="5" fill="var(--card)" stroke="var(--text)" stroke-width="2"/><circle cx="39" cy="54" r="2.2" fill="var(--text)"/><circle cx="61" cy="54" r="2.2" fill="var(--text)"/>',
+    mouth: '<path d="M44 68 H56" fill="none" stroke="var(--text)" stroke-width="2.6" stroke-linecap="round"/>', extra: '' },
+  content: { label: 'Bulle, la mascotte, sourit',
+    eyes: '<circle cx="39" cy="53" r="5" fill="var(--card)" stroke="var(--text)" stroke-width="2"/><circle cx="61" cy="53" r="5" fill="var(--card)" stroke="var(--text)" stroke-width="2"/><circle cx="39" cy="53.5" r="2.4" fill="var(--text)"/><circle cx="61" cy="53.5" r="2.4" fill="var(--text)"/>',
+    mouth: '<path d="M42 64 Q50 73 58 64" fill="none" stroke="var(--text)" stroke-width="2.6" stroke-linecap="round"/>', extra: '' },
+  fete: { label: 'Bulle, la mascotte, fait la fête',
+    eyes: '<path d="M33 55 Q39 47 45 55" fill="none" stroke="var(--text)" stroke-width="3" stroke-linecap="round"/><path d="M55 55 Q61 47 67 55" fill="none" stroke="var(--text)" stroke-width="3" stroke-linecap="round"/>',
+    mouth: '<path d="M41 63 Q50 76 59 63 Z" fill="var(--text)" stroke="var(--text)" stroke-width="2" stroke-linejoin="round"/>',
+    extra: '<path d="M12 22 l2.2 5 5 2.2 -5 2.2 -2.2 5 -2.2 -5 -5 -2.2 5 -2.2z" fill="var(--gold)" stroke="var(--line)" stroke-width="1"/><path d="M88 16 l2 4.5 4.5 2 -4.5 2 -2 4.5 -2 -4.5 -4.5 -2 4.5 -2z" fill="var(--gold)" stroke="var(--line)" stroke-width="1"/><circle cx="84" cy="44" r="2.6" fill="var(--gold)"/><circle cx="16" cy="50" r="2.6" fill="var(--gold)"/>' },
+  endormi: { label: 'Bulle, la mascotte, fait une petite sieste',
+    eyes: '<path d="M33 54 Q39 59 45 54" fill="none" stroke="var(--text)" stroke-width="2.8" stroke-linecap="round"/><path d="M55 54 Q61 59 67 54" fill="none" stroke="var(--text)" stroke-width="2.8" stroke-linecap="round"/>',
+    mouth: '<circle cx="50" cy="67" r="2.6" fill="none" stroke="var(--text)" stroke-width="2.2"/>',
+    extra: '<path d="M78 14 h8 l-8 9 h8" fill="none" stroke="var(--gold)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M89 3 h5 l-5 6 h5" fill="none" stroke="var(--gold)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>' },
+};
+function mascot(mood = 'content', size = 72) {
+  const m = MASCOT_MOODS[Object.prototype.hasOwnProperty.call(MASCOT_MOODS, mood) ? mood : 'content'];
+  const s = Number.isFinite(+size) && +size > 0 ? Math.round(+size) : 72;
+  return `<svg class="mascot" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="${s}" height="${s}" role="img" aria-label="${m.label}">`
+    + '<ellipse cx="36" cy="90" rx="9" ry="5" fill="var(--primary)" stroke="var(--line)" stroke-width="1.5"/><ellipse cx="64" cy="90" rx="9" ry="5" fill="var(--primary)" stroke="var(--line)" stroke-width="1.5"/>'
+    + '<g class="mascot-body"><circle cx="50" cy="56" r="36" fill="var(--primary)" stroke="var(--line)" stroke-width="2"/>'
+    + '<circle cx="50" cy="12" r="5" fill="var(--gold)" stroke="var(--line)" stroke-width="1.5"/><path d="M50 17 V21" stroke="var(--line)" stroke-width="2" stroke-linecap="round"/>'
+    + '<ellipse cx="50" cy="60" rx="27" ry="23" fill="var(--card)" stroke="var(--line)" stroke-width="1.5"/>'
+    + m.eyes + m.mouth + '</g>' + m.extra + '</svg>';
+}
+const MASCOT_LINES = {
+  accueil: ['Content de te revoir !', 'On y va à ton rythme ?', 'Prêt pour une petite séance ?', 'Un peu de révision, et c\'est parti !'],
+  bravo: ['Bravo, belle séance !', 'Super, tu progresses !', 'Joli travail, continue comme ça !', 'Tu peux être fier de toi !'],
+  rappel: ['Une petite séance quand tu veux !', 'Quelques minutes suffisent pour avancer.', 'Je t\'attends pour réviser ensemble !', 'Ton objectif du jour est tout proche !'],
+  coffre: ['Objectif atteint, le coffre est à toi !', 'Un autocollant t\'attend dans le coffre !', 'Quelle belle journée, ouvre ton coffre !'],
+  joker: ['Un joker protège ta série, bien joué !', 'Ta série est en sécurité grâce à ton joker.', 'Joker gagné : ta série peut respirer !'],
+};
+function mascotLine(kind) {
+  const l = MASCOT_LINES[Object.prototype.hasOwnProperty.call(MASCOT_LINES, kind) ? kind : 'accueil'];
+  return l[Math.floor(Math.random() * l.length)];
+}
