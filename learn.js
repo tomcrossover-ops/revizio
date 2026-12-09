@@ -167,21 +167,25 @@ function questState() {
 /* ---------- Ligue personnelle : on ne se mesure qu'à soi-même, jamais de descente ---------- */
 const LEAGUES = ['Bronze', 'Argent', 'Or', 'Saphir', 'Diamant'], LEAGUE_WEEKS_KEPT = 12, LEAGUE_FLOOR = 100;
 function weekStart(s) { const d = new Date(s + 'T12:00:00'); return addDays(s, -((d.getDay() + 6) % 7)); } // lundi de la semaine (midi : insensible au changement d'heure)
-/* À l'ouverture et avant chaque gain d'XP. Idempotente. Une horloge qui recule (semaine déjà en avance) ne recalcule rien. */
+/* À l'ouverture et avant chaque gain d'XP. Idempotente. Une semaine de ligue en avance (horloge déréglée, puis corrigée) est resynchronisée
+   sans montée ; les clés de semaines futures sont retirées pour ne jamais évincer le passé. */
 function rollWeek() {
   const A = db.activity, cur = weekStart(today());
   if (!A.league || typeof A.league !== 'object') A.league = { rank: 0, weekStart: '', goal: 0, promoted: false };
-  const L = A.league, prev = typeof L.weekStart === 'string' && DAY_RE.test(L.weekStart) ? L.weekStart : '';
-  if (prev === cur || prev > cur) return;
   if (!A.weeks || typeof A.weeks !== 'object' || Array.isArray(A.weeks)) A.weeks = {};
-  const goal = fin(L.goal), rank = Math.min(4, Math.max(0, Math.floor(fin(L.rank))));
-  const up = !!prev && goal > 0 && fin(A.weeks[prev]) >= goal; // une seule montée, même après plusieurs semaines d'absence
-  L.rank = up ? Math.min(4, rank + 1) : rank; L.promoted = up;
-  const avg = [1, 2, 3].reduce((t, i) => t + fin(A.weeks[addDays(cur, -7 * i)]), 0) / 3; // semaines vides comprises
-  L.goal = Math.max(LEAGUE_FLOOR, Math.round(1.1 * avg)); L.weekStart = cur;
-  Object.keys(A.weeks).filter(k => !DAY_RE.test(k)).forEach(k => { delete A.weeks[k]; });
-  Object.keys(A.weeks).sort().slice(0, -LEAGUE_WEEKS_KEPT).forEach(k => { delete A.weeks[k]; });
-  save();
+  const L = A.league, W = A.weeks;
+  let changed = false;
+  Object.keys(W).filter(k => !DAY_RE.test(k) || k > cur).forEach(k => { delete W[k]; changed = true; });
+  const old = Object.keys(W).sort().slice(0, -LEAGUE_WEEKS_KEPT); old.forEach(k => { delete W[k]; changed = true; });
+  const prev = typeof L.weekStart === 'string' && DAY_RE.test(L.weekStart) ? L.weekStart : '';
+  if (prev !== cur) {
+    const goal = fin(L.goal), rank = Math.min(4, Math.max(0, Math.floor(fin(L.rank))));
+    const up = !!prev && prev < cur && goal > 0 && fin(W[prev]) >= goal; // une seule montée ; semaine en avance : aucune
+    L.rank = up ? Math.min(4, rank + 1) : rank; L.promoted = up;
+    const avg = [1, 2, 3].reduce((t, i) => t + fin(W[addDays(cur, -7 * i)]), 0) / 3; // semaines vides comprises
+    L.goal = Math.max(LEAGUE_FLOOR, Math.round(1.1 * avg)); L.weekStart = cur; changed = true;
+  }
+  if (changed) save();
 }
 function leagueState() {
   const L = db.activity.league, rank = Math.min(4, Math.max(0, Math.floor(fin(L.rank)))), goal = fin(L.goal) > 0 ? fin(L.goal) : LEAGUE_FLOOR;
@@ -189,7 +193,7 @@ function leagueState() {
   return { rank, name: LEAGUES[rank], weekXp, goal, pct: Math.min(100, Math.round(weekXp / goal * 100)), promoted: !!L.promoted };
 }
 function addXP(n) {
-  if (typeof n !== 'number' || !isFinite(n)) return;
+  if (typeof n !== 'number' || !isFinite(n) || n <= 0) return;
   rollWeek(); // un jeu ouvert depuis dimanche : l'XP de lundi va dans la nouvelle semaine
   const before = levelOf(db.activity.xp);
   db.activity.xp += n;

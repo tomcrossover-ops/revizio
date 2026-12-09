@@ -1,3 +1,4 @@
+/* Les dates sont locales ; les cas de changement d'heure sont calculés à midi, donc indépendants du fuseau (vérifié sous UTC, Paris, Sao Paulo, Auckland, Los Angeles). */
 const { make, check, done } = require('./harness');
 (async () => {
   const mk = act => make({ store: { v: 2, settings: { apiKey: 'k', level: '6e', profileDone: true }, courses: [], cards: [], decks: [], activity: Object.assign({ days: [] }, act || {}) } });
@@ -82,12 +83,29 @@ const { make, check, done } = require('./harness');
     check('ligue : weeks limité à 12 semaines (les plus récentes)', ks.length === 12 && ks[ks.length - 1] === wk(T, -1) && ks[0] === wk(T, -12), ks.length + ' ' + ks[0]);
   }
 
-  // --- horloge qui recule
+  // --- semaine en avance (horloge déréglée puis corrigée) : resynchronisation sans montée
   { const h = mk(), T = h.t, A = () => T.db.activity;
-    A().league = { rank: 1, weekStart: wk(T, 2), goal: 150, promoted: false }; A().weeks[wk(T, 2)] = 9999; const j = JSON.stringify(A().league);
-    T.rollWeek(); T.rollWeek();
-    check('ligue : horloge qui recule → pas de recalcul ni de montée', JSON.stringify(A().league) === j);
-    const s = T.leagueState(); check('ligue : horloge qui recule → état fini', Object.values(s).every(v => typeof v !== 'number' || Number.isFinite(v)) && s.pct <= 100);
+    A().league = { rank: 1, weekStart: wk(T, 2), goal: 150, promoted: true }; A().weeks[wk(T, 2)] = 9999; A().weeks[wk(T, -1)] = 90; A().weeks[wk(T, -2)] = 30;
+    T.rollWeek();
+    check('ligue : semaine en avance → resynchronisée, sans montée, promoted false', A().league.weekStart === wk(T, 0) && A().league.rank === 1 && A().league.promoted === false);
+    check('ligue : objectif recalculé sans les clés futures', A().league.goal === 100 && !(wk(T, 2) in A().weeks), A().league.goal);
+    const j = JSON.stringify(A()); T.rollWeek(); check('ligue : resynchronisation idempotente', JSON.stringify(A()) === j);
+    const s = T.leagueState(); check('ligue : état fini après resynchronisation', Object.values(s).every(v => typeof v !== 'number' || Number.isFinite(v)) && s.pct <= 100);
+  }
+  { const h = mk(), T = h.t, A = () => T.db.activity;
+    for (let i = 1; i <= 12; i++) { A().weeks[wk(T, -i)] = i; A().weeks[wk(T, i)] = 1000 + i; }
+    A().league = { rank: 0, weekStart: wk(T, 3), goal: 100, promoted: false }; T.rollWeek();
+    const ks = Object.keys(A().weeks).sort();
+    check('ligue : 12 semaines passées + 12 futures → les 12 passées conservées', ks.length === 12 && ks[0] === wk(T, -12) && ks[11] === wk(T, -1), ks.join());
+  }
+  // --- addXP ignore <= 0 ; migrate assainit la ligue
+  { const h = mk(), T = h.t, A = () => T.db.activity; T.rollWeek();
+    const xp = A().xp; T.addXP(0); T.addXP(-5);
+    check('ligue : addXP ignore n <= 0', A().xp === xp && T.leagueState().weekXp === 0);
+    const m = T.migrate({ settings: T.db.settings, courses: [], cards: [], decks: [], activity: { days: [], league: { rank: 1, goal: 'x', weekStart: 'hier' } } }).activity.league;
+    check('ligue : migrate force goal fini et weekStart valide', m.goal === 0 && m.weekStart === '' && m.rank === 1);
+    const m2 = T.migrate({ settings: T.db.settings, courses: [], cards: [], decks: [], activity: { days: [], league: { goal: 120, weekStart: '2026-12-07' } } }).activity.league;
+    check('ligue : migrate garde les valeurs valides', m2.goal === 120 && m2.weekStart === '2026-12-07');
   }
 
   // --- weekStart

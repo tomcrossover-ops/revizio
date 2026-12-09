@@ -103,7 +103,7 @@ function migrate(d) {
   A.stickers = arr(A.stickers);
   if (!A.weeks || typeof A.weeks !== 'object' || Array.isArray(A.weeks)) A.weeks = {};
   if (!A.league || typeof A.league !== 'object') A.league = {};
-  A.league = Object.assign({ rank: 0, weekStart: '', goal: 0, promoted: false }, A.league); A.league.rank = fin(A.league.rank);
+  A.league = Object.assign({ rank: 0, weekStart: '', goal: 0, promoted: false }, A.league); A.league.rank = fin(A.league.rank); A.league.goal = fin(A.league.goal); if (!(typeof A.league.weekStart === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(A.league.weekStart))) A.league.weekStart = '';
   Object.keys(A.weeks).forEach(k => { A.weeks[k] = fin(A.weeks[k]); });
   d.courses.forEach(c => {
     c.scores = c.scores || []; c.questions = c.questions || []; c.keyPoints = c.keyPoints || [];
