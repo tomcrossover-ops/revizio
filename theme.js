@@ -62,23 +62,27 @@ const MASCOT_MOODS = {
     mouth: '<circle cx="50" cy="67" r="2.6" fill="none" stroke="var(--text)" stroke-width="2.2"/>',
     extra: '<path d="M78 14 h8 l-8 9 h8" fill="none" stroke="var(--gold)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M89 3 h5 l-5 6 h5" fill="none" stroke="var(--gold)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>' },
 };
-function mascot(mood = 'content', size = 72) {
+function mascot(mood = 'content', size = 72, opts = {}) {
   const m = MASCOT_MOODS[Object.prototype.hasOwnProperty.call(MASCOT_MOODS, mood) ? mood : 'content'];
-  const s = Number.isFinite(+size) && +size > 0 ? Math.round(+size) : 72;
-  return `<svg class="mascot" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="${s}" height="${s}" role="img" aria-label="${m.label}">`
+  const n = size === null || size === '' || typeof size === 'boolean' ? NaN : +size;
+  const s = Number.isFinite(n) ? Math.min(240, Math.max(24, Math.round(n))) : 72;
+  const a11y = opts && opts.decorative ? 'aria-hidden="true" focusable="false"' : `role="img" aria-label="${m.label}"`;
+  return `<svg class="mascot" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="${s}" height="${s}" ${a11y}>`
     + '<ellipse cx="36" cy="90" rx="9" ry="5" fill="var(--primary)" stroke="var(--line)" stroke-width="1.5"/><ellipse cx="64" cy="90" rx="9" ry="5" fill="var(--primary)" stroke="var(--line)" stroke-width="1.5"/>'
     + '<g class="mascot-body"><circle cx="50" cy="56" r="36" fill="var(--primary)" stroke="var(--line)" stroke-width="2"/>'
     + '<circle cx="50" cy="12" r="5" fill="var(--gold)" stroke="var(--line)" stroke-width="1.5"/><path d="M50 17 V21" stroke="var(--line)" stroke-width="2" stroke-linecap="round"/>'
     + '<ellipse cx="50" cy="60" rx="27" ry="23" fill="var(--card)" stroke="var(--line)" stroke-width="1.5"/>'
     + m.eyes + m.mouth + '</g>' + m.extra + '</svg>';
 }
-const MASCOT_LINES = {
-  accueil: ['Content de te revoir !', 'On y va à ton rythme ?', 'Prêt pour une petite séance ?', 'Un peu de révision, et c\'est parti !'],
-  bravo: ['Bravo, belle séance !', 'Super, tu progresses !', 'Joli travail, continue comme ça !', 'Tu peux être fier de toi !'],
-  rappel: ['Une petite séance quand tu veux !', 'Quelques minutes suffisent pour avancer.', 'Je t\'attends pour réviser ensemble !', 'Ton objectif du jour est tout proche !'],
-  coffre: ['Objectif atteint, le coffre est à toi !', 'Un autocollant t\'attend dans le coffre !', 'Quelle belle journée, ouvre ton coffre !'],
-  joker: ['Un joker protège ta série, bien joué !', 'Ta série est en sécurité grâce à ton joker.', 'Joker gagné : ta série peut respirer !'],
-};
+/* Phrases courtes, positives, neutres en genre ; espace insécable avant ! ? : ; */
+const MASCOT_LINES = Object.fromEntries(Object.entries({
+  accueil: ['Bienvenue pour cette séance !', 'On y va à ton rythme ?', 'Une petite séance, quand tu veux !', 'Un peu de révision, et c\'est parti !'],
+  bravo: ['Bravo, belle séance !', 'Chaque séance compte, bravo !', 'Joli travail, continue à ton rythme !', 'Merci d\'avoir révisé, c\'est un vrai pas en avant !'],
+  rappel: ['Une petite séance quand tu veux !', 'Quelques minutes suffisent pour avancer.', 'Je t\'attends pour réviser ensemble !', 'Ton objectif du jour t\'attend, sans pression.'],
+  coffre: ['Objectif atteint, le coffre est à toi !', 'Un autocollant t\'attend dans le coffre !', 'Belle journée, ouvre ton coffre !'],
+  jokerUtilise: ['Ton joker a protégé ta série, elle continue.', 'Pas d\'inquiétude : ta série est en sécurité.', 'Un joker veille sur ta série, on repart ensemble !'],
+  jokerGagne: ['Bravo, un joker de plus pour ta série !', 'Joker gagné : ta série est mieux protégée !', 'Un joker t\'attend, tu l\'as bien mérité !'],
+}).map(([k, v]) => [k, v.map(t => t.replace(/ ([!?:;])/g, '\u00a0$1'))]));
 function mascotLine(kind) {
   const l = MASCOT_LINES[Object.prototype.hasOwnProperty.call(MASCOT_LINES, kind) ? kind : 'accueil'];
   return l[Math.floor(Math.random() * l.length)];
