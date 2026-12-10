@@ -62,6 +62,13 @@ const { make, check, done } = require('./harness');
     if (!g.order.every(c => digitsRes.includes(c))) return 'order : hors résultat';
     const idx = g.order.map(c => rc.indexOf(c));
     if (!idx.every((x, i) => i === 0 || x < idx[i - 1])) return 'order : pas de droite à gauche';
+    for (const c of all.filter(c => c.kind === 'digit')) {
+      const vals = Object.values(c.alt);
+      if (!vals.every(v => /^\d$/.test(v) && v !== c.expected) || new Set(vals).size !== vals.length) return 'alt invalide ' + c.id + JSON.stringify(c.alt) + ' ' + ex.terms;
+    }
+    if (all.some(c => c.kind !== 'digit' && Object.keys(c.alt).length)) return 'alt hors case résultat';
+    const sign = g.lines.filter(l => l.label === 'term').pop().cells[0];
+    if (!sign || sign.id !== 'op' || sign.expected !== (ex.op === 'add' ? '+' : '\u2212')) return 'signe ' + (sign && sign.expected);
     return '';
   };
 
@@ -87,6 +94,15 @@ const { make, check, done } = require('./harness');
     let same = '';
     for (const op of ['add', 'sub']) for (let p = 1; p <= 5; p++) for (const v of [0, 0.999999]) if (genOp(op, p, () => v).terms.join('|') === T.calcFallback(op, p).terms.join('|')) same += `${op}${p}@${v} `;
     check('rng constants : exercice construit, pas le repli', !same, same);
+  }
+
+  { // rng alternés 0 / 0,999999 (dans les deux phases) : le repli peut servir, il doit respecter le palier
+    let bp = '', bg = '';
+    for (const op of ['add', 'sub']) for (let p = 1; p <= 5; p++) for (const start of [0, 1]) {
+      let k = start; const ex = genOp(op, p, () => (k++ % 2 ? 0.999999 : 0));
+      bp = bp || props(op, p, ex); bg = bg || gridProblem(ex);
+    }
+    check('rng alternés 0/0,999999 : terminent, respectent le palier (add P5 et sub P4 compris)', !bp && !bg, bp + ' ' + bg);
   }
 
   /* ---- replis déterministes ---- */

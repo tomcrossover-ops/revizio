@@ -140,7 +140,7 @@ function solve(ex) {
       carry = Math.floor(S / 10);
     } else {
       const da = calcCol(terms[0], pos), db = calcCol(terms[1], pos), v = da - db - carry, out = v < 0 ? 1 : 0, noBin = da - db;
-      cols.push({ pos, cin: carry, digit: v + 10 * out, cout: out, alt: { 'borrow-forgot': noBin < 0 ? noBin + 10 : noBin, reversed: Math.abs(v) } });
+      cols.push({ pos, cin: carry, digit: v + 10 * out, cout: out, alt: { 'borrow-forgot': noBin < 0 ? noBin + 10 : noBin, ...(Math.abs(v) <= 9 ? { reversed: Math.abs(v) } : {}) } });
       carry = out;
     }
   }
