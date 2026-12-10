@@ -325,11 +325,12 @@ button.ok, .rate.yes, .fbanner.good #nx { --btn-shade: color-mix(in srgb, var(--
 button.ko, .rate.no, .fbanner.bad #nx { --btn-shade: color-mix(in srgb, var(--ko) 58%, black); }
 .rate.almost { --btn-shade: color-mix(in srgb, var(--warn) 58%, black); }
 :is(button, .btn):not(.ghost, .danger, .choice, .nav, .act, .arow2, .av, .tg, .say, .tile, :disabled) { box-shadow: var(--btn-lift); }
-button:disabled:not(.choice) { box-shadow: none; transform: none; }
+button:disabled { --btn-depth: 0px; }
 /* thèmes : le relief propre au thème est combiné au socle (une seule ombre, pas deux couches) */
 html[data-theme="parchemin"] button, html[data-theme="parchemin"] .btn { --btn-lift: inset 0 -2px 0 color-mix(in srgb, var(--gold) 70%, transparent), 0 var(--btn-depth) 0 var(--btn-shade); --btn-press: inset 0 -2px 0 color-mix(in srgb, var(--gold) 70%, transparent), 0 0 0 var(--btn-shade); }
 html[data-theme="systeme"] button, html[data-theme="systeme"] .btn { --btn-lift: 0 var(--btn-depth) 0 var(--btn-shade), 0 0 14px -2px color-mix(in srgb, var(--primary) 85%, transparent); --btn-press: 0 0 14px -2px color-mix(in srgb, var(--primary) 85%, transparent); }
 html[data-theme="anime"] button, html[data-theme="anime"] .btn, html[data-theme="anime"] .fbanner #nx { --btn-off: 3px; --btn-shade: var(--ink); --btn-lift: var(--btn-off) var(--btn-off) 0 var(--btn-shade); --btn-press: 0 0 0 var(--btn-shade); }
+html[data-theme="anime"] button.rate.yes, html[data-theme="anime"] button.rate.no, html[data-theme="anime"] button.rate.almost { --btn-shade: var(--ink); }
 html[data-theme="anime"] .btn.big, html[data-theme="anime"] button.big { --btn-off: 4px; }
 @media (prefers-reduced-motion: no-preference) {
   :is(button, .btn):not(.ghost, .danger, .choice, .nav, .act, .arow2, .av, .tg, .say, .tile, :disabled) { transition: transform .08s, box-shadow .08s; }
@@ -337,6 +338,8 @@ html[data-theme="anime"] .btn.big, html[data-theme="anime"] button.big { --btn-o
   html[data-theme="anime"] :is(button, .btn):not(:disabled):active { transform: translate(var(--btn-off), var(--btn-off)); box-shadow: 0 0 0 var(--ink); }
   html[data-theme="anime"] .act:active { transform: translate(3px, 3px); box-shadow: none; }
 }
+
+/* fin bloc 3D */
 
 /* ---------- Lisibilité : carte héros (parchemin, anime), onglet actif (parchemin) et onglets inactifs (anime) ---------- */
 html[data-theme="parchemin"] .hero.go { background: linear-gradient(180deg, var(--primary), var(--primary-d)); color: #fff; }
