@@ -106,6 +106,7 @@ function migrate(d) {
   A.league = Object.assign({ rank: 0, weekStart: '', goal: 0, promoted: false, celebrated: '' }, A.league); A.league.rank = fin(A.league.rank); A.league.goal = fin(A.league.goal); if (!(typeof A.league.weekStart === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(A.league.weekStart))) A.league.weekStart = '';
   if (!(typeof A.league.celebrated === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(A.league.celebrated))) A.league.celebrated = ''; // semaine de la dernière célébration de montée
   Object.keys(A.weeks).forEach(k => { A.weeks[k] = fin(A.weeks[k]); });
+  A.calc = normCalc(A.calc); // Atelier de calcul : paliers de maîtrise (voir calc.js, section « état »)
   d.courses.forEach(c => {
     c.scores = c.scores || []; c.questions = c.questions || []; c.keyPoints = c.keyPoints || [];
     c.skills = c.skills || {}; c.mistakes = c.mistakes || [];
@@ -161,6 +162,36 @@ function icsReminder(hour) {
     'END:VEVENT', 'END:VCALENDAR',
   ].map(icsFold).join('\r\n') + '\r\n';
 }
+/* ---------- Atelier de calcul : normalisation et fusion de db.activity.calc ----------
+   calc[op] = { p: 1..5, r: (0|1)[] ≤ 5, done: entier ≥ 0, m?: true } pour op ∈ add|sub|mul.
+   `m: true` mémorise « palier 5 validé » (p reste 5) ; il n'existe que si p = 5. Liste d'opérations en littéral : migrate tourne avant le chargement de calc.js. */
+function normCalc(c) {
+  const out = {};
+  if (!c || typeof c !== 'object' || Array.isArray(c)) return out;
+  ['add', 'sub', 'mul'].forEach(op => {
+    const e = c[op];
+    if (!e || typeof e !== 'object' || Array.isArray(e)) return;
+    const p = typeof e.p === 'number' && isFinite(e.p) ? Math.min(5, Math.max(1, Math.trunc(e.p))) : 1;
+    const r = (Array.isArray(e.r) ? e.r : []).filter(x => x === 0 || x === 1).slice(0, 5);
+    const done = typeof e.done === 'number' && isFinite(e.done) ? Math.max(0, Math.floor(e.done)) : 0;
+    out[op] = { p, r, done };
+    if (p === 5 && e.m === true) out[op].m = true;
+  });
+  return out;
+}
+/* fusion par opération : plus grand p, puis maîtrisé, puis plus grand done ; le gagnant est copié tel quel (r suit) ; à égalité totale, le local reste. */
+function mergeCalc(a, b) {
+  const A = normCalc(a), B = normCalc(b), out = {};
+  Object.keys(Object.assign({}, A, B)).forEach(op => {
+    const x = A[op], y = B[op];
+    if (!x || !y) { out[op] = x || y; return; }
+    const key = e => [e.p, e.m ? 1 : 0, e.done];
+    const kx = key(x), ky = key(y); let win = x;
+    for (let i = 0; i < 3; i++) { if (kx[i] !== ky[i]) { win = ky[i] > kx[i] ? y : x; break; } }
+    out[op] = { ...win, r: win.r.slice() };
+  });
+  return out;
+}
 /* ---------- Sauvegarde complète ---------- */
 const BACKUP_SETTINGS = ['name', 'avatar', 'theme', 'schedule', 'profileDone', 'level', 'bonus', 'micro', 'sons', 'packDone', 'reports', 'dailyGoal', 'reminderHour']; // jamais la clé API
 function backupData() {
@@ -198,6 +229,7 @@ function applyBackup(d, mode) {
     A.jokerDays = [...new Set([...A.jokerDays, ...B.jokerDays])].sort();
     const haveSt = new Set(A.stickers.filter(Boolean).map(x => x.id + '|' + x.day)); B.stickers.forEach(x => { if (x && typeof x.id === 'string' && typeof x.day === 'string' && STICKERS.some(k => k.id === x.id) && !haveSt.has(x.id + '|' + x.day)) { A.stickers.push(x); haveSt.add(x.id + '|' + x.day); } });
     Object.keys(B.weeks).forEach(k => { A.weeks[k] = Math.max(fin(A.weeks[k]), fin(B.weeks[k])); });
+    A.calc = mergeCalc(A.calc, B.calc); // jamais de régression d'un palier acquis
     A.league.rank = Math.max(fin(A.league.rank), fin(B.league.rank)); A.league.celebrated = [A.league.celebrated, B.league.celebrated].sort().pop(); // la plus récente : une montée déjà fêtée ne l'est pas deux fois
     takeSettings(!db.settings.profileDone && !!inc && !!inc.profileDone);
   }

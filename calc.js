@@ -387,3 +387,38 @@ function createRun(ex) {
   };
   return run;
 }
+
+/* ---------- État : maîtrise et paliers (seule section qui lit `db`) ----------
+   db.activity.calc[op] = { p, r, done, m? } ; absent = { p: 1, r: [], done: 0 }.
+   « Maîtrisé » = palier 5 validé : p reste 5 et `m: true` est mémorisé (champ facultatif, normalisé dans migrate, fusionné dans applyBackup). */
+function calcCheckOp(op) { if (!CALC_OPS.includes(op)) throw new RangeError('Opération inconnue : ' + op); }
+function calcState(op) {
+  calcCheckOp(op);
+  const c = db.activity && db.activity.calc && db.activity.calc[op];
+  if (!c) return { p: 1, r: [], done: 0, mastered: false };
+  const p = Number.isInteger(c.p) ? Math.min(CALC_MAXP, Math.max(1, c.p)) : 1;
+  return { p, r: Array.isArray(c.r) ? c.r.filter(x => x === 0 || x === 1).slice(0, CALC_SERIES) : [], done: Number.isInteger(c.done) && c.done > 0 ? c.done : 0, mastered: p === CALC_MAXP && c.m === true };
+}
+/* Un exercice terminé au palier `p` (ok = réussi sans aucune case fausse). Retourne { series, p, r } avec p/r après coup. */
+function calcFinish(op, p, ok) {
+  calcCheckOp(op);
+  const cur = calcState(op);
+  if (!Number.isInteger(p) || p < 1 || p > cur.p) throw new RangeError('Palier non débloqué : ' + p);
+  ok = !!ok;
+  onQuizAnswered(ok); markActivity(); // XP quizOk si réussi ; l'effort compte pour l'objectif du jour et la série
+  if (!db.activity.calc || typeof db.activity.calc !== 'object' || Array.isArray(db.activity.calc)) db.activity.calc = {};
+  const next = { p: cur.p, r: cur.r.slice(), done: cur.done + 1 };
+  if (cur.mastered) next.m = true;
+  let series = 'continue';
+  if (p === cur.p) {
+    next.r.push(ok ? 1 : 0);
+    if (next.r.length >= CALC_SERIES) {
+      const good = next.r.reduce((a, b) => a + b, 0);
+      next.r = [];
+      if (good >= CALC_PASS) { series = 'passed'; if (cur.p >= CALC_MAXP) next.m = true; else next.p = cur.p + 1; } else series = 'failed';
+    }
+  } // palier plus bas déjà débloqué : la série n'est pas touchée, seul `done` avance
+  db.activity.calc[op] = next;
+  save();
+  return { series, p: next.p, r: next.r.slice() };
+}
