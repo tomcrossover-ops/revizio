@@ -61,6 +61,15 @@ Chaque exercice terminé appelle `onQuizAnswered(ok)` (XP `quizOk` seulement si 
 ### Accessibilité
 Cases en `role="group"` avec libellés (« unités, résultat »), focus visible, annonce du diagnostic en `role="status"`, aucun mouvement sous `prefers-reduced-motion: reduce`, contraste suffisant dans les 4 thèmes.
 
+## Précisions (relecture par un constructeur indépendant ; tous ces points sont **mes choix**)
+- **XP et objectif** : un exercice terminé compte +1 à l'objectif du jour qu'il soit réussi ou non (l'effort compte) ; les XP `quizOk` ne sont donnés que s'il est réussi sans erreur. Une série ne rapporte qu'une fois par exercice : pas de rejeu infini du même énoncé (chaque exercice est tiré à neuf).
+- **Série et palier** : la série de 5 exercices avance à chaque exercice terminé ; à la fin, ≥ 4 réussis sur 5 débloque le palier suivant, sinon la série repart à 0/5 au même palier. Un exercice abandonné en cours n'est pas compté ; la série en cours (`r`) est conservée telle quelle. « Réussi » = aucune case fausse ; une case juste au second essai compte quand même comme une erreur (le palier est exigeant à dessein : maîtriser).
+- **Décimaux (P5)** : addition et soustraction : la virgule occupe une colonne fixe non éditable, les deux nombres ont le même nombre de décimales (générés ainsi, aucun zéro à ajouter). Multiplication décimal × entier : l'élève pose et calcule en entiers, puis une **dernière étape** lui demande de placer la virgule dans le résultat en touchant la position voulue.
+- **Retenues** : cases **facultatives** (aides), jamais obligatoires : vide = valide ; remplie avec la mauvaise valeur = erreur avec diagnostic. Elles tiennent sur un seul chiffre (retenue d'addition ≤ 2, de multiplication par un chiffre ≤ 8).
+- **Emprunts** (soustraction) : méthode par compensation (la plus enseignée) : petite case « +10 » au-dessus du chiffre du haut et « +1 » sous le chiffre du bas de la colonne suivante, toutes deux facultatives comme les retenues.
+- **Saisie** : un chiffre par case ; la validation part au chiffre tapé (pas de touche Entrée).
+- **Données** : à la fusion, `r` suit le côté qui gagne (plus grand `p`, puis plus grand `done`) ; `migrate()` doit admettre `activity.calc`, borner `p` entre 1 et 5 et `r` à 5 entrées de 0/1.
+
 ## Contraintes
 - JS vanilla sans build, aucune dépendance ; `node tests/run-all.js` doit finir par « Tout passe » ; version 3.40.
 - Générateur et vérificateurs en fonctions pures, hors DOM, avec `rng` injecté (tests déterministes).
