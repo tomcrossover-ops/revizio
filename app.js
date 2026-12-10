@@ -73,7 +73,7 @@ document.addEventListener('click', e => { // bouton « Quitter » d'un exercice 
 /* Garde anti double-tap : un bouton « Suivant » qui vient d'apparaître ne répond qu'après 0,45 s */
 function guardNext() {
   if (window.REVIZIO_NOGUARD) return;
-  document.querySelectorAll('#app #nx:not([data-g])').forEach(b => { b.dataset.g = '1'; b.disabled = true; setTimeout(() => { b.disabled = false; }, 450); });
+  document.querySelectorAll('#app #nx:not([data-g])').forEach(b => { b.dataset.g = '1'; b.disabled = true; setTimeout(() => { b.disabled = false; const a = document.activeElement; if (b.isConnected && (!a || a === document.body)) b.focus({ preventScroll: true }); }, 450); }); // désactiver un bouton focalisé fait perdre le focus (navigateurs) : on le lui rend
 }
 window.addEventListener('hashchange', route);
 window.addEventListener('hashchange', () => setTimeout(announceScreen, 60));
@@ -612,7 +612,7 @@ function viewQuiz(id, mode) {
     $app.innerHTML = `
       <div class="qtop"><button type="button" class="ghost quit" aria-label="Quitter" data-quit="${backTo}" data-msg="${quitMsg}">✕</button><div class="bar thick" role="progressbar" aria-label="Progression" aria-valuemin="0" aria-valuemax="${qs.length}" aria-valuenow="${i}"><i style="width:${i / qs.length * 100}%"></i></div><span class="qcount"><span aria-hidden="true">✔ </span><span class="n">${score}</span><span class="sr"> bonnes réponses</span></span></div>
       <div class="qhead"><span class="muted">${mode === 'weak' ? 'Quiz ciblé · ' : mode === 'missed' ? 'Questions ratées · ' : mini ? 'Mini-quiz · ' : 'Bilan de compétence · '}Question ${i + 1} / ${qs.length}</span><span class="row" style="gap:8px;flex-wrap:nowrap">${subjChip(qc.subject)}</span></div>
-      <div class="card"><b>${qHtml(q)}</b><div class="muted" style="margin-top:4px;font-size:.8rem">${exLabel(q)} ${levelDots(q)}</div></div><div id="body"></div>`;
+      <div class="card qcard"><b>${qHtml(q)}</b><div class="muted" style="margin-top:4px;font-size:.8rem">${exLabel(q)} ${levelDots(q)}</div></div><div id="body"></div>`;
     const body = document.getElementById('body');
     const finish = (ok, info) => {
       if (ok) score++;
@@ -623,9 +623,14 @@ function viewQuiz(id, mode) {
       const late = !ok && !!(info && info.late); // juste à la 2e tentative (jamais en bilan : un seul essai) : comptée fausse, mais pas présentée comme un échec
       if (!late) sfx(ok ? 'good' : 'bad');
       const kind = late ? 'neutral' : ok ? 'good' : 'bad', title = late ? 'Juste à la 2e tentative' : ok ? 'Correct !' : 'Pas tout à fait';
+      const mood = kind === 'good' ? 'content' : 'neutre'; // jamais « content » sur une réponse fausse ou juste à la 2e tentative, jamais triste
       const detail = `${!ok && !late ? `<div class="fbans"><span class="muted">Bonne réponse :</span> <b>${esc(answerText(q))}</b></div>` : ''}${q.explanation ? `<div class="fbtxt">${esc(q.explanation)}</div>` : ''}${!ok && q.pitfall ? `<div class="fbtxt"><b>Erreur fréquente :</b> ${esc(q.pitfall)}</div>` : ''}`;
-      body.insertAdjacentHTML('beforeend', `<div class="fbanner ${kind}" role="status"><div class="fbtitle" id="fbt">${title}</div>${detail}<button id="nx" type="button" aria-describedby="fbt">${i + 1 < qs.length ? 'Continuer' : 'Voir mon bilan'}</button></div>`);
+      body.insertAdjacentHTML('beforeend', `<div class="fbanner ${kind}" role="status"><div class="fbhead"><span class="fbmascot" data-mood="${mood}">${mascot(mood, 44, { decorative: true })}</span><div class="fbtitle" id="fbt">${title}</div></div>${detail}<button id="nx" type="button" aria-describedby="fbt">${i + 1 < qs.length ? 'Continuer' : 'Voir mon bilan'}</button></div>`);
       const nx = document.getElementById('nx'); nx.onclick = () => { i++; step(); }; nx.focus({ preventScroll: true });
+      if (kind === 'good') { // flash festif sur la carte de question, retiré par animationend ET par un timeout de secours (rien ne reste collé)
+        const qc2 = $app.querySelector('.qcard');
+        if (qc2) { const off = () => qc2.classList.remove('flash-ok'); qc2.classList.add('flash-ok'); qc2.addEventListener('animationend', off, { once: true }); setTimeout(off, 900); }
+      }
     };
     renderExercise(q, body, (ok, info) => finish(ok, info), { course: qc, mode: !mini && !mode ? 'bilan' : 'learn' });
   };

@@ -414,6 +414,18 @@ body.focus main { padding-bottom: 0; }
   .choice.bad { animation: fb-shake .32s ease-in-out; }
   .choice.good { animation: fb-hop .38s ease-out; }
 }
+/* ---------- Jeu : retour festif sur bonne réponse (lot 2, tâche 2) ---------- */
+.fbanner .fbhead { display: flex; align-items: center; gap: 10px; margin-bottom: 4px; }
+.fbanner .fbhead .fbtitle { margin: 0; }
+.fbanner .fbmascot { flex: none; display: inline-flex; line-height: 0; }
+.fbanner.good .fbtitle::before { content: "✔"; content: "✔" / ""; display: inline-block; margin-right: .35em; color: var(--ok); }
+@media (prefers-reduced-motion: no-preference) {
+  .flash-ok { animation: fb-halo .6s ease-out; }
+  .fbanner.good .fbtitle::before { animation: fb-tick .45s cubic-bezier(.3, 1.6, .5, 1) .1s both; }
+}
+@keyframes fb-halo { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ok) 70%, transparent); } 60% { box-shadow: 0 0 0 10px color-mix(in srgb, var(--ok) 25%, transparent); } 100% { box-shadow: 0 0 0 14px color-mix(in srgb, var(--ok) 0%, transparent); } }
+@keyframes fb-tick { 0% { transform: scale(.2); } 100% { transform: scale(1); } }
+/* fin retour festif */
 @keyframes fb-up { from { transform: translateY(100%); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes fb-shake { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(-6px); } 40% { transform: translateX(6px); } 60% { transform: translateX(-4px); } 80% { transform: translateX(3px); } }
 @keyframes fb-hop { 0% { transform: translateY(0); } 40% { transform: translateY(-6px); } 100% { transform: translateY(0); } }
