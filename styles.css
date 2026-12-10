@@ -545,6 +545,6 @@ html[data-theme] .collec h2 { padding-left: 0; border-left: 0; }
 @property --p { syntax: '<number>'; inherits: false; initial-value: 0; }
 @media (prefers-reduced-motion: no-preference) {
   .ring { transition: --p .6s ease-out; }
-  .xpbar > i, .qbar > i { transition: width .6s ease-out; }
+  .xpbar > i { transition: width .6s ease-out; }
 }
 /* fin compteurs */

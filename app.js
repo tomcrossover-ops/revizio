@@ -119,13 +119,14 @@ let ringShown = null, xpShown = null; // dernières valeurs affichées (mémoire
 function goalRingHtml() {
   const q = questState(), goal = dailyGoal(), n = Math.min(q.n, goal), pct = Math.round(n / goal * 100), left = goal - n;
   const grew = !!ringShown && ringShown.day === q.date && n > ringShown.n && motionOk(), fromPct = grew ? Math.round(ringShown.n / goal * 100) : pct;
+  const prevN = grew ? ringShown.n : n;
   ringShown = { day: q.date, n };
   const pop = q.done && !!ringLast && ringLast.day === q.date && !ringLast.done; ringLast = { day: q.date, done: q.done };
   const p = playerStats(), L = leagueState(), jk = Math.floor(fin(db.activity.jokers)), s = streak();
   const sleepy = !q.done && reminderDue(); // fin de journée, série en jeu : mascotte endormie, sans écriture
   const sub = q.done ? `Objectif atteint ✔ +${XP_GAIN.quest}${NBSP}XP` : `Plus que ${left} réponse${left > 1 ? 's' : ''} pour ouvrir ton coffre 🎁`;
   return `<section class="card goal${q.done ? ' done' : ''}${pop ? ' pop' : ''}" aria-label="Mon objectif du jour">
-    <div class="goalring"><div class="ring" role="progressbar" aria-label="${esc(tx('quest_title'))}" aria-valuemin="0" aria-valuemax="${goal}" aria-valuenow="${n}" aria-valuetext="${n} réponse${n > 1 ? 's' : ''} sur ${goal}" style="--p:${fromPct}"${grew ? ` data-pto="${pct}"` : ''}><span class="ring-in"><b${grew ? ' data-cu-to="' + n + '"' : ''}>${n}</b> <small>/ ${goal}</small></span></div></div>
+    <div class="goalring"><div class="ring" role="progressbar" aria-label="${esc(tx('quest_title'))}" aria-valuemin="0" aria-valuemax="${goal}" aria-valuenow="${n}" aria-valuetext="${n} réponse${n > 1 ? 's' : ''} sur ${goal}" style="--p:${fromPct}"${grew ? ` data-pto="${pct}"` : ''}><span class="ring-in"><b${grew ? ` data-cu-to="${n}" data-cu-from="${prevN}"` : ''}>${n}</b> <small>/ ${goal}</small></span></div></div>
     <div class="goal-body">
       <b class="goal-title">${esc(tx('quest_title'))}</b>
       <span class="goal-sub">${esc(sub)}</span>
@@ -265,7 +266,7 @@ async function remindNotify(now = new Date()) { // jamais de demande de permissi
 /* Après un rendu : lance compteur, anneau et barre vers leur valeur finale (déjà exacte dans le DOM pour les textes). Aucun effet sans data-* (donc jamais sous reduce). */
 function playGame(root) {
   if (!root || !root.querySelectorAll) return;
-  root.querySelectorAll('[data-cu-to]').forEach(b => { countUp(b, parseInt(b.dataset.cuTo, 10)); b.removeAttribute('data-cu-to'); });
+  root.querySelectorAll('[data-cu-to]').forEach(b => { countUp(b, parseInt(b.dataset.cuTo, 10), 700, parseInt(b.dataset.cuFrom, 10) || 0); b.removeAttribute('data-cu-to'); b.removeAttribute('data-cu-from'); });
   root.querySelectorAll('.ring[data-pto]').forEach(r => { const to = r.dataset.pto; r.removeAttribute('data-pto'); void r.offsetWidth; if (r.isConnected) r.style.setProperty('--p', to); });
   root.querySelectorAll('.xpbar > i[data-wto]').forEach(i => { const to = i.dataset.wto; i.removeAttribute('data-wto'); void i.offsetWidth; if (i.isConnected) i.style.width = to + '%'; });
 }
@@ -670,7 +671,7 @@ function viewQuiz(id, mode) {
     $app.innerHTML = `
       ${mini ? '' : backLink(back, 'Chapitre')}
       <h1>${mini ? 'Bilan' : mode === 'weak' ? 'Quiz ciblé terminé' : mode === 'missed' ? 'Questions ratées : bilan' : 'Bilan de compétence'}</h1>
-      <div class="card endhero"><div class="score">${score}/${qs.length}</div><div class="endstats"><span class="chip endxp">+<span class="cu" data-cu-to="${xpGain}">${xpGain}</span> XP</span><span class="chip endacc">Précision ${pct} %</span></div><p style="text-align:center">${msg}</p></div>
+      <div class="card endhero"><div class="score">${score}/${qs.length}</div><div class="endstats"><span class="chip endxp">+<span>${xpGain}</span> XP</span><span class="chip endacc">Précision ${pct} %</span></div><p style="text-align:center">${msg}</p></div>
       ${!mini && !mode && pct === 100 ? '<div class="card">👑 <b>Chapitre validé !</b> Bilan réussi à 100 % : ce chapitre est considéré comme maîtrisé.</div>' : ''}
       <div class="card"><b>${reco}</b></div>
       ${made ? `<div class="card">🃏 <b>${plural(made, 'flashcard')} créée${made > 1 ? 's' : ''}</b> à partir de tes erreurs. Elles reviendront dans tes révisions.</div>` : ''}
@@ -686,7 +687,8 @@ function viewQuiz(id, mode) {
       </div>
       <a class="btn ghost" href="${back}">${mini ? 'Retour' : 'Retour au chapitre'}</a>
       <div id="errs" hidden>${wrong.map(q => `<div class="card"><b>${qHtml(q)}</b><div class="muted">Réponse : ${esc(answerText(q))}</div>${q.explanation ? `<div class="explain">${esc(q.explanation)}</div>` : ''}${q.pitfall ? `<div class="explain"><b>Erreur fréquente :</b> ${esc(q.pitfall)}</div>` : ''}</div>`).join('')}</div>`;
-    if (motionOk()) playGame($app); // +X XP : compteur ; le texte final est déjà dans le DOM
+    const xpEl = $app.querySelector('.endxp > span'); // le compteur attend la fin du délai du fondu de la pastille (.2 s) pour qu'on le voie monter ; le texte final est déjà dans le DOM
+    if (xpEl && motionOk()) setTimeout(() => countUp(xpEl, xpGain, 900), 200);
     if (pct >= 50) { confetti($app); sfx('end'); }
     const se = document.getElementById('seeErr');
     if (se) se.onclick = () => { const e = document.getElementById('errs'); e.hidden = !e.hidden; if (!e.hidden && e.scrollIntoView) e.scrollIntoView({ behavior: 'smooth' }); };

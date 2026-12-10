@@ -18,6 +18,12 @@ const css = fs.readFileSync(require('path').join(__dirname, '..', 'styles.css'),
   check('countUp : sous no-preference termine exactement sur la valeur', e.textContent === '42' && seen.every(s => /^\d+$/.test(s) && +s >= 0 && +s <= 42), seen.join(','));
   check('countUp : monte en partant de moins que la valeur (pas de NaN)', seen.some(s => +s < 42) && !seen.some(s => /NaN/.test(s)), seen.join(','));
   check('countUp : plus aucun rappel en attente à la fin', R.q.length === 0);
+  // from : part de l'ancienne valeur
+  h = mkH(); mm(h, true); R = raf(h); e = el(h); h.t.countUp(e, 6, 700, 3);
+  const sf = []; for (let t = 0; t <= 800; t += 50) { R.pump(t); sf.push(+e.textContent); }
+  check('countUp : paramètre from → va de 3 à 6, jamais en dessous de 3', sf.every(v => v >= 3 && v <= 6) && sf[sf.length - 1] === 6, sf.join(','));
+  h = mkH(); mm(h, true); R = raf(h); e = el(h); h.t.countUp(e, 5, 700, 9);
+  check('countUp : from invalide (> to) → repart de 0', R.q.length === 1 && (R.pump(0), e.textContent === '0'));
   // second appel
   h = mkH(); mm(h, true); R = raf(h); e = el(h);
   h.t.countUp(e, 10); h.t.countUp(e, 10);
@@ -48,7 +54,7 @@ const css = fs.readFileSync(require('path').join(__dirname, '..', 'styles.css'),
   const qsFor = () => [0, 1, 2].map(i => ({ id: 'q' + i, type: 'qcm', q: 'Question ' + i, choices: ['Faux', 'Juste', 'Autre'], answer: 1, explanation: 'E', pitfall: 'P', skill: 'S' }));
   const course = () => ({ id: 'a', subject: 'maths', level: '6e', title: 'Cours a', createdAt: 1, lastOpened: 1, summary: 's', lesson: [], keyPoints: [], questions: qsFor(), scores: [], skills: {}, mistakes: [], path: {} });
   const playQuiz = async (noPref) => {
-    const h = mkH({}, [course()]); h.w.REVIZIO_NOAUTOOK = true; await h.wait(60); mm(h, noPref); const R = raf(h);
+    const h = mkH({}, [course()]); h.w.REVIZIO_NOAUTOOK = true; await h.wait(60); mm(h, noPref); const R = raf(h); R.held = []; { const rs = h.w.setTimeout; h.w.setTimeout = (f, ms, ...a) => (ms === 200 ? (R.held.push(f), 0) : rs(f, ms, ...a)); }
     h.t.db.courses[0].lastMissed = ['q0', 'q1', 'q2']; await h.go('#/quiz/a/missed'); await h.wait(20);
     for (let i = 0; i < 3; i++) { h.$('.choice[data-k="1"]').click(); h.$('#ok').click(); await h.wait(5); h.$('#nx').click(); await h.wait(5); }
     return { h, R };
@@ -57,12 +63,14 @@ const css = fs.readFileSync(require('path').join(__dirname, '..', 'styles.css'),
   const xp = g.h.$('.endxp');
   const m = xp && /^\+(\d+) XP$/.exec(xp.textContent.replace(/\u00a0/g, ' '));
   check('écran de fin : +X XP présent, texte final exact dès le rendu', !!m && +m[1] > 0, xp && xp.textContent);
-  check('écran de fin : le compteur est animé (rAF planifié) sous no-preference', g.R.q.length >= 1, g.R.n);
+  check('écran de fin : le compteur attend le délai du fondu (aucun rAF au rendu, texte final déjà là)', g.R.n === 0 && xp.textContent.replace(/\u00a0/g, ' ') === '+' + m[1] + ' XP', g.R.n);
+  g.R.held.forEach(f => f());
+  check('écran de fin : après le délai le compteur est animé (rAF planifié)', g.R.q.length >= 1, g.R.n);
   g.R.run();
   check('écran de fin : valeur finale exacte après l\'animation', !!xp && /^\+(\d+) XP$/.exec(xp.textContent.replace(/\u00a0/g, ' ')) && xp.textContent.replace(/\u00a0/g, ' ') === '+' + m[1] + ' XP', xp && xp.textContent);
   check('écran de fin : aucune erreur JS', g.h.errors.length === 0, g.h.errors.join('|'));
   g = await playQuiz(false);
-  check('écran de fin sous reduce : aucun rAF, valeur directe', g.R.n === 0 && /^\+\d+ XP$/.test(g.h.$('.endxp').textContent.replace(/\u00a0/g, ' ')));
+  g.R.held.forEach(f => f()); check('écran de fin sous reduce : aucun rAF, valeur directe', g.R.n === 0 && g.R.held.length === 0 && /^\+\d+ XP$/.test(g.h.$('.endxp').textContent.replace(/\u00a0/g, ' ')));
 
   // --- anneau d'objectif sur l'accueil
   const setToday = (T, o) => { T.db.activity.today = Object.assign({ date: T.today(), cards: 0, qs: 0, n: 0, done: false, sticker: '', chestShown: false }, o); };
@@ -74,6 +82,7 @@ const css = fs.readFileSync(require('path').join(__dirname, '..', 'styles.css'),
   setToday(T, { cards: 6 }); await h.go('#/courses'); await h.go('#/'); await h.wait(10);
   check('anneau : après une réponse, texte final posé (6) et aria cohérents', h.$('.ring-in b').textContent === '6' && h.$('.ring').getAttribute('aria-valuenow') === '6' && /6 réponses/.test(h.$('.ring').getAttribute('aria-valuetext')));
   check('anneau : après une réponse, le compteur est animé (rAF planifié)', R.q.length >= 1);
+  R.pump(0); check('anneau : le chiffre part de l\'ancienne valeur (3), jamais de 0', +h.$('.ring-in b').textContent >= 3, h.$('.ring-in b').textContent);
   R.run();
   check('anneau : fin exacte sur 6 et --p = 40', h.$('.ring-in b').textContent === '6' && /--p:\s*40\b/.test(h.$('.ring').getAttribute('style')), h.$('.ring').getAttribute('style'));
   check('anneau : aucune erreur JS', h.errors.length === 0, h.errors.join('|'));
