@@ -1,7 +1,7 @@
 /* Révizio — noyau : données, utilitaires, révision espacée, CSV, API Claude. */
 'use strict';
 
-const APP_VERSION = '3.37'; // à garder identique à VERSION dans sw.js
+const APP_VERSION = '3.37.1'; // à garder identique à VERSION dans sw.js
 
 const SUBJECTS = {
   maths: { label: 'Maths', short: 'Maths', emoji: '➗', color: '#2563eb' },
@@ -275,8 +275,14 @@ function removeCards(ids) {
    Raté après avoir été acquis : retour au début du cycle (étape 0). */
 const YES_DAYS = [7, 21, 60, 60];
 const dirsOf = c => (c.reversible ? ['fwd', 'rev'] : ['fwd']);
-/* consigne affichée en sens inverse : le verso devient la question, le recto est à retrouver (vocabulaire : traduction, même forme) */
-const revNote = c => c && c.tag === 'vocabulaire' ? 'Sens inverse : traduis dans l\'autre langue, avec la même forme (singulier ou pluriel, avec ou sans article).' : 'Sens inverse : retrouve la question ou le terme de départ.';
+/* consigne affichée en sens inverse : le verso devient la question, le recto est à retrouver.
+   « Traduis » seulement pour une matière de langue ; ailleurs (physique, SVT, histoire…) le vocabulaire est un terme ↔ une définition. */
+const LANG_SUBJECTS = ['langues', 'anglais', 'italien', 'espagnol', 'vietnamien', 'japonais', 'allemand'];
+const revNote = c => {
+  if (c && c.tag === 'vocabulaire' && LANG_SUBJECTS.includes(c.subject)) return 'Sens inverse : traduis dans l\'autre langue, avec la même forme (singulier ou pluriel, avec ou sans article).';
+  if (c && c.tag === 'vocabulaire') return 'Sens inverse : on te donne la définition ou l\'exemple, retrouve le mot qui lui correspond.';
+  return 'Sens inverse : on te donne la réponse, retrouve la question ou le terme de départ.';
+};
 function stateOf(c, dir) { if (!c[dir]) c[dir] = freshState(); return c[dir]; }
 function nextInterval(s, rating) {
   if (rating === 'no') return { step: 0, days: 0 };
