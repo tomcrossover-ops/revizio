@@ -169,7 +169,7 @@ function questState() {
   return q;
 }
 /* ---------- Ligue personnelle : on ne se mesure qu'à soi-même, jamais de descente ---------- */
-const LEAGUES = ['Bronze', 'Argent', 'Or', 'Saphir', 'Diamant'], LEAGUE_WEEKS_KEPT = 12, LEAGUE_FLOOR = 100;
+const LEAGUES = ['Bronze', 'Argent', 'Or', 'Saphir', 'Diamant'], LEAGUE_WEEKS_KEPT = 12, LEAGUE_FLOOR = 200;
 function weekStart(s) { const d = new Date(s + 'T12:00:00'); return addDays(s, -((d.getDay() + 6) % 7)); } // lundi de la semaine (midi : insensible au changement d'heure)
 /* À l'ouverture et avant chaque gain d'XP. Idempotente. Une semaine de ligue en avance (horloge déréglée, puis corrigée) est resynchronisée
    sans montée ; les clés de semaines futures sont retirées pour ne jamais évincer le passé. */

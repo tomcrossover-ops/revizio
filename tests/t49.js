@@ -8,7 +8,7 @@ const { make, check, done } = require('./harness');
   { const h = mk(), T = h.t, A = () => T.db.activity;
     check('ligue : LEAGUES', JSON.stringify(T.LEAGUES) === '["Bronze","Argent","Or","Saphir","Diamant"]');
     T.rollWeek(); const s = T.leagueState();
-    check('ligue : début à Bronze, objectif 100 sans historique', s.rank === 0 && s.name === 'Bronze' && s.goal === 100 && s.weekXp === 0 && s.pct === 0 && s.promoted === false && A().league.weekStart === wk(T, 0), JSON.stringify(s));
+    check('ligue : début à Bronze, objectif 200 sans historique', s.rank === 0 && s.name === 'Bronze' && s.goal === 200 && s.weekXp === 0 && s.pct === 0 && s.promoted === false && A().league.weekStart === wk(T, 0), JSON.stringify(s));
     const j = JSON.stringify(T.db); T.rollWeek(); T.rollWeek();
     check('ligue : rollWeek idempotente dans la semaine', JSON.stringify(T.db) === j);
   }
@@ -50,22 +50,22 @@ const { make, check, done } = require('./harness');
   // --- objectif = 110 % de la moyenne des 3 semaines civiles précédentes, vides comprises
   { const h = mk(), T = h.t, A = () => T.db.activity;
     A().league = { rank: 0, weekStart: wk(T, -1), goal: 100, promoted: false };
-    A().weeks[wk(T, -1)] = 300; A().weeks[wk(T, -2)] = 150; // wk -3 vide
+    A().weeks[wk(T, -1)] = 600; A().weeks[wk(T, -2)] = 450; // wk -3 vide
     T.rollWeek();
-    check('ligue : objectif = 110 % de la moyenne des 3 semaines, vides comprises', A().league.goal === Math.round(1.1 * (300 + 150 + 0) / 3), A().league.goal);
+    check('ligue : objectif = 110 % de la moyenne des 3 semaines, vides comprises', A().league.goal === Math.round(1.1 * (600 + 450 + 0) / 3), A().league.goal);
     const h2 = mk(), T2 = h2.t, B = () => T2.db.activity;
     B().league = { rank: 0, weekStart: wk(T2, -1), goal: 100, promoted: false }; B().weeks[wk(T2, -1)] = 60; B().weeks[wk(T2, -9)] = 9999; T2.rollWeek();
-    check('ligue : plancher 100, semaines plus anciennes ignorées', B().league.goal === 100, B().league.goal);
+    check('ligue : plancher 200, semaines plus anciennes ignorées', B().league.goal === 200, B().league.goal);
     const h3 = mk(), T3 = h3.t, C = () => T3.db.activity;
     C().weeks[wk(T3, -1)] = 'abc'; C().weeks[wk(T3, -2)] = null; T3.db.activity = T3.migrate({ settings: T3.db.settings, courses: [], cards: [], decks: [], activity: C() }).activity; T3.rollWeek();
-    check('ligue : valeurs invalides → objectif fini', Number.isFinite(C().league.goal) && C().league.goal === 100);
+    check('ligue : valeurs invalides → objectif fini', Number.isFinite(C().league.goal) && C().league.goal === 200);
   }
 
   // --- objectif figé
   { const h = mk(), T = h.t, A = () => T.db.activity;
-    A().league = { rank: 0, weekStart: wk(T, -1), goal: 100, promoted: false }; A().weeks[wk(T, -1)] = 300; T.rollWeek();
+    A().league = { rank: 0, weekStart: wk(T, -1), goal: 100, promoted: false }; A().weeks[wk(T, -1)] = 900; T.rollWeek();
     const g = A().league.goal; T.addXP(5000); T.rollWeek(); T.markActivity();
-    check('ligue : objectif figé pendant la semaine', A().league.goal === g && g === 110 && T.leagueState().goal === g);
+    check('ligue : objectif figé pendant la semaine', A().league.goal === g && g === 330 && T.leagueState().goal === g);
   }
 
   // --- saut de plusieurs semaines : une seule montée
@@ -88,7 +88,7 @@ const { make, check, done } = require('./harness');
     A().league = { rank: 1, weekStart: wk(T, 2), goal: 150, promoted: true }; A().weeks[wk(T, 2)] = 9999; A().weeks[wk(T, -1)] = 90; A().weeks[wk(T, -2)] = 30;
     T.rollWeek();
     check('ligue : semaine en avance → resynchronisée, sans montée, promoted false', A().league.weekStart === wk(T, 0) && A().league.rank === 1 && A().league.promoted === false);
-    check('ligue : objectif recalculé sans les clés futures', A().league.goal === 100 && !(wk(T, 2) in A().weeks), A().league.goal);
+    check('ligue : objectif recalculé sans les clés futures', A().league.goal === 200 && !(wk(T, 2) in A().weeks), A().league.goal);
     const j = JSON.stringify(A()); T.rollWeek(); check('ligue : resynchronisation idempotente', JSON.stringify(A()) === j);
     const s = T.leagueState(); check('ligue : état fini après resynchronisation', Object.values(s).every(v => typeof v !== 'number' || Number.isFinite(v)) && s.pct <= 100);
   }
