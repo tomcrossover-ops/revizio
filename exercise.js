@@ -49,7 +49,15 @@ function parseNum(s) {
    à la ponctuation et aux guillemets de début/fin ; sensible aux accents et aux lettres (pas d'article, de pluriel ni de faute tolérés). */
 const strictAns = s => String(s ?? '').normalize('NFC').toLowerCase().replace(/[’‘`´]/g, "'").replace(/\s+/g, ' ')
   .replace(/^[\s.,;:!?…"'«»“”„]+|[\s.,;:!?…"'«»“”„]+$/g, '');
-const sameGuide = (mine, q) => { const m = strictAns(mine); return !!m && [q.answer, ...(q.accept || [])].some(c => strictAns(c) === m); };
+/* Réponse finale numérique (problèmes de maths) : un nombre seul ; la saisie est alors lue sur son premier nombre (unité, virgule, milliers tolérés). */
+const NUM_RE = '[-+]?\\d+(?:[ \\u00a0\\u202f]\\d{3})*(?:[.,]\\d+)?';
+const isNumAnswer = s => new RegExp('^' + NUM_RE + '$').test(String(s ?? '').trim());
+const firstNumber = s => { const m = String(s ?? '').match(new RegExp(NUM_RE)); if (!m) return null; const n = Number(m[0].replace(/[ \u00a0\u202f]/g, '').replace(',', '.')); return Number.isFinite(n) ? n : null; };
+const sameGuide = (mine, q) => {
+  const m = strictAns(mine); if (!m) return false;
+  if (isNumAnswer(q.answer)) { const a = firstNumber(mine), b = firstNumber(q.answer); if (a !== null && b !== null && Math.abs(a - b) < 1e-9) return true; }
+  return [q.answer, ...(q.accept || [])].some(c => strictAns(c) === m);
+};
 /* La réponse saisie correspond-elle à la réponse attendue (ou à une variante acceptée) ? */
 function sameAnswer(mine, q) {
   if (q.type === 'calcul') {
