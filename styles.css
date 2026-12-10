@@ -3,11 +3,11 @@
 :root {
   /* Thème « académie de magie » : parchemin, encre violette, dorures */
   --bg: #f4ead3; --card: #fffaf0; --text: #2a2040; --muted: #6a5f7e; --line: #dccfae;
-  --primary: #5b2a86; --primary-d: #451f69; --link: #5b2a86; --gold: #b8862b; --ok: #1f7a3d; --ko: #b3261e; --warn: #b45f06;
+  --primary: #5b2a86; --primary-d: #451f69; --on-primary: #fff; --link: #5b2a86; --gold: #b8862b; --ok: #1f7a3d; --ko: #b3261e; --warn: #b45f06;
   --radius: 14px; --serif: "Twemoji Flags", Georgia, "Palatino Linotype", "Book Antiqua", Palatino, serif;
 }
 @media (prefers-color-scheme: dark) {
-  :root { --bg: #120d1f; --card: #1d1630; --text: #efe8fb; --muted: #aa9fc4; --line: #3a2d5c; --primary: #7a45bd; --primary-d: #6a37ab; --link: #d9bbff; --gold: #e6b95a; --ok: #4ade80; --ko: #f87171; --warn: #fbbf24; }
+  :root { --bg: #120d1f; --card: #1d1630; --text: #efe8fb; --muted: #aa9fc4; --line: #3a2d5c; --primary: #7a45bd; --primary-d: #6a37ab; --on-primary: #fff; --link: #d9bbff; --gold: #e6b95a; --ok: #4ade80; --ko: #f87171; --warn: #fbbf24; }
 }
 * { box-sizing: border-box; }
 body { margin: 0; font-family: "Twemoji Flags", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); line-height: 1.5; padding-bottom: env(safe-area-inset-bottom); }
@@ -178,7 +178,7 @@ details > summary { cursor: pointer; }
 html[data-theme="systeme"] {
   color-scheme: dark;
   --bg: #060a14; --card: #0b1325; --text: #e4efff; --muted: #8ba3c9; --line: #1e3a6e;
-  --primary: #2b6fff; --primary-d: #1d56d6; --link: #6fc8ff; --gold: #4fd8ff; --ok: #3ddc97; --ko: #ff5470; --warn: #ffb347;
+  --primary: #2b6fff; --primary-d: #1d56d6; --on-primary: #fff; --link: #6fc8ff; --gold: #4fd8ff; --ok: #3ddc97; --ko: #ff5470; --warn: #ffb347;
   --radius: 6px; --serif: "Twemoji Flags", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
 html[data-theme="systeme"] body {
@@ -223,7 +223,7 @@ html[data-theme="systeme"] .toast { background: #0b1325; color: #fff; border: 1p
 html[data-theme="anime"] {
   color-scheme: light;
   --ink: #1d1740; --bg: #fff4d6; --card: #ffffff; --text: #1d1740; --muted: #5d5683; --line: #1d1740;
-  --primary: #ff4f9a; --primary-d: #e63a86; --link: #d11f78; --gold: #ffc61a; --ok: #12a05c; --ko: #e5334b; --warn: #e07a00;
+  --primary: #ff4f9a; --primary-d: #e63a86; --on-primary: #fff; --link: #d11f78; --gold: #ffc61a; --ok: #12a05c; --ko: #e5334b; --warn: #e07a00;
   --radius: 16px; --serif: "Twemoji Flags", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
 html[data-theme="anime"] body {
@@ -342,11 +342,12 @@ html[data-theme="anime"] .btn.big, html[data-theme="anime"] button.big { --btn-o
 /* fin bloc 3D */
 
 /* ---------- Lisibilité : carte héros (parchemin, anime), onglet actif (parchemin) et onglets inactifs (anime) ---------- */
-html[data-theme="parchemin"] .hero.go { background: linear-gradient(180deg, var(--primary), var(--primary-d)); color: #fff; }
-html[data-theme="parchemin"] .tabbar a.active { color: #fff; }
+html[data-theme="parchemin"] .hero.go { background: linear-gradient(180deg, var(--primary), var(--primary-d)); color: var(--on-primary); }
+html[data-theme="parchemin"] .tabbar a.active { color: var(--on-primary); }
 html[data-theme="anime"] .hero.go { background: var(--gold); color: var(--ink); }
 html[data-theme="anime"] .tabbar a { color: var(--ink); }
 html[data-theme="anime"] .tabbar a.active { color: var(--ink); }
+/* fin lisibilité */
 
 /* ---------- Accessibilité ---------- */
 .sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
@@ -420,10 +421,10 @@ body.focus main { padding-bottom: 0; }
 .fbanner .fbmascot { flex: none; display: inline-flex; line-height: 0; }
 .fbanner.good .fbtitle::before { content: "✔"; content: "✔" / ""; display: inline-block; margin-right: .35em; color: var(--ok); }
 @media (prefers-reduced-motion: no-preference) {
-  .flash-ok { animation: fb-halo .6s ease-out; }
+  .flash-ok { animation: fb-halo .6s ease-out; } /* contour animé : l'ombre propre à chaque thème ne bouge pas */
   .fbanner.good .fbtitle::before { animation: fb-tick .45s cubic-bezier(.3, 1.6, .5, 1) .1s both; }
 }
-@keyframes fb-halo { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ok) 70%, transparent); } 60% { box-shadow: 0 0 0 10px color-mix(in srgb, var(--ok) 25%, transparent); } 100% { box-shadow: 0 0 0 14px color-mix(in srgb, var(--ok) 0%, transparent); } }
+@keyframes fb-halo { 0% { outline: 0 solid color-mix(in srgb, var(--ok) 70%, transparent); outline-offset: 0; } 60% { outline: 3px solid color-mix(in srgb, var(--ok) 35%, transparent); outline-offset: 4px; } 100% { outline: 4px solid color-mix(in srgb, var(--ok) 0%, transparent); outline-offset: 8px; } }
 @keyframes fb-tick { 0% { transform: scale(.2); } 100% { transform: scale(1); } }
 /* fin retour festif */
 @keyframes fb-up { from { transform: translateY(100%); opacity: 0; } to { transform: none; opacity: 1; } }

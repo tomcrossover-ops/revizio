@@ -162,12 +162,21 @@ function collectionHtml() {
     <ul class="collection">${STICKERS.map(cell).join('')}</ul><p class="muted collec-note">Chaque objectif atteint ouvre un coffre avec un nouvel autocollant.</p></section>`;
 }
 /* Coffre : la récompense est déjà enregistrée par checkQuest ; l'overlay n'est que l'animation, une fois par jour (chestShown posé à l'ouverture). */
-function maybeShowChest() {
-  if (document.getElementById('chest') || document.body.classList.contains('focus')) return;
+let deferredPlay = false; // l'habillage animé de l'accueil attend la fermeture du coffre
+function chestPending() {
+  if (document.getElementById('chest')) return true; // déjà ouvert (retour arrière dessous) : l'habillage attend sa fermeture
+  if (document.body.classList.contains('focus')) return false;
   const q = questState();
-  if (!q.done || !q.sticker || q.chestShown) return;
+  return q.done && !!q.sticker && !q.chestShown && !!STICKERS.find(x => x.id === q.sticker);
+}
+function flushPlay() { if (!deferredPlay) return; deferredPlay = false; playGame(document.getElementById('app')); }
+function maybeShowChest() {
+  if (document.getElementById('chest')) return;
+  if (document.body.classList.contains('focus')) return flushPlay();
+  const q = questState();
+  if (!q.done || !q.sticker || q.chestShown) return flushPlay();
   q.chestShown = true; save();
-  const st = STICKERS.find(x => x.id === q.sticker); if (!st) return;
+  const st = STICKERS.find(x => x.id === q.sticker); if (!st) return flushPlay();
   const prev = document.activeElement, bg = [...document.querySelectorAll('.topbar, #app, .tabbar')];
   const ov = document.createElement('div'); ov.id = 'chest'; ov.className = 'chest-overlay';
   ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-labelledby', 'chestT'); ov.setAttribute('aria-describedby', 'chestD');
@@ -184,6 +193,7 @@ function maybeShowChest() {
     document.removeEventListener('keydown', onKey, true); document.removeEventListener('focusin', onFocus);
     ov.remove(); document.body.classList.remove('chest-open'); bg.forEach(el => el.removeAttribute('inert'));
     const back = prev && prev !== document.body && document.contains(prev) ? prev : document.getElementById('app'); if (back && back.focus) back.focus({ preventScroll: true });
+    flushPlay();
   }
   btn.onclick = close;
   document.body.appendChild(ov); document.body.classList.add('chest-open'); bg.forEach(el => el.setAttribute('inert', ''));
@@ -288,7 +298,7 @@ function viewHome() {
       <a class="card tile" href="#/courses"><span class="ico">📚</span><b>Mes cours</b><span class="muted">${db.courses.length} cours</span></a>
       <a class="card tile" href="#/library"><span class="ico">🗂️</span><b>Mes cartes</b><span class="muted">${total} carte${total > 1 ? 's' : ''}</span></a>
     </div>`;
-  playGame($app);
+  if (chestPending()) deferredPlay = true; else playGame($app); // coffre à ouvrir par-dessus : l'anneau et le compteur partent à sa fermeture
   if (wkend) ackLeague();
   const rmLater = document.getElementById('rmLater');
   if (rmLater) rmLater.onclick = () => { db.settings.remindSnooze = today(); save(); viewHome(); };
@@ -304,7 +314,7 @@ function viewRevise() {
     <h1>Réviser</h1>
     <div class="card hero">${due
       ? `<div class="big">${due}</div><div>carte${due > 1 ? 's' : ''} à revoir aujourd'hui</div><a class="btn" href="#/review">${esc(tx('session_btn'))}</a>`
-      : `<div class="empty-art" aria-hidden="true">${mascot('fete', 96, { decorative: true })}</div><div class="big">✨</div><div>Rien à revoir aujourd'hui${db.cards.length ? '' : ' — crée ta première carte !'}</div>`}
+      : `<div class="empty-art" aria-hidden="true">${mascot('fete', 96, { decorative: true })}</div><div>Rien à revoir aujourd'hui${db.cards.length ? '' : ' — crée ta première carte !'}</div>`}
       ${reserve ? `<div class="muted" style="margin-top:8px">+ ${reserve} nouvelle${reserve > 1 ? 's' : ''} carte${reserve > 1 ? 's' : ''} arrivent les prochains jours (${NEW_PER_DAY} par jour)</div>` : ''}</div>
     ${(() => { const S = buildSession(), rec = recommend(); return (S.total ? `<a class="card course" href="#/daily"><div class="row between"><b>🎯 ${esc(tx('daily_title'))}</b><span class="muted">≈ ${S.minutes} min</span></div><div class="muted">${S.total} étapes mélangées : ${S.counts.cards} carte${S.counts.cards > 1 ? 's' : ''} · ${S.counts.ex} exercice${S.counts.ex > 1 ? 's' : ''} · ${S.counts.nw} nouvelle notion · ${S.counts.expl} explication</div></a>` : '') + (rec ? `<div class="card"><b>Conseil :</b> ${esc(rec)}</div>` : ''); })()}
     <h2>Toutes les matières</h2>
@@ -355,7 +365,7 @@ function viewCourses() {
     const list = db.courses.filter(c => (!st.level || c.level === st.level) && (!st.subject || c.subject === st.subject) && (!q || normText(c.title).includes(q)))
       .sort((a, b) => lastSeen(b) - lastSeen(a));
     document.getElementById('list').innerHTML = list.length ? list.map(courseCard).join('')
-      : `<div class="card muted"><div class="empty-art" aria-hidden="true">${mascot('endormi', 96, { decorative: true })}</div>${db.courses.length ? 'Aucun cours ne correspond.' : (hasAI() ? 'Aucun cours pour l\'instant. <a href="#/new">Crée ton premier cours</a> ou <a href="#/import">importe le tien</a>.' : 'Aucun cours pour l\'instant. Ouvre une matière depuis l\'accueil : les chapitres prêts s\'ajoutent tout seuls.')}</div>`;
+      : `<div class="card muted">${db.courses.length ? 'Aucun cours ne correspond.' : `<div class="empty-art" aria-hidden="true">${mascot('endormi', 96, { decorative: true })}</div>${hasAI() ? 'Aucun cours pour l\'instant. <a href="#/new">Crée ton premier cours</a> ou <a href="#/import">importe le tien</a>.' : 'Aucun cours pour l\'instant. Ouvre une matière depuis l\'accueil : les chapitres prêts s\'ajoutent tout seuls.'}`}</div>`;
   };
   if (db.courses.length) {
     document.getElementById('fl').onchange = e => { st.level = e.target.value; draw(); };
@@ -644,7 +654,7 @@ function viewQuiz(id, mode) {
       const nx = document.getElementById('nx'); nx.onclick = () => { i++; step(); }; nx.focus({ preventScroll: true });
       if (kind === 'good') { // flash festif sur la carte de question, retiré par animationend ET par un timeout de secours (rien ne reste collé)
         const qc2 = $app.querySelector('.qcard');
-        if (qc2) { const off = () => qc2.classList.remove('flash-ok'); qc2.classList.add('flash-ok'); qc2.addEventListener('animationend', off, { once: true }); setTimeout(off, 900); }
+        if (qc2) { const off = () => { qc2.classList.remove('flash-ok'); qc2.removeEventListener('animationend', onEnd); }, onEnd = e => { if (e.target === qc2) off(); }; qc2.classList.add('flash-ok'); qc2.addEventListener('animationend', onEnd); setTimeout(off, 900); }
       }
     };
     renderExercise(q, body, (ok, info) => finish(ok, info), { course: qc, mode: !mini && !mode ? 'bilan' : 'learn' });
@@ -671,7 +681,7 @@ function viewQuiz(id, mode) {
     $app.innerHTML = `
       ${mini ? '' : backLink(back, 'Chapitre')}
       <h1>${mini ? 'Bilan' : mode === 'weak' ? 'Quiz ciblé terminé' : mode === 'missed' ? 'Questions ratées : bilan' : 'Bilan de compétence'}</h1>
-      <div class="card endhero"><div class="score">${score}/${qs.length}</div><div class="endstats"><span class="chip endxp">+<span>${xpGain}</span> XP</span><span class="chip endacc">Précision ${pct} %</span></div><p style="text-align:center">${msg}</p></div>
+      <div class="card endhero"><div class="score">${score}/${qs.length}</div><div class="endstats"><span class="chip endxp" role="img" aria-label="+${xpGain}${NBSP}XP">+<span aria-hidden="true">${xpGain}</span> XP</span><span class="chip endacc">Précision ${pct} %</span></div><p style="text-align:center">${msg}</p></div>
       ${!mini && !mode && pct === 100 ? '<div class="card">👑 <b>Chapitre validé !</b> Bilan réussi à 100 % : ce chapitre est considéré comme maîtrisé.</div>' : ''}
       <div class="card"><b>${reco}</b></div>
       ${made ? `<div class="card">🃏 <b>${plural(made, 'flashcard')} créée${made > 1 ? 's' : ''}</b> à partir de tes erreurs. Elles reviendront dans tes révisions.</div>` : ''}
