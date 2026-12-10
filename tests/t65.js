@@ -10,9 +10,10 @@ const { make, check, done } = require('./harness');
   const mkRun = e => createRun(e);
   const idsOf = r => r.grid.order.map(c => c.id);
   /* valeur à taper pour la case courante, d'après les chiffres de l'énoncé (la virgule : nombre de décimales de l'énoncé) */
-  const goodFor = (c, e) => c.kind === 'comma' ? String(e.dec) : c.expected;
+  const goodFor = (c, e) => /^comma/.test(c.kind) ? String(e.dec) : c.expected;
   const wrongFor = (c, e) => String((Number(goodFor(c, e)) + 1) % 10);
   const finish = (r, e) => { let last = null; while (r.active()) last = r.type(goodFor(r.active(), e)); return last; };
+  const advance = (r, k, e) => { for (let i = 0; i < k; i++) r.type(goodFor(r.active(), e)); };
   const cellById = (r, id) => { for (const l of r.grid.lines) for (const c of l.cells) if (c && c.id === id) return c; return null; };
   const snap = r => JSON.stringify({ a: r.active() && r.active().id, d: r.done(), e: r.result().errors, v: r.grid.lines.map(l => l.cells.map(c => c && [c.value, c.state])) });
 
@@ -107,7 +108,7 @@ const { make, check, done } = require('./harness');
     const last = r.grid.order[r.grid.order.length - 1];
     check('P5 mul : dernière case = choix de la virgule', last.kind === 'comma' && r.grid.comma && r.grid.comma.after === 2);
     for (let i = 0; i < r.grid.order.length - 1; i++) r.type(r.active().expected);
-    check('P5 : le curseur arrive sur la virgule', r.active().kind === 'comma' && !r.done());
+    check('P5 : le curseur arrive sur la virgule', r.active().kind === 'comma-choice' && r.active().id === 'comma' && !r.done());
     const w = r.type('1');
     check('virgule mal placée : wrong code comma + msg', w.status === 'wrong' && w.code === 'comma' && w.msg === CALC_MSG.comma && !/2/.test(w.msg), w.code);
     const s = r.type('3');
@@ -138,6 +139,54 @@ const { make, check, done } = require('./harness');
     check('diagnose : generic sinon', diagnose(c, '9') === 'generic' && diagnose(c, '3') === 'generic' && diagnose({ alt: {} }, '1') === 'generic' && diagnose({}, '1') === 'generic');
   }
 
+  /* ---- retours exploitables par l'écran : msg au second échec, state/value, diagnose déterministe, étape virgule neutre ---- */
+  {
+    const e = ex('add', 2, ['478', '356']);
+    let r = mkRun(e); r.type('4');
+    check('state initial : pending, valeur vide', JSON.stringify(r.state('r1')) === '{"status":"pending","value":""}' && r.state('r0').status === 'ok' && r.state('r0').value === '4' && r.state('inconnu').status === 'pending');
+    const w = r.type('2');
+    const c1 = cellById(r, 'r1');
+    check('première erreur : cell.state wrong, cell.value = saisie, state() cohérent', c1.state === 'wrong' && c1.value === '2' && r.state('r1').status === 'wrong' && r.state('r1').value === '2' && w.cell.state === 'wrong' && w.cell.value === '2');
+    const rv = r.type('9');
+    check('revealed : code + msg du diagnostic de la saisie (generic ici), jamais vides', rv.status === 'revealed' && rv.code === 'generic' && rv.msg === CALC_MSG.generic && rv.cell.id === 'r1');
+    const rq = mkRun(e); rq.type('4'); rq.type('9'); const rv2 = rq.type('4');
+    check('revealed : msg du code nommé de la seconde saisie (carry-doubled)', rv2.status === 'revealed' && rv2.code === 'carry-doubled' && rv2.msg === CALC_MSG['carry-doubled'] && rq.result().errors[0].code === 'generic');
+    check('revealed : state() = revealed + bonne valeur', r.state('r1').status === 'revealed' && r.state('r1').value === '3' && c1.state === 'revealed' && c1.value === '3');
+    r = mkRun(e); r.type('4'); r.type('2'); r.type('3');
+    check('juste au second essai : state ok + valeur juste', r.state('r1').status === 'ok' && r.state('r1').value === '3');
+    /* retenues facultatives */
+    r = mkRun(e);
+    const wo = r.typeOptional('c1', '0');
+    check('retenue fausse : wrong, cell.state wrong, state() wrong + saisie', wo.status === 'wrong' && wo.cell.state === 'wrong' && wo.cell.value === '0' && r.state('c1').status === 'wrong' && r.state('c1').value === '0' && cellById(r, 'c1').state === 'wrong');
+    const sn = snap(r);
+    check('typeOptional(id, \'\') sur une retenue fausse : ignored, état inchangé et cohérent', r.typeOptional('c1', '').status === 'ignored' && snap(r) === sn && r.state('c1').status === 'wrong' && r.state('c1').value === '0' && r.result().errors.length === 1);
+    r.typeOptional('c1', '1');
+    check('retenue corrigée : state ok + valeur', r.state('c1').status === 'ok' && r.state('c1').value === '1');
+    check('retenue jamais touchée : pending', r.state('c2').status === 'pending' && r.state('c2').value === '');
+  }
+  {
+    /* diagnose : en cas de collision, le premier code dans l'ordre des clés gagne */
+    const c = { alt: { 'carry-forgot': '5', 'carry-doubled': '5', reversed: '5' } };
+    check('diagnose : collision → premier code', diagnose(c, '5') === 'carry-forgot' && diagnose({ alt: { reversed: '5', 'borrow-forgot': '5' } }, '5') === 'reversed');
+    check('diagnose : valeur numérique comparée comme chaîne', diagnose({ alt: { table: '7' } }, 7) === 'table');
+  }
+  {
+    /* étape finale P5 : active() neutre, sans la bonne position */
+    const e = ex('mul', 5, ['12,45', '6'], 2);   // 74,70 → 4 chiffres + 7470 : R = 4, positions 1..3
+    const r = mkRun(e); advance(r, r.grid.order.length - 1, e);
+    const a = r.active();
+    check('étape virgule : objet neutre { id comma, kind comma-choice, slots }', a.id === 'comma' && a.kind === 'comma-choice' && a.slots === 3 && Object.keys(a).sort().join() === 'id,kind,slots', JSON.stringify(a));
+    check('étape virgule : active() identique quelle que soit la bonne position', (() => { const r2 = mkRun(ex('mul', 5, ['1,245', '6'], 3)); advance(r2, r2.grid.order.length - 1, ex('mul', 5, ['1,245', '6'], 3)); const b = r2.active(); return b.kind === 'comma-choice' && b.id === 'comma' && Object.keys(b).sort().join() === 'id,kind,slots' && b.slots === 3; })());
+    check('étape virgule : pas de fuite dans l\'état', r.state('comma').status === 'pending' && r.state('comma').value === '' && r.state('cs2').status === 'pending');
+    const w = r.type('1');
+    check('virgule fausse : cell neutre, grille inchangée, state(comma) = saisie', w.status === 'wrong' && w.cell.id === 'comma' && w.cell.kind === 'comma-choice' && !('expected' in w.cell) && r.state('comma').status === 'wrong' && r.state('comma').value === '1' && cellById(r, 'cs2').value === undefined && cellById(r, 'cs2').state === undefined);
+    const rv = r.type('3');
+    check('virgule révélée : cell neutre, msg présent, state(comma) = revealed + position', rv.status === 'revealed' && rv.msg === CALC_MSG.comma && rv.cell.kind === 'comma-choice' && r.state('comma').status === 'revealed' && r.state('comma').value === '2' && r.result().errors[0].cellId === 'comma');
+    const r3 = mkRun(e); advance(r3, r3.grid.order.length - 1, e);
+    const ok = r3.type('2');
+    check('virgule juste : done, cell neutre, state ok', ok.status === 'done' && ok.cell.kind === 'comma-choice' && r3.state('comma').status === 'ok' && r3.active() === null);
+  }
+
   /* ---- 200 exercices, tous paliers et opérations ---- */
   {
     const rng = lcg(65), bad = [];
@@ -158,7 +207,7 @@ const { make, check, done } = require('./harness');
       /* une erreur injectée à chaque case, une par run */
       for (let k = 0; k < n; k++) {
         r = mkRun(e); let j = 0, inj = null;
-        while (r.active()) { const c = r.active(); if (j === k) { const w = r.type(wrongFor(c, e)); inj = c.id; if (w.status !== 'wrong' || !w.code || !w.msg || r.active().id !== c.id) bad.push('wrong ' + e.terms + c.id); } r.type(goodFor(c, e)); j++; }
+        while (r.active()) { const c = r.active(); if (j === k) { const w = r.type(wrongFor(c, e)); inj = c.kind === 'comma-choice' ? 'comma' : c.id; if (w.status !== 'wrong' || !w.code || !w.msg || r.active().id !== c.id) bad.push('wrong ' + e.terms + c.id); } r.type(goodFor(c, e)); j++; }
         const res = r.result();
         if (res.ok !== false || res.errors.length !== 1 || res.errors[0].cellId !== inj || !r.done()) bad.push('inj ' + e.terms + ' ' + k);
       }
@@ -177,15 +226,15 @@ const { make, check, done } = require('./harness');
         for (const key of Object.keys(c.alt || {})) {
           nAlt++;
           if (!(key in CALC_MSG)) bad.push('clé sans msg ' + key);
-          const rr = mkRun(e); let cc; while ((cc = rr.active()).id !== c.id) rr.type(goodFor(cc, e));
+          const rr = mkRun(e); advance(rr, r.grid.order.indexOf(c), e);
           const w = rr.type(c.alt[key]);
           nMsg++;
-          if (w.status !== 'wrong' || w.code !== key || w.msg !== CALC_MSG[key] || w.msg.includes(c.expected)) bad.push('alt ' + key + ' ' + e.terms + c.id);
+          if (w.status !== 'wrong' || w.code !== key || w.msg !== CALC_MSG[key] || (c.kind !== 'comma' && w.msg.includes(c.expected))) bad.push('alt ' + key + ' ' + e.terms + c.id);
           seen.add(key);
         }
-        const rr = mkRun(e); let cc; while ((cc = rr.active()).id !== c.id) rr.type(goodFor(cc, e));
+        const rr = mkRun(e); advance(rr, r.grid.order.indexOf(c), e);
         const w = rr.type(wrongFor(c, e));
-        if (w.status !== 'wrong' || typeof w.msg !== 'string' || w.msg.includes(c.expected) || /\d/.test(w.msg)) bad.push('msg ' + e.terms + c.id);
+        if (w.status !== 'wrong' || typeof w.msg !== 'string' || (c.kind !== 'comma' && w.msg.includes(c.expected)) || /\d/.test(w.msg)) bad.push('msg ' + e.terms + c.id);
       }
     }
     check('200 exercices : runs parfaites, erreurs injectées, révélations (aucun écart)', bad.length === 0, bad.slice(0, 5).join(' | '));

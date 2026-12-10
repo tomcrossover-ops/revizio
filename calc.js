@@ -341,40 +341,46 @@ function diagnose(cell, typed) {
 }
 
 /* Run : les cases requises sont `grid.order` (une à une, de droite à gauche) ; les cases facultatives (retenues) se remplissent par `typeOptional`.
-   Chaque case porte `value` (dernier chiffre posé ou valeur révélée) et `state` ('ok' | 'wrong' | 'revealed'). */
+   Chaque case (hors virgule) porte `value` (dernier chiffre posé ou valeur révélée) et `state` ('ok' | 'wrong' | 'revealed') ; `state(cellId)` donne la même
+   information pour toute case, y compris la virgule ('comma') : { status: 'pending'|'ok'|'wrong'|'revealed', value }.
+   Étape finale P5 (position de la virgule) : `active()` et les `cell` des résultats renvoient un objet NEUTRE { id: 'comma', kind: 'comma-choice', slots }
+   (slots = nombre de positions proposées, tapées 1…slots) sans `expected` ni indice de la bonne position : l'écran ne doit surligner ni rendre
+   aucune case de la ligne `comma` d'après la grille. La case réelle de la grille n'est jamais modifiée. */
 function createRun(ex) {
-  const grid = solve(ex), order = grid.order, errors = [], flagged = new Set(), tries = {};
+  const grid = solve(ex), order = grid.order, errors = [], flagged = new Set(), tries = {}, st = {};
   const optional = {};
   grid.lines.forEach(l => l.cells.forEach(c => { if (c && c.optional) optional[c.id] = c; }));
+  const slots = grid.comma ? grid.lines.filter(l => l.label === 'comma').reduce((n, l) => n + l.cells.filter(Boolean).length, 0) : 0;
   let idx = 0;
   const isDigit = d => typeof d === 'string' && /^\d$/.test(d);
-  const expectedOf = c => c.kind === 'comma' ? String(grid.comma ? grid.comma.after : c.expected) : c.expected;
-  const flag = (c, code) => { if (!flagged.has(c.id)) { flagged.add(c.id); errors.push({ cellId: c.id, code }); } };
-  const wrongRes = (c, code) => ({ status: 'wrong', code, msg: CALC_MSG[code] || CALC_MSG.generic, cell: c });
+  const isComma = c => c.kind === 'comma';
+  const expectedOf = c => isComma(c) ? String(grid.comma.after) : c.expected;
+  const view = c => isComma(c) ? { id: 'comma', kind: 'comma-choice', slots } : c;
+  const flag = (c, code) => { if (!flagged.has(c.id)) { flagged.add(c.id); errors.push({ cellId: isComma(c) ? 'comma' : c.id, code }); } };
+  const mark = (c, status, value) => { st[isComma(c) ? 'comma' : c.id] = { status, value }; if (!isComma(c)) { c.state = status; c.value = value; } };
+  const wrongRes = (c, code) => ({ status: 'wrong', code, msg: CALC_MSG[code] || CALC_MSG.generic, cell: view(c) });
   const run = {
     grid,
-    active: () => idx < order.length ? order[idx] : null,
+    active: () => idx < order.length ? view(order[idx]) : null,
     done: () => idx >= order.length,
+    state: id => { const s = st[id]; return s ? { status: s.status, value: s.value } : { status: 'pending', value: '' }; },
     type(digit) {
       if (run.done() || !isDigit(digit)) return { status: 'ignored' };
       const c = order[idx], want = expectedOf(c);
-      if (digit === want) {
-        c.value = digit; c.state = 'ok'; idx++;
-        return { status: run.done() ? 'done' : 'ok', cell: c };
-      }
-      const code = c.kind === 'comma' ? 'comma' : diagnose(c, digit);
+      if (digit === want) { mark(c, 'ok', digit); idx++; return { status: run.done() ? 'done' : 'ok', cell: view(c) }; }
+      const code = isComma(c) ? 'comma' : diagnose(c, digit);
       flag(c, code);
       tries[c.id] = (tries[c.id] || 0) + 1;
-      if (tries[c.id] >= 2) { c.value = want; c.state = 'revealed'; idx++; return { status: 'revealed', code, msg: CALC_MSG[code], cell: c }; }
-      c.value = digit; c.state = 'wrong';
+      if (tries[c.id] >= 2) { mark(c, 'revealed', want); idx++; return { status: 'revealed', code, msg: CALC_MSG[code] || CALC_MSG.generic, cell: view(c) }; }
+      mark(c, 'wrong', digit);
       return wrongRes(c, code);
     },
     typeOptional(cellId, digit) {
       const c = optional[cellId];
       if (run.done() || !c || !isDigit(digit)) return { status: 'ignored' };
-      if (digit === c.expected) { c.value = digit; c.state = 'ok'; return { status: 'ok', cell: c }; }
+      if (digit === c.expected) { mark(c, 'ok', digit); return { status: 'ok', cell: c }; }
       const code = diagnose(c, digit);
-      flag(c, code); c.value = digit; c.state = 'wrong';
+      flag(c, code); mark(c, 'wrong', digit);
       return wrongRes(c, code);
     },
     result: () => ({ ok: run.done() && errors.length === 0, errors: errors.map(e => ({ cellId: e.cellId, code: e.code })) })
