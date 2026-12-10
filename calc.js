@@ -317,3 +317,67 @@ function calcSolveMul(ex) {
   }
   return grid;
 }
+
+/* ---------- Déroulé d'un exercice et diagnostics ---------- */
+/* Messages nommés : jamais la bonne valeur (ni aucun chiffre). */
+const CALC_MSG = {
+  'carry-forgot': 'Tu as oublié d’ajouter la retenue de la colonne précédente.',
+  'carry-doubled': 'La retenue semble ajoutée deux fois, ou mal reportée.',
+  'borrow-forgot': 'Tu as oublié de rendre l’emprunt à la colonne suivante.',
+  'reversed': 'Tu as soustrait dans le mauvais sens : le plus petit chiffre ne se retranche pas du plus grand.',
+  'table': 'Revois ta table de multiplication pour cette colonne.',
+  'carry-forgot-mul': 'Tu as oublié d’ajouter la retenue de la multiplication.',
+  'shift-zero': 'N’oublie pas le zéro de décalage sur cette ligne.',
+  'shift-column': 'Ce chiffre n’est pas dans la bonne colonne : vérifie le décalage de la ligne.',
+  'comma': 'La virgule n’est pas à la bonne place : compte les chiffres après la virgule dans l’énoncé.',
+  'generic': 'Revérifie cette colonne.'
+};
+
+/* clé de `cell.alt` dont la valeur égale `typed`, sinon 'generic' */
+function diagnose(cell, typed) {
+  const alt = (cell && cell.alt) || {}, v = String(typed);
+  for (const k of Object.keys(alt)) if (String(alt[k]) === v) return k;
+  return 'generic';
+}
+
+/* Run : les cases requises sont `grid.order` (une à une, de droite à gauche) ; les cases facultatives (retenues) se remplissent par `typeOptional`.
+   Chaque case porte `value` (dernier chiffre posé ou valeur révélée) et `state` ('ok' | 'wrong' | 'revealed'). */
+function createRun(ex) {
+  const grid = solve(ex), order = grid.order, errors = [], flagged = new Set(), tries = {};
+  const optional = {};
+  grid.lines.forEach(l => l.cells.forEach(c => { if (c && c.optional) optional[c.id] = c; }));
+  let idx = 0;
+  const isDigit = d => typeof d === 'string' && /^\d$/.test(d);
+  const expectedOf = c => c.kind === 'comma' ? String(grid.comma ? grid.comma.after : c.expected) : c.expected;
+  const flag = (c, code) => { if (!flagged.has(c.id)) { flagged.add(c.id); errors.push({ cellId: c.id, code }); } };
+  const wrongRes = (c, code) => ({ status: 'wrong', code, msg: CALC_MSG[code] || CALC_MSG.generic, cell: c });
+  const run = {
+    grid,
+    active: () => idx < order.length ? order[idx] : null,
+    done: () => idx >= order.length,
+    type(digit) {
+      if (run.done() || !isDigit(digit)) return { status: 'ignored' };
+      const c = order[idx], want = expectedOf(c);
+      if (digit === want) {
+        c.value = digit; c.state = 'ok'; idx++;
+        return { status: run.done() ? 'done' : 'ok', cell: c };
+      }
+      const code = c.kind === 'comma' ? 'comma' : diagnose(c, digit);
+      flag(c, code);
+      tries[c.id] = (tries[c.id] || 0) + 1;
+      if (tries[c.id] >= 2) { c.value = want; c.state = 'revealed'; idx++; return { status: 'revealed', code, msg: CALC_MSG[code], cell: c }; }
+      c.value = digit; c.state = 'wrong';
+      return wrongRes(c, code);
+    },
+    typeOptional(cellId, digit) {
+      const c = optional[cellId];
+      if (run.done() || !c || !isDigit(digit)) return { status: 'ignored' };
+      if (digit === c.expected) { c.value = digit; c.state = 'ok'; return { status: 'ok', cell: c }; }
+      const code = diagnose(c, digit);
+      flag(c, code); c.value = digit; c.state = 'wrong';
+      return wrongRes(c, code);
+    },
+    result: () => ({ ok: run.done() && errors.length === 0, errors: errors.map(e => ({ cellId: e.cellId, code: e.code })) })
+  };
+  return run;
+}
