@@ -304,7 +304,7 @@ function viewRevise() {
     <h1>Réviser</h1>
     <div class="card hero">${due
       ? `<div class="big">${due}</div><div>carte${due > 1 ? 's' : ''} à revoir aujourd'hui</div><a class="btn" href="#/review">${esc(tx('session_btn'))}</a>`
-      : `<div class="big">✨</div><div>Rien à revoir aujourd'hui${db.cards.length ? '' : ' — crée ta première carte !'}</div>`}
+      : `<div class="empty-art" aria-hidden="true">${mascot('fete', 96, { decorative: true })}</div><div class="big">✨</div><div>Rien à revoir aujourd'hui${db.cards.length ? '' : ' — crée ta première carte !'}</div>`}
       ${reserve ? `<div class="muted" style="margin-top:8px">+ ${reserve} nouvelle${reserve > 1 ? 's' : ''} carte${reserve > 1 ? 's' : ''} arrivent les prochains jours (${NEW_PER_DAY} par jour)</div>` : ''}</div>
     ${(() => { const S = buildSession(), rec = recommend(); return (S.total ? `<a class="card course" href="#/daily"><div class="row between"><b>🎯 ${esc(tx('daily_title'))}</b><span class="muted">≈ ${S.minutes} min</span></div><div class="muted">${S.total} étapes mélangées : ${S.counts.cards} carte${S.counts.cards > 1 ? 's' : ''} · ${S.counts.ex} exercice${S.counts.ex > 1 ? 's' : ''} · ${S.counts.nw} nouvelle notion · ${S.counts.expl} explication</div></a>` : '') + (rec ? `<div class="card"><b>Conseil :</b> ${esc(rec)}</div>` : ''); })()}
     <h2>Toutes les matières</h2>
@@ -355,7 +355,7 @@ function viewCourses() {
     const list = db.courses.filter(c => (!st.level || c.level === st.level) && (!st.subject || c.subject === st.subject) && (!q || normText(c.title).includes(q)))
       .sort((a, b) => lastSeen(b) - lastSeen(a));
     document.getElementById('list').innerHTML = list.length ? list.map(courseCard).join('')
-      : `<div class="card muted">${db.courses.length ? 'Aucun cours ne correspond.' : (hasAI() ? 'Aucun cours pour l\'instant. <a href="#/new">Crée ton premier cours</a> ou <a href="#/import">importe le tien</a>.' : 'Aucun cours pour l\'instant. Ouvre une matière depuis l\'accueil : les chapitres prêts s\'ajoutent tout seuls.')}</div>`;
+      : `<div class="card muted"><div class="empty-art" aria-hidden="true">${mascot('endormi', 96, { decorative: true })}</div>${db.courses.length ? 'Aucun cours ne correspond.' : (hasAI() ? 'Aucun cours pour l\'instant. <a href="#/new">Crée ton premier cours</a> ou <a href="#/import">importe le tien</a>.' : 'Aucun cours pour l\'instant. Ouvre une matière depuis l\'accueil : les chapitres prêts s\'ajoutent tout seuls.')}</div>`;
   };
   if (db.courses.length) {
     document.getElementById('fl').onchange = e => { st.level = e.target.value; draw(); };

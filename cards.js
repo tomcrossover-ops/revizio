@@ -37,7 +37,7 @@ function viewReview(scope, id, opts = {}) {
   const res = { yes: 0, almost: 0, no: 0 }; let resolved = 0, timer = null, cur = null;
   if (!total) {
     if (pathCourse) { pathCourse.path = Object.assign(pathCourse.path || {}, { cards: true }); save(); }
-    $app.innerHTML = `<h1>${esc(title)}</h1><div class="card hero"><div class="big">✨</div><div>Rien à revoir aujourd'hui. Reviens demain !</div></div><div class="row">${pathCourse && pathCourse.questions.length ? `<a class="btn" href="#/quiz/${id}">Passer au test</a>` : ''}<a class="btn ghost" href="${backHref}">Retour</a></div>`;
+    $app.innerHTML = `<h1>${esc(title)}</h1><div class="card hero"><div class="empty-art" aria-hidden="true">${mascot('fete', 96, { decorative: true })}</div><div class="big">✨</div><div>Rien à revoir aujourd'hui. Reviens demain !</div></div><div class="row">${pathCourse && pathCourse.questions.length ? `<a class="btn" href="#/quiz/${id}">Passer au test</a>` : ''}<a class="btn ghost" href="${backHref}">Retour</a></div>`;
     return;
   }
   const chips = card => `${subjChip(card.subject)} ${tagChip(card.tag)}${card.chapter ? ` <span class="muted">${esc(card.chapter)}</span>` : ''}`;
@@ -270,7 +270,7 @@ function viewLibrary() {
         <a href="#/card/${c.id}" class="libtxt"><b>${esc(cardEmoji(c))} ${esc(c.front || '🖼 Image')}</b><div class="muted">${esc(c.back)}</div>
         <div>${subjChip(c.subject)} ${tagChip(c.tag)} <span class="chip lv-${lv}">${MASTERY[lv]}</span>${c.reversible ? ' <span class="chip">⇄</span>' : ''}${c.chapter ? ` <span class="muted">${esc(c.chapter)}</span>` : ''}</div></a></div>`;
     }).join('') + (all.length > shown.length ? `<button class="ghost" id="more" style="width:100%">Afficher plus (${all.length - shown.length})</button>` : '')
-      : `<div class="card muted">${db.cards.length ? 'Aucune carte avec ces filtres.' : 'Aucune carte pour l\'instant. Crée-en une, génère un cours, ou importe un CSV.'}</div>`;
+      : `<div class="card muted"><div class="empty-art" aria-hidden="true">${mascot('endormi', 96, { decorative: true })}</div>${db.cards.length ? 'Aucune carte avec ces filtres.' : 'Aucune carte pour l\'instant. Crée-en une, génère un cours, ou importe un CSV.'}</div>`;
     $('list').querySelectorAll('input[type=checkbox]').forEach(cb => cb.onchange = () => { cb.checked ? picked.add(cb.dataset.id) : picked.delete(cb.dataset.id); renderBulk(); });
     if ($('more')) $('more').onclick = () => { lib.limit += 50; renderList(); };
     $('deckbar').innerHTML = deck ? `<div class="row" style="margin-top:10px"><b>Paquet « ${esc(deck.name)} »</b> <span class="muted">${deck.cardIds.length} cartes</span>

@@ -548,3 +548,8 @@ html[data-theme] .collec h2 { padding-left: 0; border-left: 0; }
   .xpbar > i { transition: width .6s ease-out; }
 }
 /* fin compteurs */
+/* ---------- Jeu : états vides (lot 2, tâche 4) ---------- */
+.empty-art { display: flex; justify-content: center; line-height: 0; margin: 0 auto 8px; }
+.empty-art svg { width: 96px; height: 96px; max-width: 100%; flex: none; }
+.hero .empty-art { margin-bottom: 4px; }
+/* fin états vides */
