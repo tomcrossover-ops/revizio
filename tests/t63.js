@@ -112,8 +112,6 @@ const { make, check, done } = require('./harness');
 
   /* ---- erreurs ---- */
   const throws = f => { try { f(); return false; } catch (e) { return e; } };
-  const em = throws(() => genOp('mul', 1));
-  check('genOp(mul) lève « non implémenté »', em && /non implémenté/i.test(em.message), String(em));
   check('palier ou opération invalide : lève', !!throws(() => genOp('add', 0)) && !!throws(() => genOp('add', 6)) && !!throws(() => genOp('div', 1)));
 
   /* ---- grilles à la main ---- */

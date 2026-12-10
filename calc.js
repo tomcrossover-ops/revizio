@@ -64,6 +64,49 @@ function calcBuildSub(rng, lenA, lenB, dec, need, none, chain) {
   return [calcJoin(A, dec), calcJoin(B.slice(0, lenB), dec)];
 }
 
+/* Multiplication a × b : le multiplicande est construit chiffre par chiffre (de droite à gauche) en suivant la retenue de la ligne partielle
+   où une retenue est voulue ; aucun tirage-filtre. Multiplicateur : chiffres des unités d'abord (B[0] = unités). */
+function calcBuildMul(rng, p) {
+  const dec = p === 5 ? calcInt(rng, 1, 2) : 0;
+  let lenA, B;
+  if (p === 1) { lenA = calcInt(rng, 2, 3); B = [calcInt(rng, 2, 9)]; }
+  else if (p === 2) { lenA = calcInt(rng, 3, 4); B = [calcInt(rng, 2, 9)]; }
+  else if (p === 3) { lenA = calcInt(rng, 2, 3); B = [calcInt(rng, 2, 9), calcInt(rng, 1, 9)]; }
+  else if (p === 4) { lenA = calcInt(rng, 3, 4); B = [calcInt(rng, 2, 9)]; for (let i = calcInt(rng, 1, 2); i > 0; i--) B.push(calcInt(rng, 1, 9)); }
+  else { lenA = calcInt(rng, 1, 3) + dec; B = [calcInt(rng, 2, 9)]; }
+  let line = -1;
+  if (p >= 2 && p <= 4) { const c = B.map((d, k) => d >= 2 ? k : -1).filter(k => k >= 0); line = c[calcInt(rng, 0, c.length - 1)]; }
+  const f = line >= 0 ? calcInt(rng, 0, lenA - 1) : -1, m = line >= 0 ? B[line] : B[0], A = [];
+  let cin = 0;
+  for (let pos = 0; pos < lenA; pos++) {
+    let lo = (pos === lenA - 1 || (p === 5 && pos === 0)) ? 1 : 0;
+    const hi = p === 1 ? Math.floor(9 / m) : 9;
+    if (pos === f) lo = Math.max(lo, Math.ceil((10 - cin) / m));
+    const d = calcInt(rng, lo, hi); A.push(d); cin = Math.floor((d * m + cin) / 10);
+  }
+  return { terms: [calcJoin(A, dec), B.slice().reverse().join('')], dec };
+}
+/* nombre de colonnes à retenue, sur l'ensemble des produits partiels */
+function calcMulCarries(a, b) {
+  let n = 0;
+  for (let k = 0; k < b.length; k++) { const m = calcCol(b, k); let c = 0; for (let i = 0; i < calcDigitsStr(a).length; i++) { c = Math.floor((calcCol(a, i) * m + c) / 10); if (c) n++; } }
+  return n;
+}
+function calcOkMul(ex) {
+  const t = ex.terms;
+  if (!Array.isArray(t) || t.length !== 2 || !/^[1-9]\d*(,\d+)?$/.test(t[0]) || !/^[1-9]\d*$/.test(t[1])) return false;
+  const [a, b] = t, ca = t[0].includes(',') ? a.length - a.indexOf(',') - 1 : 0;
+  if (ca !== ex.dec) return false;
+  const la = calcDigitsStr(a).length, lb = b.length, B = Number(b), n = calcMulCarries(a, b);
+  switch (ex.p) {
+    case 1: return ex.dec === 0 && calcIn(la, 2, 3) && lb === 1 && B >= 2 && n === 0;
+    case 2: return ex.dec === 0 && calcIn(la, 3, 4) && lb === 1 && B >= 2 && n >= 1;
+    case 3: return ex.dec === 0 && calcIn(la, 2, 3) && lb === 2 && B >= 11 && B % 10 !== 0 && n >= 1;
+    case 4: return ex.dec === 0 && calcIn(la, 3, 4) && calcIn(lb, 2, 3) && n >= 1;
+    default: return calcIn(ex.dec, 1, 2) && calcIn(la - ex.dec, 1, 3) && lb === 1 && B >= 2;
+  }
+}
+
 /* Compteurs calculés à partir de l'énoncé (validation du générateur). */
 function calcStats(ex) {
   const L = Math.max(...ex.terms.map(t => calcDigitsStr(t).length));
@@ -75,6 +118,7 @@ function calcStats(ex) {
 const calcIn = (n, lo, hi) => n >= lo && n <= hi;
 /* l'énoncé respecte-t-il son palier ? */
 function calcOk(ex) {
+  if (ex.op === 'mul') return calcOkMul(ex);
   const s = calcStats(ex), l = s.lens, I = l.map(x => x - ex.dec);
   if (!s.pos || ex.terms.some(t => !/^[1-9]\d*(,\d+)?$/.test(t))) return false;
   if (ex.op === 'add') switch (ex.p) {
@@ -96,17 +140,18 @@ function calcOk(ex) {
 /* Replis déterministes (jamais tirés au hasard) si 50 essais n'ont rien donné. */
 const CALC_FALLBACK = {
   add: [['123', '456'], ['478', '359'], ['4578', '3764'], ['345', '278', '196'], ['45,36', '27,85']],
-  sub: [['789', '345'], ['542', '387'], ['5000', '1234'], ['83407', '25618'], ['52,3', '18,6']]
+  sub: [['789', '345'], ['542', '387'], ['5000', '1234'], ['83407', '25618'], ['52,3', '18,6']],
+  mul: [['213', '3'], ['468', '7'], ['67', '48'], ['3478', '265'], ['12,45', '6']]
 };
 function calcFallback(op, p) { const t = CALC_FALLBACK[op][p - 1]; return { op, p, terms: t.slice(), dec: p === 5 ? (t[0].split(',')[1] || '').length : 0 }; }
 
 function genOp(op, p, rng = Math.random) {
   if (!CALC_OPS.includes(op)) throw new RangeError('Opération inconnue : ' + op);
   if (!Number.isInteger(p) || p < 1 || p > CALC_MAXP) throw new RangeError('Palier hors 1..' + CALC_MAXP + ' : ' + p);
-  if (op === 'mul') throw new Error('Multiplication : non implémenté');
   for (let essai = 0; essai < 50; essai++) {
     let terms, dec = 0;
-    if (op === 'add') {
+    if (op === 'mul') { const r = calcBuildMul(rng, p); terms = r.terms; dec = r.dec; }
+    else if (op === 'add') {
       if (p === 1 || p === 2) terms = calcBuildAdd(rng, [3, 3], 0, p === 1 ? 0 : 1, p === 1);
       else if (p === 3) { const n = calcInt(rng, 4, 5); terms = calcBuildAdd(rng, [n, n], 0, 2, false); }
       else if (p === 4) { const n = calcInt(rng, 3, 4); terms = calcBuildAdd(rng, [n, n, n], 0, 1, false); }
@@ -124,6 +169,7 @@ function genOp(op, p, rng = Math.random) {
 
 /* ---------- Grille attendue ---------- */
 function solve(ex) {
+  if (ex && ex.op === 'mul') return calcSolveMul(ex);
   if (!ex || (ex.op !== 'add' && ex.op !== 'sub')) throw new Error('Opération non implémentée : ' + (ex && ex.op));
   const dec = ex.dec || 0, add = ex.op === 'add', terms = ex.terms;
   const lens = terms.map(t => calcDigitsStr(t).length), L = Math.max(...lens);
@@ -183,4 +229,88 @@ function solve(ex) {
   for (let pos = 0; pos < D; pos++) if (r[gcol(pos)]) order.push(r[gcol(pos)]);
   lines.push({ label: 'result', cells: r });
   return { width, lines, order, answer };
+}
+
+/* ---------- Grille attendue : multiplication ---------- */
+/* Cases : lignes `carry` (une par chiffre du multiplicateur, retenues facultatives du produit partiel), `term` ×2, `partial` (de droite à gauche,
+   la ligne de rang k ≥ 1 commence par k zéros de décalage requis), puis, si plusieurs lignes partielles, `carry` de la somme et `result`.
+   Avec un seul chiffre au multiplicateur la ligne partielle EST le résultat (pas de ligne `result`).
+   Décimaux : tout se calcule sur les entiers ; ligne `comma` (cases kind 'comma' ids cs1…, une par intervalle entre deux chiffres du résultat ;
+   cs<k> = k chiffres après la virgule) et Grid.comma = { after: nombre de décimales } ; le bon intervalle est la dernière case de `order`. */
+function calcSolveMul(ex) {
+  const dec = ex.dec || 0, t = ex.terms;
+  if (!Array.isArray(t) || t.length !== 2 || String(t[1]).includes(',')) throw new RangeError('Multiplication : deux termes, multiplicateur entier');
+  const A = calcDigitsStr(t[0]), B = String(t[1]), n = A.length, K = B.length, val = x => Number(calcDigitsStr(x));
+  const prod = val(t[0]) * val(B);
+  /* produits partiels : chiffres du rang le plus faible au plus fort */
+  const parts = [];
+  for (let k = 0; k < K; k++) {
+    const m = calcCol(B, k), cols = []; let c = 0;
+    for (let i = 0; i < n; i++) { const a = calcCol(A, i), v = a * m + c; cols.push({ a, m, cin: c, digit: v % 10, cout: Math.floor(v / 10) }); c = Math.floor(v / 10); }
+    const digits = cols.map(x => x.digit);
+    if (c > 0) digits.push(c);
+    parts.push({ k, m, cols, digits });
+  }
+  /* somme des lignes décalées */
+  const rowLen = Math.max(...parts.map(q => q.digits.length + q.k));
+  const sums = []; let carry = 0;
+  if (K > 1) for (let pos = 0; pos < rowLen || carry > 0; pos++) {
+    const sum = parts.reduce((s, q) => s + (pos >= q.k && pos - q.k < q.digits.length ? q.digits[pos - q.k] : 0), 0), S = sum + carry;
+    sums.push({ pos, sum, cin: carry, digit: S % 10, cout: Math.floor(S / 10) }); carry = Math.floor(S / 10);
+  }
+  const resDigits = K > 1 ? sums.map(x => x.digit) : parts[0].digits;
+  if (Number(resDigits.slice().reverse().join('')) !== prod) throw new Error('Multiplication : grille incohérente');
+  const R = resDigits.length, D = Math.max(n, K, rowLen, R), width = 1 + D, gcol = pos => width - 1 - pos;
+  const answer = (s => dec ? s.slice(0, -dec) + ',' + s.slice(-dec) : s)(String(prod).padStart(dec + 1, '0'));
+  if (dec > 0 && R <= dec) throw new RangeError('Multiplication : résultat trop court pour la virgule');
+  const blank = () => Array(width).fill(null);
+  const given = (id, ch) => ({ id, kind: 'given', expected: String(ch), optional: false, alt: {} });
+  const optCell = (id, expected) => ({ id, kind: 'carry', expected, optional: true, alt: {} });
+  const cleanAlt = (expected, cand) => { const out = {}, seen = new Set([String(expected)]); for (const key of Object.keys(cand)) { const v = String(cand[key]); if (/^\d$/.test(v) && !seen.has(v)) { seen.add(v); out[key] = v; } } return out; };
+  const lines = [];
+  parts.forEach(q => { const c = blank(); for (let pos = 1; pos < n; pos++) c[gcol(pos)] = optCell('mc' + q.k + '_' + pos, q.cols[pos - 1].cout ? String(q.cols[pos - 1].cout) : ''); lines.push({ label: 'carry', cells: c }); });
+  const ta = blank(), tb = blank();
+  for (let pos = 0; pos < n; pos++) ta[gcol(pos)] = given('t0_' + pos, A[n - 1 - pos]);
+  for (let pos = 0; pos < K; pos++) tb[gcol(pos)] = given('t1_' + pos, B[K - 1 - pos]);
+  tb[0] = given('op', '×');
+  lines.push({ label: 'term', cells: ta }, { label: 'term', cells: tb });
+  const order = [], partLines = [];
+  parts.forEach(q => {
+    const c = blank(), units = q.digits[0];
+    for (let j = 0; j < q.k; j++) c[gcol(j)] = { id: 'p' + q.k + '_' + j, kind: 'digit', expected: '0', optional: false, alt: j === 0 ? cleanAlt('0', { 'shift-zero': q.m === 0 ? '' : units }) : {} };
+    q.digits.forEach((d, i) => {
+      const x = q.cols[i], alt = {};
+      if (x) {
+        const forgot = x.cin > 0 ? (x.a * x.m) % 10 : -1;
+        let table = -1;
+        for (const off of [1, 9, 2, 8, 3, 7, 4, 6, 5]) { const v = ((x.a + off) * x.m + x.cin) % 10; if (v !== d && v !== forgot) { table = v; break; } }
+        for (let v = 0; table < 0 && v < 10; v++) if (v !== d && v !== forgot) table = v;
+        Object.assign(alt, cleanAlt(d, { table, 'carry-forgot-mul': forgot }));
+      }
+      c[gcol(q.k + i)] = { id: 'p' + q.k + '_' + (q.k + i), kind: 'digit', expected: String(d), optional: false, alt };
+    });
+    partLines.push(c); lines.push({ label: 'partial', cells: c });
+    for (let pos = 0; pos < width; pos++) if (c[gcol(pos)]) order.push(c[gcol(pos)]);
+  });
+  if (K > 1) {
+    const fc = blank();
+    for (let pos = 1; pos < R; pos++) fc[gcol(pos)] = optCell('fc' + pos, sums[pos - 1].cout ? String(sums[pos - 1].cout) : '');
+    lines.push({ label: 'carry', cells: fc });
+    const r = blank();
+    sums.forEach(x => {
+      const alt = x.cin > 0 && x.sum > 0 ? cleanAlt(x.digit, { 'carry-forgot': x.sum % 10, 'carry-doubled': (x.sum + 2 * x.cin) % 10 }) : {};
+      r[gcol(x.pos)] = { id: 'r' + x.pos, kind: 'digit', expected: String(x.digit), optional: false, alt };
+    });
+    lines.push({ label: 'result', cells: r });
+    for (let pos = 0; pos < R; pos++) order.push(r[gcol(pos)]);
+  }
+  const grid = { width, lines, order, answer };
+  if (dec > 0) {
+    const cs = blank();
+    for (let k = 1; k < R; k++) cs[gcol(k)] = { id: 'cs' + k, kind: 'comma', expected: k === dec ? ',' : '', optional: false, alt: {} };
+    lines.push({ label: 'comma', cells: cs });
+    order.push(cs[gcol(dec)]);
+    grid.comma = { after: dec };
+  }
+  return grid;
 }
