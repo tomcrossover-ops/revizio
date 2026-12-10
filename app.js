@@ -298,7 +298,7 @@ function viewHome() {
       <a class="card tile" href="#/courses"><span class="ico">📚</span><b>Mes cours</b><span class="muted">${db.courses.length} cours</span></a>
       <a class="card tile" href="#/library"><span class="ico">🗂️</span><b>Mes cartes</b><span class="muted">${total} carte${total > 1 ? 's' : ''}</span></a>
     </div>`;
-  if (chestPending()) deferredPlay = true; else playGame($app); // coffre à ouvrir par-dessus : l'anneau et le compteur partent à sa fermeture
+  if (chestPending()) deferredPlay = true; else { deferredPlay = false; playGame($app); } // coffre à ouvrir par-dessus : l'anneau et le compteur partent à sa fermeture
   if (wkend) ackLeague();
   const rmLater = document.getElementById('rmLater');
   if (rmLater) rmLater.onclick = () => { db.settings.remindSnooze = today(); save(); viewHome(); };

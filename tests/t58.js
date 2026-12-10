@@ -57,11 +57,32 @@ const css = rd('styles.css');
   check('anneau sans coffre (déjà ouvert) : l\'animation part tout de suite', !S.h.$('#chest') && S.R.n > 0 && /--p:\s*100\b/.test(ring().getAttribute('style')), S.R.n + ' ' + ring().getAttribute('style'));
   check('anneau : aucune erreur JS', S.h.errors.length === 0, S.h.errors.join('|'));
 
+  // flushPlay : Échap ferme le coffre et lance aussi l'animation ; rien à ouvrir → l'accueil joue tout de suite
+  S = await ringScenario(false);
+  check('coffre Échap : l\'animation est encore en attente', !!S.h.$('#chest') && S.R.n === 0);
+  S.h.w.document.dispatchEvent(new S.h.w.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); await S.h.wait(5);
+  check('coffre Échap : fermé, anneau lancé (--p final, rAF)', !S.h.$('#chest') && S.R.n > 0 && /--p:\s*100\b/.test(S.h.$('.ring').getAttribute('style')), S.R.n + '');
+  { const hh = make({ store: base() }); mm(hh, true); const R2 = raf(hh), T = hh.t, set = o => { T.db.activity.today = Object.assign({ date: T.today(), cards: 0, qs: 0, n: 0, done: false, sticker: 'zzz-inconnu', chestShown: false }, o); };
+    set({ cards: 5, n: 5 }); await hh.go('#/'); await hh.wait(10); set({ cards: 15, n: 15, done: true }); R2.n = 0; R2.q = [];
+    await hh.go('#/review'); await hh.go('#/'); await hh.wait(10);
+    check('coffre qui ne s\'ouvre pas (autocollant inconnu) : l\'animation part quand même', !hh.w.document.getElementById('chest') && R2.n > 0 && /--p:\s*100\b/.test(hh.$('.ring').getAttribute('style')), R2.n + ' ' + hh.$('.ring').getAttribute('style'));
+    check('coffre qui ne s\'ouvre pas : aucune erreur JS', hh.errors.length === 0, hh.errors.join('|')); }
+
   // 4. --on-primary dans chaque thème, plus de #fff dans le bloc « Lisibilité »
   const lis = (css.match(/\/\* -+ Lisibilité[\s\S]*?\/\* fin lisibilité \*\//) || [''])[0];
   check('lisibilité : bloc délimité par /* fin lisibilité */', lis.length > 0 && /\.hero\.go/.test(lis));
   check('lisibilité : aucune couleur en dur dans le bloc', !/#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(/.test(lis), (lis.match(/#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(/) || [])[0]);
   check('lisibilité : le bloc utilise var(--on-primary)', /color:\s*var\(--on-primary\)/.test(lis));
+  const lum = hex => { const c = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(x => x <= .03928 ? x / 12.92 : Math.pow((x + .055) / 1.055, 2.4)); return .2126 * c[0] + .7152 * c[1] + .0722 * c[2]; };
+  const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
+  const blocks = { 'clair/parchemin hérité': ':root {', 'sombre': '@media (prefers-color-scheme: dark) {', systeme: 'html[data-theme="systeme"] {', anime: 'html[data-theme="anime"] {' };
+  for (const [nm, sel] of Object.entries(blocks)) {
+    const i = css.indexOf(sel), body = css.slice(i, css.indexOf('}', i)), g = v => { const m = body.match(new RegExp('--' + v + ':\\s*([^;]+);')); return m ? m[1].trim() : ''; };
+    let on = g('on-primary'); const vm = on.match(/^var\(--([\w-]+)\)$/); if (vm) on = g(vm[1]);
+    const full = x => /^#[0-9a-f]{3}$/i.test(x) ? '#' + [...x.slice(1)].map(c => c + c).join('') : x; on = full(on);
+    const pr = full(g('primary')), ok = /^#[0-9a-f]{6}$/i.test(on) && /^#[0-9a-f]{6}$/i.test(pr);
+    check('contraste --on-primary sur --primary ≥ 4,5:1 : ' + nm, ok && ratio(on, pr) >= 4.5, ok ? ratio(on, pr).toFixed(2) : on + ' / ' + pr);
+  }
   const def = sel => { const i = css.indexOf(sel); return i >= 0 && /--on-primary:/.test(css.slice(i, css.indexOf('}', i))); };
   check('--on-primary défini : :root clair', def(':root {'));
   check('--on-primary défini : :root sombre', /prefers-color-scheme: dark\)\s*\{\s*:root\s*\{[^}]*--on-primary:/.test(css));
@@ -87,18 +108,22 @@ const css = rd('styles.css');
   const flashRule = (css.match(/\.flash-ok\s*\{[^}]*\}/) || [''])[0];
   check('halo : .flash-ok animé seulement sous no-preference', /\.flash-ok\s*\{[^}]*fb-halo/.test(flashRule) && css.indexOf(flashRule) > css.lastIndexOf('@media (prefers-reduced-motion: no-preference)', css.indexOf(flashRule)) && css.lastIndexOf('\n}', css.indexOf(flashRule)) < css.lastIndexOf('@media (prefers-reduced-motion: no-preference)', css.indexOf(flashRule)));
 
-  // 7a. Garde anti double-tap : focus rendu à #nx après blur()
-  h = await mkQ(); h.w.REVIZIO_NOGUARD = false; pick(h, 1); await h.wait(1);
-  let nx = h.$('#nx');
-  check('garde : #nx désactivé juste après la réponse', !!nx && nx.disabled === true && nx.dataset.g === '1');
-  nx.blur();
-  await h.wait(30);
-  nx = h.$('#nx');
-  check('garde : à la réactivation, #nx est réactivé et reprend le focus après blur()', !!nx && !nx.disabled && h.w.document.activeElement === nx, String(h.w.document.activeElement && h.w.document.activeElement.id));
-  h = await mkQ(); h.w.REVIZIO_NOGUARD = false; pick(h, 1); await h.wait(1); h.$('#nx').blur();
-  const other = h.w.document.createElement('input'); h.w.document.body.appendChild(other); other.focus();
-  await h.wait(30);
-  check('garde : un focus déjà ailleurs n\'est pas volé', h.w.document.activeElement === other && !h.$('#nx').disabled);
+  // 7a. Garde anti double-tap : focus rendu à #nx quand il l'avait perdu (minuteries pilotées à la main ; blur() sur un bouton réactivé, sinon sans effet)
+  const guarded = async (mid) => {
+    const hh = await mkQ(); hh.w.REVIZIO_NOGUARD = false;
+    const real = hh.w.setTimeout, tq = []; hh.w.setTimeout = f => { tq.push(f); return 0; };
+    pick(hh, 1); await hh.wait(5);
+    for (let k = 0; k < 10 && tq.length; k++) { const f = tq.shift(); f(); if (hh.$('#nx') && hh.$('#nx').disabled) break; }
+    const n = hh.$('#nx'); const dis = !!n && n.disabled === true && n.dataset.g === '1';
+    n.disabled = false; n.blur(); n.disabled = true; if (mid) mid(hh);
+    while (tq.length) tq.shift()();
+    hh.w.setTimeout = real; return { hh, dis };
+  };
+  let G = await guarded();
+  check('garde : #nx désactivé par la garde', G.dis);
+  check('garde : réactivé, #nx reprend le focus perdu (blur)', !G.hh.$('#nx').disabled && G.hh.w.document.activeElement === G.hh.$('#nx'), String(G.hh.w.document.activeElement && G.hh.w.document.activeElement.id));
+  G = await guarded(hh => { const o = hh.w.document.createElement('input'); hh.w.document.body.appendChild(o); o.focus(); hh.__o = o; });
+  check('garde : un focus déjà ailleurs n\'est pas volé', G.hh.w.document.activeElement === G.hh.__o && !G.hh.$('#nx').disabled);
 
   // 7b. animationend : seul celui de la carte retire .flash-ok
   h = await mkQ(); { const real = h.w.setTimeout; h.w.setTimeout = () => 0; pick(h, 1); h.w.setTimeout = real; }
