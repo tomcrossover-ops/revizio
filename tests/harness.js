@@ -8,7 +8,7 @@ exports.make = function make({ store, fetchImpl, sw } = {}) {
   if (store) w.localStorage.setItem('revizio.v1', JSON.stringify(store));
   w.fetch = fetchImpl || (async () => { throw new Error('no fetch'); });
   const real = w.setTimeout.bind(w); w.setTimeout = (f, ms, ...a) => real(f, Math.min(ms || 0, 3), ...a);
-  w.REVIZIO_NOGUARD = true; w.confirm = () => true; w.prompt = () => 'Mon paquet';
+  w.REVIZIO_NOGUARD = true; w.REVIZIO_NOSHUFFLE = true; w.confirm = () => true; w.prompt = () => 'Mon paquet';
   w.URL.createObjectURL = () => 'blob:x'; w.HTMLAnchorElement.prototype.click = function () { w.__clicked = this.download; };
   if (sw) Object.defineProperty(w.navigator, 'serviceWorker', { value: sw });
   const code = ['core.js', 'theme.js', 'speech.js', 'ai.js', 'catalog.js', 'learn.js', 'exercise.js', 'cards.js', 'session.js', 'pack.js', 'chapter.js', 'app.js'].map(f => fs.readFileSync(dir + f, 'utf8')).join('\n') +

@@ -22,6 +22,7 @@ const { make, check, done } = require('./harness');
   check('revue 4 : « .5 » / « ,5 » = 0,5', !ok('.5', '5') && !ok(',5', '5') && ok('.5', '0,5') && ok(',5', '0.5'));
   check('revue 5 : deux espaces de milliers', ok('1  400', '1400') && ok('1  400', '1 400'));
   check('revue 6 : « 1.400 » lu 1,4 (documenté)', ok('1.400', '1,4') && !ok('1.400', '1400'));
+  check('prix « 1€25 » lu 1,25', ok('1€25', '1,25') && ok('24 €50', '24,5') && ok('1,25 €', '1,25') && !ok('1€25', '125') && !ok('1€2', '1,25'));
   check('aucune erreur jsdom', h.errors.length === 0, h.errors.join('|'));
   done();
 })();

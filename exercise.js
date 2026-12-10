@@ -56,6 +56,7 @@ const isNumAnswer = s => new RegExp('^' + NUM_RE + '$').test(String(s ?? '').tri
    Point = décimale : « 1.400 » se lit 1,4 (pas 1400). */
 const firstNumber = s => {
   let t = String(s ?? '').replace(/[\u2212\u2013\u2011]/g, '-'); if (t.includes('=')) t = t.slice(t.lastIndexOf('=') + 1);
+  t = t.replace(/(\d)\s*€\s*(\d{1,2})(?!\d)/g, '$1,$2'); // prix écrit « 1€25 » = 1,25
   const re = new RegExp(NUM_RE), m = re.exec(t); if (!m) return null;
   if (/^\s*(\/|÷|×|\*|\+|-|h\b|ou\b|et\b)\s*\d/.test(t.slice(m.index + m[0].length))) return null;
   const n = Number(m[0].replace(/[ \u00a0\u202f]/g, '').replace(',', '.')); return Number.isFinite(n) ? n : null;
@@ -294,9 +295,10 @@ function renderExercise(q, body, done, opts = {}) {
       const inp = body.querySelector('#ans'); wireTyped(inp, body.querySelector('#chk'), fin); inp.focus();
     };
     const drawStep = i => {
-      const s = steps[i], LET = 'ABCDEFGH';
+      const s = steps[i], LET = 'ABCDEFGH', idx = s.choices.map((_, k) => k);
+      const order = window.REVIZIO_NOSHUFFLE ? idx : shuffle(idx); // ordre des choix mélangé à chaque affichage (data-s garde l'indice d'origine) : la position ne trahit pas la bonne réponse
       body.innerHTML = `<div class="muted" id="prog">Étape ${i + 1} / ${total}</div><div class="card"><b>${esc(s.ask)}</b></div>
-        ${s.choices.map((c, k) => `<button type="button" class="choice" data-s="${k}"><span class="lt" aria-hidden="true">${LET[k]}</span><span class="tx">${esc(c)}</span></button>`).join('')}
+        ${order.map((k, n) => `<button type="button" class="choice" data-s="${k}"><span class="lt" aria-hidden="true">${LET[n]}</span><span class="tx">${esc(s.choices[k])}</span></button>`).join('')}
         <div id="fb" class="fb" role="status"></div>`;
       const chs = [...body.querySelectorAll('.choice')];
       chs.forEach(b => b.onclick = () => {
