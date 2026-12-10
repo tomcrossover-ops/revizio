@@ -11,7 +11,7 @@ const { make, check, done } = require('./harness');
   const val = t => Number(digs(t));
   const fmt = (n, dec) => { const s = String(n).padStart(dec + 1, '0'); return dec ? s.slice(0, -dec) + ',' + s.slice(-dec) : s; };
   const inR = (n, lo, hi) => n >= lo && n <= hi;
-  const shapeOk = ex => Array.isArray(ex.terms) && ex.terms.length === 2 && /^[1-9]\d*(,\d+)?$/.test(ex.terms[0]) && /^[1-9]\d*$/.test(ex.terms[1])
+  const shapeOk = ex => Array.isArray(ex.terms) && ex.terms.length === 2 && /^[1-9]\d*(,\d+)?$/.test(ex.terms[0]) && /^[1-9]\d*$/.test(ex.terms[1]) && !/,\d*0$/.test(ex.terms[0])
     && (ex.dec ? ex.terms[0].length - ex.terms[0].indexOf(',') - 1 === ex.dec : !ex.terms[0].includes(','));
   /* retenues de tous les produits partiels, chiffre du multiplicateur par chiffre */
   const carriesOf = (a, b) => {
@@ -48,6 +48,28 @@ const { make, check, done } = require('./harness');
     const opt = all.filter(c => c.kind === 'carry');
     if (!opt.every(c => c.optional === true && /^\d?$/.test(c.expected))) return 'retenue non facultative ou multi-chiffres' + tag;
     if (all.some(c => c.optional && c.kind !== 'carry')) return 'case facultative inattendue' + tag;
+    /* retenues de chaque produit partiel (mc<k>_<pos>) et de la somme (fc<pos>) : colonne, facultatives, valeur réelle */
+    const carryLines = lineOf(g, 'carry'), dA0 = digs(a).split('').reverse().map(Number);
+    if (carryLines.length !== K + (K > 1 ? 1 : 0)) return 'nombre de lignes carry' + tag;
+    for (let k = 0; k < K; k++) {
+      const mk = Number(b[K - 1 - k]); let c = 0;
+      for (let pos = 1; pos < dA0.length; pos++) {
+        c = Math.floor((dA0[pos - 1] * mk + c) / 10);
+        const cc = carryLines[k].cells[g.width - 1 - pos];
+        if (!cc || cc.id !== 'mc' + k + '_' + pos || cc.kind !== 'carry' || !cc.optional || cc.expected !== (c ? String(c) : '')) return `retenue mc${k}_${pos} : ${JSON.stringify(cc)} (attendu ${c})` + tag;
+      }
+      if (real(carryLines[k]).length !== dA0.length - 1) return `cases de la ligne carry ${k}` + tag;
+    }
+    if (K > 1) {
+      const rows = []; for (let k = 0; k < K; k++) rows.push(String(A * Number(b[K - 1 - k]) * 10 ** k).padStart(String(A * val(b)).length, '0').split('').reverse().map(Number));
+      const R = String(A * val(b)).length; let c = 0; const fcl = carryLines[K];
+      for (let pos = 1; pos < R; pos++) {
+        c = Math.floor((rows.reduce((s, r) => s + r[pos - 1], 0) + c) / 10);
+        const cc = fcl.cells[g.width - 1 - pos];
+        if (!cc || cc.id !== 'fc' + pos || cc.kind !== 'carry' || !cc.optional || cc.expected !== (c ? String(c) : '')) return `retenue fc${pos} : ${JSON.stringify(cc)} (attendu ${c})` + tag;
+      }
+      if (real(fcl).length !== R - 1) return 'cases de la ligne fc' + tag;
+    }
     /* signe */
     const terms = lineOf(g, 'term');
     if (terms.length !== 2 || text(terms[0]) !== digs(a) || text(terms[1]) !== '×' + b) return 'lignes de termes' + tag;
@@ -56,7 +78,8 @@ const { make, check, done } = require('./harness');
     if (parts.length !== K) return 'nombre de lignes partielles' + tag;
     for (let k = 0; k < K; k++) {
       const mk = Number(b[K - 1 - k]), cells = real(parts[k]);
-      if (text(parts[k]) !== String(A * mk) + '0'.repeat(k)) return `ligne partielle ${k} : ${text(parts[k])} ≠ ${A * mk}${'0'.repeat(k)}` + tag;
+      const wantPart = mk === 0 ? '0'.repeat(digs(a).length + k) : String(A * mk) + '0'.repeat(k);
+      if (text(parts[k]) !== wantPart) return `ligne partielle ${k} : ${text(parts[k])} ≠ ${wantPart}` + tag;
       const fromRight = cells.slice().reverse();
       for (let j = 0; j < k; j++) { const c = fromRight[j]; if (c.kind !== 'digit' || c.expected !== '0' || c.optional !== false) return `décalage ${k}/${j} non requis ou non nul` + tag; }
       if (k >= 1) {
@@ -64,7 +87,7 @@ const { make, check, done } = require('./harness');
         if (u !== '0' ? alt['shift-zero'] !== u : 'shift-zero' in alt) return `shift-zero ligne ${k} : ${JSON.stringify(alt)} (attendu ${u})` + tag;
         if (fromRight.slice(1, k).some(c => Object.keys(c.alt).length)) return 'alt sur un décalage autre que le premier' + tag;
       }
-      if (cells.length !== String(A * mk).length + k) return 'longueur ligne partielle' + tag;
+      if (cells.length !== wantPart.length) return 'longueur ligne partielle' + tag;
       /* alt des cases de produit : table toujours là, retenue oubliée si retenue entrante */
       const dA = digs(a).split('').reverse().map(Number); let cin = 0;
       for (let i = 0; i < dA.length; i++) {
@@ -116,7 +139,20 @@ const { make, check, done } = require('./harness');
     const rng = lcg(1000 * p + 64); let bp = '', bg = '';
     for (let i = 0; i < 1000; i++) { const ex = genOp('mul', p, rng); bp = bp || props(p, ex); bg = bg || gridProblem(ex); }
     check(`mul P${p} : propriétés du palier sur 1000 tirages`, !bp, bp);
+    let fb = 0; { const r2 = lcg(5000 + p), fbt = T.calcFallback('mul', p).terms.join('|'); for (let i = 0; i < 1000; i++) if (genOp('mul', p, r2).terms.join('|') === fbt) fb++; }
+    check(`mul P${p} : le repli ne sert (quasi) jamais avec un rng normal (${fb}/1000)`, fb <= 10, String(fb));
     check(`mul P${p} : grille = arithmétique, partiels recomposés, décalage, alt, order`, !bg, bg);
+  }
+
+  {
+    const seen3 = new Set(), seen4 = { zero: false, unitsZero: false }, r3 = lcg(333), r4 = lcg(444);
+    for (let i = 0; i < 2000; i++) { seen3.add(genOp('mul', 3, r3).terms[1]); const b = genOp('mul', 4, r4).terms[1]; if (b.includes('0')) seen4.zero = true; if (b.endsWith('0')) seen4.unitsZero = true; }
+    check('mul P3 : multiplicateurs 21, 31… tirés (jamais 11 : une retenue exige un chiffre ≥ 2)', seen3.has('21') && seen3.has('91') && seen3.has('12') && !seen3.has('11') && ![...seen3].some(x => Number(x) % 10 === 0), [...seen3].slice(0, 8).join());
+    check('mul P4 : multiplicateurs avec un 0 (305, 120…) tirés : lignes partielles de zéros couvertes', seen4.zero && seen4.unitsZero);
+  }
+  { // zéro décimal final : refusé par calcOk (via le repli) et jamais tiré
+    let bad = ''; for (let p = 5, i = 0; i < 3000 && !bad; i++) { const r = genOp('mul', p, lcg(i + 9)); if (/,\d*0$/.test(r.terms[0])) bad = r.terms[0]; }
+    check('mul P5 : opérande décimal jamais terminé par un zéro (53,0 / 12,50)', !bad, bad);
   }
 
   /* ---- rng dégénérés ---- */

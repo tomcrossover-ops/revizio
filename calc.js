@@ -71,9 +71,11 @@ function calcBuildMul(rng, p) {
   let lenA, B;
   if (p === 1) { lenA = calcInt(rng, 2, 3); B = [calcInt(rng, 2, 9)]; }
   else if (p === 2) { lenA = calcInt(rng, 3, 4); B = [calcInt(rng, 2, 9)]; }
-  else if (p === 3) { lenA = calcInt(rng, 2, 3); B = [calcInt(rng, 2, 9), calcInt(rng, 1, 9)]; }
-  else if (p === 4) { lenA = calcInt(rng, 3, 4); B = [calcInt(rng, 2, 9)]; for (let i = calcInt(rng, 1, 2); i > 0; i--) B.push(calcInt(rng, 1, 9)); }
+  else if (p === 3) { lenA = calcInt(rng, 2, 3); B = [calcInt(rng, 1, 9), calcInt(rng, 1, 9)]; }
+  else if (p === 4) { lenA = calcInt(rng, 3, 4); const K = calcInt(rng, 2, 3); B = [calcInt(rng, 0, 9)]; for (let i = 1; i < K; i++) B.push(calcInt(rng, i === K - 1 ? 1 : 0, 9)); }
   else { lenA = calcInt(rng, 1, 3) + dec; B = [calcInt(rng, 2, 9)]; }
+  /* une retenue n'existe que si un chiffre du multiplicateur vaut ≥ 2 (11, 101, 110… ne peuvent donc pas être tirés en P3/P4) */
+  if (p >= 3 && B.every(d => d < 2)) B[0] = 2;
   let line = -1;
   if (p >= 2 && p <= 4) { const c = B.map((d, k) => d >= 2 ? k : -1).filter(k => k >= 0); line = c[calcInt(rng, 0, c.length - 1)]; }
   const f = line >= 0 ? calcInt(rng, 0, lenA - 1) : -1, m = line >= 0 ? B[line] : B[0], A = [];
@@ -95,6 +97,7 @@ function calcMulCarries(a, b) {
 function calcOkMul(ex) {
   const t = ex.terms;
   if (!Array.isArray(t) || t.length !== 2 || !/^[1-9]\d*(,\d+)?$/.test(t[0]) || !/^[1-9]\d*$/.test(t[1])) return false;
+  if (/,\d*0$/.test(t[0])) return false; // jamais de zéro décimal final (« 53,0 »)
   const [a, b] = t, ca = t[0].includes(',') ? a.length - a.indexOf(',') - 1 : 0;
   if (ca !== ex.dec) return false;
   const la = calcDigitsStr(a).length, lb = b.length, B = Number(b), n = calcMulCarries(a, b);
