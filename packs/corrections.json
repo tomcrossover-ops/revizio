@@ -335,6 +335,14 @@
   {
    "id": "v335-guides-3e",
    "file": "fixes-guides-3e.json"
+  },
+  {
+   "id": "v339-guides-maths-CM2",
+   "file": "fixes-guides-maths-CM2.json"
+  },
+  {
+   "id": "v339-guides-maths-6e",
+   "file": "fixes-guides-maths-6e.json"
   }
  ]
 }
