@@ -163,7 +163,7 @@ function icsReminder(hour) {
   ].map(icsFold).join('\r\n') + '\r\n';
 }
 /* ---------- Atelier de calcul : normalisation et fusion de db.activity.calc ----------
-   calc[op] = { p: 1..5, r: (0|1)[] ≤ 5, done: entier ≥ 0, m?: true } pour op ∈ add|sub|mul.
+   calc[op] = { p: 1..5, r: (0|1)[] ≤ 4, done: entier ≥ 0, m?: true } pour op ∈ add|sub|mul.
    `m: true` mémorise « palier 5 validé » (p reste 5) ; il n'existe que si p = 5. Liste d'opérations en littéral : migrate tourne avant le chargement de calc.js. */
 function normCalc(c) {
   const out = {};
@@ -172,7 +172,7 @@ function normCalc(c) {
     const e = c[op];
     if (!e || typeof e !== 'object' || Array.isArray(e)) return;
     const p = typeof e.p === 'number' && isFinite(e.p) ? Math.min(5, Math.max(1, Math.trunc(e.p))) : 1;
-    const r = (Array.isArray(e.r) ? e.r : []).filter(x => x === 0 || x === 1).slice(0, 5);
+    const r = (Array.isArray(e.r) ? e.r : []).filter(x => x === 0 || x === 1).slice(0, 4); // une série se réinitialise au 5e exercice : au plus 4 résultats en cours
     const done = typeof e.done === 'number' && isFinite(e.done) ? Math.max(0, Math.floor(e.done)) : 0;
     out[op] = { p, r, done };
     if (p === 5 && e.m === true) out[op].m = true;

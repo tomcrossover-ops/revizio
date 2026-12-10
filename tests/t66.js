@@ -171,5 +171,25 @@ const { make, check, done } = require('./harness');
     const A = await dev(); play(A.t, 'add', [P, P, P, P, P]);
     const old = JSON.parse(J(A.t.backupData())); delete old.activity.calc; A.t.applyBackup(old, 'merge');
     check('fusion d\'une ancienne sauvegarde : palier conservé', A.t.calcState('add').p === 2); }
+  { // une série se réinitialise à 5 : migrate et la fusion plafonnent r à 4 entrées (les 4 premières)
+    const hh = mk(base({ activity: { days: [], calc: { add: { p: 2, r: [1, 0, 1, 1, 1, 1, 0], done: 9 }, sub: { p: 1, r: [1, 1, 1, 1], done: 4 }, mul: { p: 3, r: ['x', 1, 0, null, 1, 0, 1, 1], done: 1 } } } })); await hh.wait(60);
+    const c = hh.t.db.activity.calc;
+    check('migrate : r plafonné à 4 entrées (les premières)', J(c.add.r) === '[1,0,1,1]' && J(c.sub.r) === '[1,1,1,1]' && J(c.mul.r) === '[1,0,1,0]', J(c));
+    check('migrate : plafond de r, calcState cohérent', hh.t.calcState('add').r.length === 4 && hh.t.calcState('mul').r.length === 4);
+    const out = hh.t.mergeCalc({ add: { p: 2, r: [1, 1, 1, 1, 1], done: 3 } }, {}), out2 = hh.t.mergeCalc({}, { add: { p: 2, r: [0, 0, 0, 0, 0, 0], done: 3 } });
+    check('mergeCalc : r plafonné à 4 aussi côté local seul et côté entrant seul', J(out.add.r) === '[1,1,1,1]' && J(out2.add.r) === '[0,0,0,0]', J(out) + J(out2));
+    const hs = mk(); await hs.wait(60); for (let i = 0; i < 4; i++) hs.t.calcFinish('add', 1, true);
+    check('un calcFinish ne laisse jamais plus de 4 résultats en cours', hs.t.calcState('add').r.length === 4 && hs.t.calcFinish('add', 1, true).r.length === 0); }
+  { // égalité totale (même p, même maîtrise, même done) : le local (1er argument) reste, r compris ; le sens de l'appel décide
+    const L = { add: { p: 2, r: [1], done: 5 } }, R = { add: { p: 2, r: [0, 0], done: 5 } };
+    check('mergeCalc égalité : le local garde son r', J(h.t.mergeCalc(L, R).add) === J({ p: 2, r: [1], done: 5 }), J(h.t.mergeCalc(L, R)));
+    check('mergeCalc égalité : sens inversé, l\'autre devient local', J(h.t.mergeCalc(R, L).add) === J({ p: 2, r: [0, 0], done: 5 }), J(h.t.mergeCalc(R, L)));
+    const M = { mul: { p: 5, m: true, r: [], done: 30 } }, N = { mul: { p: 5, m: true, r: [1, 0], done: 30 } };
+    const rr = x => J(x.r) + x.done + x.m;
+    check('mergeCalc égalité (maîtrise) : le local reste', rr(h.t.mergeCalc(M, N).mul) === rr(M.mul) && rr(h.t.mergeCalc(N, M).mul) === rr(N.mul));
+    const res = h.t.mergeCalc(L, R); res.add.r.push(1);
+    check('mergeCalc égalité : résultat indépendant des entrées (pas d\'alias)', J(L.add.r) === '[1]' && J(R.add.r) === '[0,0]');
+    const A = await dev(), B = await dev(); A.t.calcFinish('add', 1, true); B.t.calcFinish('add', 1, false);
+    via(B, A); check('égalité par applyBackup (merge) : l\'appareil local garde sa série', J(A.t.calcState('add').r) === '[1]' && A.t.calcState('add').done === 1, J(A.t.db.activity.calc.add)); }
   done();
 })();

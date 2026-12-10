@@ -1,0 +1,228 @@
+/* Révizio — Atelier de calcul : écrans (hub des paliers, grille posée, pavé numérique, correction, récapitulatif).
+   Dépend de calc.js (genOp, createRun, CALC_MSG, calcState, calcFinish). `gridHtml(grid, run, ui)` est pure : elle ne lit que la grille, l'état du Run et `ui`.
+   Règles d'écran : les cases sont des <button> (aucun champ éditable : le clavier du téléphone ne s'ouvre jamais) ; la bonne valeur d'une case n'est écrite
+   que si `run.state(id)` la donne (juste, ou révélée au second échec) ; rien n'est enregistré avant la fin de l'exercice (calcFinish) ; l'écouteur clavier
+   est retiré dès qu'on quitte l'écran ou qu'on recommence. */
+'use strict';
+
+const ATL_NAMES = { add: 'Addition', sub: 'Soustraction', mul: 'Multiplication' };
+const ATL_ICO = { add: '➕', sub: '➖', mul: '✖️' };
+const ATL_PAL = {
+  add: ['Deux nombres de 3 chiffres, sans retenue', 'Deux nombres de 3 chiffres, avec retenues', 'Nombres jusqu’à 5 chiffres', 'Trois nombres', 'Nombres décimaux'],
+  sub: ['Trois chiffres, sans emprunt', 'Avec emprunts', 'Emprunts en chaîne (zéros)', 'Nombres jusqu’à 6 chiffres', 'Nombres décimaux'],
+  mul: ['Par un chiffre, sans retenue', 'Par un chiffre, avec retenues', 'Par un nombre à 2 chiffres', 'Par un nombre à 2 ou 3 chiffres', 'Nombre décimal par un entier'],
+};
+const ATL_PLACE = ['unités', 'dizaines', 'centaines', 'milliers', 'dizaines de milliers', 'centaines de milliers', 'millions', 'dizaines de millions'];
+const ATL_DEC = ['dixièmes', 'centièmes', 'millièmes', 'dix-millièmes'];
+const ATL_ORD = ['premier', 'deuxième', 'troisième', 'quatrième'];
+const ATL_ORDF = ['première', 'deuxième', 'troisième', 'quatrième', 'cinquième', 'sixième', 'septième', 'huitième', 'neuvième'];
+const ATL_MARK = { ok: '✓', ko: '✗', rev: '!' };
+const atlCap = s => s.charAt(0).toUpperCase() + s.slice(1);
+const atlNum = t => { const [i, d] = String(t).split(','); return i.replace(/\B(?=(\d{3})+$)/g, ' ') + (d !== undefined ? ',' + d : ''); };
+
+/* ---------- Repères de la grille (noms de lignes et de colonnes, pour les libellés) : fonctions pures ---------- */
+function atlInfo(grid) {
+  const n = grid.width; let commaCol = -1, isMul = false;
+  grid.lines.forEach(l => l.cells.forEach((c, i) => { if (c && c.kind === 'given' && c.expected === ',') commaCol = i; if (c && c.id === 'op' && c.expected === '×') isMul = true; }));
+  const dec = commaCol >= 0 ? n - 1 - commaCol : 0, mdec = grid.comma ? grid.comma.after : 0;
+  const colName = col => {
+    let pos = n - 1 - col;
+    if (mdec) return (ATL_ORDF[pos] || 'dernière') + ' colonne en partant de la droite';
+    if (commaCol >= 0 && col < commaCol) pos -= 1;
+    if (dec && pos < dec) return ATL_DEC[dec - pos - 1] || 'décimales';
+    return ATL_PLACE[pos - dec] || 'rang supérieur';
+  };
+  const count = (li, label) => grid.lines.slice(0, li).filter(l => l.label === label).length;
+  const rowName = li => {
+    const line = grid.lines[li], k = count(li, line.label), first = line.cells.find(Boolean), id = first ? first.id : '';
+    switch (line.label) {
+      case 'carry': { const m = /^mc(\d+)_/.exec(id); return m ? 'Retenues du produit par les ' + (ATL_PLACE[+m[1]] || 'rangs suivants') : /^fc/.test(id) ? 'Retenues de la somme des produits' : 'Retenues'; }
+      case 'borrow-top': return 'Emprunts du chiffre du haut';
+      case 'borrow-bottom': return 'Emprunts du chiffre du bas';
+      case 'term': { const withComma = line.cells.some(c => c && c.kind === 'given' && c.expected === ',') || (mdec && k === 0); return (isMul ? ['Multiplicande', 'Multiplicateur'][k] : atlCap(ATL_ORD[k] || 'autre') + ' nombre') + (withComma ? ' (avec une virgule)' : ''); }
+      case 'partial': return grid.lines.filter(l => l.label === 'partial').length === 1 ? 'Résultat' : 'Produit partiel par les ' + (ATL_PLACE[k] || 'rangs suivants');
+      case 'result': return 'Résultat';
+      case 'comma': return 'Place de la virgule';
+      default: return 'Ligne';
+    }
+  };
+  const where = id => {
+    if (id === 'comma') return 'la virgule';
+    for (let li = 0; li < grid.lines.length; li++) { const col = grid.lines[li].cells.findIndex(c => c && c.id === id); if (col >= 0) return colName(col) + ' (' + rowName(li).toLowerCase() + ')'; }
+    return '';
+  };
+  return { n, commaCol, dec, mdec, isMul, colName, rowName, where };
+}
+
+/* ---------- Rendu de la grille (pure) ----------
+   ui = { opt: id de la retenue sélectionnée, hidden: Set d'ids dont la saisie fausse a été effacée (⌫), flash: id de la case qui vient de changer } */
+function gridHtml(grid, run, ui) {
+  ui = ui || {}; const hidden = ui.hidden || new Set(), sel = ui.opt || null;
+  const I = atlInfo(grid), act = run.active(), first = grid.lines.findIndex(l => l.label === 'term');
+  const cols = Array.from({ length: I.n }, (_, i) => i === 0 ? '22px' : i === I.commaCol ? '14px' : 'minmax(0,1fr)').join(' ');
+  const cell = (c, col, li) => {
+    if (!c) return '<span class="cell empty" aria-hidden="true"></span>';
+    if (c.kind === 'given') {
+      const cm = I.mdec && li === first && I.n - 1 - col === I.mdec - 1;
+      return `<span class="cell given${c.id === 'op' ? ' op' : ''}${c.expected === ',' ? ' dot' : ''}${cm ? ' cm' : ''}" data-pos="${I.n - 1 - col}">${cm ? '<span class="sr">virgule avant </span>' : ''}${esc(c.expected)}</span>`;
+    }
+    if (c.kind === 'comma') {
+      const k = Number(String(c.id).slice(2)), s = run.state('comma'), mine = !hidden.has('comma') && s.status !== 'pending' && s.value === String(k);
+      const status = mine ? s.status : 'pending', cls = status === 'ok' ? 'ok' : status === 'wrong' ? 'ko' : status === 'revealed' ? 'rev' : '';
+      const live = !!act && act.kind === 'comma-choice' && !run.done();
+      const word = { ok: ', juste', ko: ', faux', rev: ', corrigé' }[cls] || '';
+      return `<button type="button" class="slot${cls ? ' ' + cls : ''}" data-k="${k}" data-st="${status}"${live ? '' : ' disabled'} aria-label="${esc('Virgule avec ' + k + (k > 1 ? ' chiffres' : ' chiffre') + ' après elle' + word)}"><span class="cmg">,</span>${cls ? `<span class="mk" aria-hidden="true">${ATL_MARK[cls]}</span>` : ''}</button>`;
+    }
+    const opt = !!c.optional, s = run.state(c.id), wasHidden = hidden.has(c.id) && s.status === 'wrong';
+    const status = wasHidden ? 'pending' : s.status, v = status === 'pending' ? '' : esc(s.value);
+    const cls = status === 'ok' ? 'ok' : status === 'wrong' ? 'ko' : status === 'revealed' ? 'rev' : '';
+    const active = !opt && !!act && act.id === c.id, selected = opt && sel === c.id;
+    const disabled = opt ? (status === 'ok' || run.done()) : !active;
+    const name = opt ? (c.kind === 'carry' ? 'Retenue facultative au-dessus des ' + I.colName(col) : 'Emprunt facultatif : ' + (c.kind === 'borrow-top' ? '10 ajouté au chiffre du haut' : '1 ajouté au chiffre du bas') + ', ' + I.colName(col)) : I.rowName(li) + ', ' + I.colName(col);
+    const state = status === 'ok' ? ', juste : ' + s.value : status === 'wrong' ? ', faux : ' + s.value : status === 'revealed' ? ', corrigé : ' + s.value : wasHidden ? ', effacée' : selected ? ', sélectionnée' : active ? ', à remplir' : '';
+    const body = opt ? `<span class="bx"><span class="v">${v}</span></span>` : `<span class="v">${v}</span>`;
+    return `<button type="button" class="cell${opt ? ' opt' : ''}${active ? ' active' : ''}${selected ? ' sel' : ''}${cls ? ' ' + cls : ''}${ui.flash === c.id ? ' fresh' : ''}" data-id="${esc(c.id)}" data-kind="${opt ? 'opt' : esc(c.kind)}" data-st="${status}"${active ? ' aria-current="true"' : ''}${opt ? ` aria-pressed="${selected}"` : ''}${disabled ? ' disabled' : ''} aria-label="${esc(name + state)}">${body}${cls ? `<span class="mk" aria-hidden="true">${ATL_MARK[cls]}</span>` : ''}</button>`;
+  };
+  const rows = grid.lines.map((line, li) => `<div class="crow" role="group" data-line="${line.label}" aria-label="${esc(I.rowName(li))}">${line.cells.map((c, col) => cell(c, col, li)).join('')}</div>`).join('');
+  return `<div class="cgrid${I.n >= 6 ? ' dense' : ''}${I.n >= 8 ? ' tight' : ''}${sel ? ' optmode' : ''}" data-n="${I.n}" style="--n:${I.n};--cols:${cols}">${rows}</div>`;
+}
+
+/* ---------- État de l'écran ---------- */
+let atlCur = null, atlOff = null;
+const atelierCurrent = () => atlCur ? { op: atlCur.op, p: atlCur.p, ex: atlCur.ex, run: atlCur.run, finished: atlCur.finished } : null;
+function atlStop() { const f = atlOff; atlOff = null; atlCur = null; if (f) f(); }
+window.addEventListener('hashchange', atlStop); // quitter l'écran (changement de route) : écouteur clavier retiré, rien n'est enregistré
+
+/* ---------- Hub ---------- */
+function viewAtelier() {
+  atlStop();
+  const card = op => {
+    const st = calcState(op), n = Math.min(st.r.length, CALC_SERIES);
+    const pals = [1, 2, 3, 4, 5].map(i => {
+      const unlocked = i <= st.p, valid = i < st.p || (i === CALC_MAXP && st.mastered);
+      return unlocked
+        ? `<li><a class="pl${valid ? ' done' : ''}${i === st.p ? ' now' : ''}" href="#/calcul/${op}/${i}" aria-label="${esc('Rejouer le palier ' + i + (valid ? ', maîtrisé' : '') + ' : ' + ATL_PAL[op][i - 1])}">P${i}${valid ? ' <span class="md">Maîtrisé ✔</span>' : ''}</a></li>`
+        : `<li><span class="pl lock">P${i}<span class="sr"> verrouillé</span></span></li>`;
+    }).join('');
+    return `<section class="card atelier-op" data-op="${op}" aria-label="${ATL_NAMES[op]}">
+      <div class="row between"><b class="opname"><span aria-hidden="true">${ATL_ICO[op]}</span> ${ATL_NAMES[op]}</b><span class="chip">${st.mastered ? 'Maîtrisée ✔' : 'Palier ' + st.p + ' sur ' + CALC_MAXP}</span></div>
+      <p class="pdesc muted">${esc(ATL_PAL[op][st.p - 1])}</p>
+      <div class="serie"><div class="qbar" role="progressbar" aria-label="Série en cours" aria-valuemin="0" aria-valuemax="${CALC_SERIES}" aria-valuenow="${n}"><i style="width:${n / CALC_SERIES * 100}%"></i></div><span class="muted">${n} / ${CALC_SERIES}</span></div>
+      <ol class="pals" aria-label="Paliers">${pals}</ol>
+      <a class="btn" href="#/calcul/${op}">Commencer</a>
+    </section>`;
+  };
+  $app.innerHTML = `
+    <h1>Atelier de calcul</h1>
+    <div class="atl-intro"><span class="empty-art" aria-hidden="true">${mascot('content', 64, { decorative: true })}</span><p class="muted">Pose l’opération en colonnes, chiffre par chiffre. Réussis ${CALC_PASS} exercices sur ${CALC_SERIES} sans erreur pour passer au palier suivant.</p></div>
+    ${CALC_OPS.map(card).join('')}`;
+}
+
+/* ---------- Exercice ---------- */
+function viewAtelierRun(op, pArg) {
+  atlStop();
+  const st = CALC_OPS.includes(op) ? calcState(op) : null, pinned = pArg === undefined || pArg === null ? undefined : Number(pArg);
+  if (!st || (pinned !== undefined && (!Number.isInteger(pinned) || pinned < 1 || pinned > st.p))) { location.replace('#/calcul'); return; } // palier inconnu ou pas encore débloqué
+  atlStart(op, pinned);
+}
+
+function atlStart(op, pinned) {
+  atlStop();
+  const p = pinned !== undefined ? pinned : calcState(op).p, ex = genOp(op, p), run = createRun(ex), st0 = calcState(op);
+  const inst = { op, p, pinned, ex, run, finished: false, opt: null, hidden: new Set(), flash: null, msg: '', root: null };
+  const sym = { add: ' + ', sub: ' − ', mul: ' × ' }[op];
+  const keys = '123456789'.split('').map(d => `<button type="button" class="key" data-k="${d}">${d}</button>`).join('') + '<span aria-hidden="true"></span><button type="button" class="key" data-k="0">0</button><button type="button" class="key back ghost" data-k="back" aria-label="Effacer">⌫</button>';
+  $app.innerHTML = `
+    <div class="atelier-run" id="arun">
+      <div class="qtop"><button type="button" class="ghost quit" aria-label="Quitter" data-quit="#/calcul" data-msg="Quitter ? Cet exercice ne sera pas compté.">✕</button><h1 class="atl-title">${ATL_NAMES[op]} · palier ${p}</h1><span class="chip atl-series">${pinned !== undefined && pinned !== st0.p ? 'Rejeu' : 'Série ' + st0.r.length + ' / ' + CALC_SERIES}</span></div>
+      <p class="stmt">Pose et calcule : <b>${ex.terms.map(atlNum).join(sym)}</b></p>
+      <div class="card cgridwrap" id="cgridwrap"><div id="cgrid"></div></div>
+      <p class="muted atl-hint">Les petites cases (retenues, emprunts) sont facultatives : touche-en une pour y écrire.</p>
+      <div id="cmsg" class="cmsg" role="status" aria-live="polite"></div>
+      <div class="padwrap" id="cpadwrap"><div class="pad" role="group" aria-label="Pavé numérique">${keys}</div></div>
+    </div>`;
+  inst.root = document.getElementById('arun');
+  atlCur = inst;
+  const paint = () => {
+    if (atlCur !== inst) return;
+    inst.root.querySelector('#cgrid').innerHTML = gridHtml(run.grid, run, inst);
+    inst.root.querySelector('#cmsg').textContent = inst.msg;
+    const a = inst.root.querySelector('.cell.active, .slot:not(:disabled)');
+    if (a && typeof a.scrollIntoView === 'function') { try { a.scrollIntoView({ block: 'nearest' }); } catch (e) { /* facultatif */ } }
+  };
+  const press = d => {
+    if (atlCur !== inst || inst.finished || !/^\d$/.test(String(d))) return;
+    let r, id;
+    if (inst.opt) { id = inst.opt; inst.opt = null; r = run.typeOptional(id, d); }
+    else {
+      const a = run.active(); if (!a) return;
+      if (a.kind === 'comma-choice') { if (+d < 1 || +d > a.slots) return; } // seules les positions proposées comptent (0 ou hors plage : pas une erreur)
+      id = a.id; r = run.type(d);
+    }
+    if (r.status === 'ignored') return;
+    inst.hidden.delete(id); inst.flash = id;
+    const optional = id !== 'comma' && !run.grid.order.some(c => c.id === id);
+    inst.msg = r.status === 'wrong' ? r.msg + (optional ? ' Cette petite case est facultative : tu peux l’effacer ou continuer.' : ' Essaie encore.') : r.status === 'revealed' ? r.msg + ' La bonne valeur est affichée, on continue.' : '';
+    paint();
+    if (run.done()) finish();
+  };
+  const erase = () => {
+    if (atlCur !== inst || inst.finished) return;
+    const a = run.active(), id = inst.opt || (a ? a.id : null); inst.opt = null;
+    if (id && run.state(id).status === 'wrong') inst.hidden.add(id);
+    inst.flash = null; paint();
+  };
+  const onKey = e => {
+    if (atlCur !== inst || !inst.root.isConnected) { document.removeEventListener('keydown', onKey); return; }
+    if (inst.finished || e.repeat || e.isComposing || e.ctrlKey || e.metaKey || e.altKey || document.body.classList.contains('chest-open')) return;
+    const t = e.target; if (t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable)) return;
+    if (/^\d$/.test(e.key)) { e.preventDefault(); press(e.key); }
+    else if (e.key === 'Backspace') { e.preventDefault(); erase(); }
+  };
+  document.addEventListener('keydown', onKey);
+  atlOff = () => document.removeEventListener('keydown', onKey);
+  inst.root.addEventListener('click', e => {
+    if (atlCur !== inst) return; // exercice périmé (déjà quitté ou remplacé)
+    const b = e.target && e.target.closest ? e.target.closest('button') : null; if (!b || !inst.root.contains(b) || b.disabled) return;
+    if (b.id === 'cnext') { if (inst.finished) atlStart(op, pinned); return; }
+    if (b.classList.contains('key')) { if (b.dataset.k === 'back') erase(); else press(b.dataset.k); return; }
+    if (b.classList.contains('slot')) { press(b.dataset.k); return; }
+    if (b.classList.contains('cell') && !inst.finished) {
+      if (b.classList.contains('opt')) { inst.opt = inst.opt === b.dataset.id ? null : b.dataset.id; inst.flash = null; paint(); const f = inst.root.querySelector('.cell[data-id="' + b.dataset.id + '"]'); if (f && f.focus) f.focus({ preventScroll: true }); }
+      else if (inst.opt) { inst.opt = null; paint(); }
+    }
+  });
+  const finish = () => {
+    inst.finished = true; if (atlOff) atlOff();
+    const res = run.result(), before = calcState(op), series = pinned === undefined || p === before.p;
+    let fin;
+    try { fin = calcFinish(op, p, res.ok); } catch (e) { toast('Cet exercice ne peut plus être enregistré.'); location.hash = '#/calcul'; return; }
+    const after = calcState(op);
+    const good = before.r.reduce((a, b) => a + b, 0) + (res.ok ? 1 : 0);
+    const note = fin.series === 'passed' ? (after.mastered ? 'Palier ' + CALC_MAXP + ' validé : l’opération est maîtrisée !' : 'Palier ' + fin.p + ' débloqué !')
+      : fin.series === 'failed' ? 'Série terminée : ' + good + ' sur ' + CALC_SERIES + ' (il en faut ' + CALC_PASS + ' pour passer). On repart de zéro sur ce palier.'
+      : series ? 'Série : ' + fin.r.length + ' / ' + CALC_SERIES : 'Rejeu du palier ' + p + ' : ta série en cours n’est pas modifiée.';
+    const I = atlInfo(run.grid), groups = {};
+    res.errors.forEach(e => { (groups[e.code] || (groups[e.code] = [])).push(I.where(e.cellId)); });
+    const errs = Object.keys(groups).map(code => `<li>${esc(CALC_MSG[code] || CALC_MSG.generic)} <span class="muted">${esc([...new Set(groups[code].filter(Boolean))].join(' ; '))}</span></li>`).join('');
+    const sum = document.createElement('section');
+    sum.id = 'csum'; sum.className = 'card csum'; sum.dataset.result = res.ok ? 'ok' : 'ko'; sum.tabIndex = -1;
+    sum.innerHTML = `<div class="csum-head"><span aria-hidden="true">${mascot(res.ok ? 'fete' : 'content', 64, { decorative: true })}</span><div><h2>${res.ok ? 'Exercice réussi !' : 'Exercice terminé'}</h2><p class="muted">${res.ok ? esc(mascotLine('bravo')) : 'Chaque erreur repérée t’aide à progresser.'}</p></div></div>
+      <p>Résultat : <b>${esc(atlNum(run.grid.answer))}</b>${res.ok ? ` <span class="chip">+${XP_GAIN.quizOk} XP</span>` : ''}</p>
+      ${errs ? `<h3>Ce qu’on a repéré</h3><ul class="errs">${errs}</ul>` : ''}
+      <p class="series"><b>${esc(note)}</b></p>
+      <div class="row"><button type="button" class="btn" id="cnext">Un autre</button><a class="btn ghost" href="#/calcul">Retour à l’Atelier</a></div>`;
+    inst.flash = null; inst.msg = ''; paint();
+    const pad = inst.root.querySelector('#cpadwrap'); if (pad) pad.replaceWith(sum);
+    const quit = inst.root.querySelector('.quit'); if (quit) quit.hidden = true;
+    if (res.ok) {
+      sfx('good');
+      const w = inst.root.querySelector('#cgridwrap');
+      if (w) { const off = () => { w.classList.remove('flash-ok'); w.removeEventListener('animationend', onEnd); }, onEnd = ev => { if (ev.target === w) off(); }; w.classList.add('flash-ok'); w.addEventListener('animationend', onEnd); setTimeout(off, 900); }
+    }
+    if (fin.series === 'passed') confetti(inst.root);
+    if (sum.focus) sum.focus({ preventScroll: true });
+    if (sum.scrollIntoView) { try { sum.scrollIntoView({ block: 'nearest' }); } catch (e) { /* facultatif */ } }
+  };
+  paint();
+}
