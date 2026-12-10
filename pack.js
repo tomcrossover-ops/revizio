@@ -64,7 +64,7 @@ async function viewPackChapter(file, idx) {
   $app.innerHTML = '<p class="muted"><span class="spinner"></span> Préparation du chapitre…</p>';
   try {
     const data = await fetchPack(file), res = importPack(data, [+idx]);
-    if (res.added) await replayFixes();
+    if (res.added) replayFixes();
     const c = res.courses[0] || db.courses.find(x => data.courses[+idx] && sameChapter(x, data.courses[+idx]));
     if (!c) throw new Error('Chapitre introuvable dans ce pack.');
     toast(res.added ? 'Chapitre prêt, sans IA ⚡' : 'Ce chapitre est déjà là.'); location.hash = '#/course/' + c.id;
@@ -75,7 +75,7 @@ async function importReadyChapters(level, subject) {
   const idx = (await loadPackIndex()).filter(p => p.level === level && p.subject === subject);
   const tot = { added: 0, skipped: 0, invalid: 0, cards: 0, courses: [] };
   for (const p of idx) { const r = importPack(await fetchPack(p.file)); ['added', 'skipped', 'invalid', 'cards'].forEach(k => { tot[k] += r[k]; }); tot.courses.push(...r.courses); }
-  if (tot.added) await replayFixes();
+  if (tot.added) replayFixes();
   return tot;
 }
 /* Ajout automatique des chapitres prêts d'une matière (sans clic). Un chapitre déjà traité n'est jamais rajouté
@@ -92,7 +92,7 @@ async function autoImportReady(level, subject) {
     only.forEach(i => seen.add(p.chapters[i]));
   }
   done[key] = [...seen]; save();
-  if (tot.added) await replayFixes();
+  if (tot.added) replayFixes();
   return tot;
 }
 /* Chapitres de langue déjà importés avant les exercices d'écoute : on leur ajoute (une seule fois) les questions d'écoute / dictée /
@@ -215,7 +215,7 @@ async function packSettingsHtml() {
 function bindPackSettings(idx) {
   document.querySelectorAll('[data-pk]').forEach(b => b.onclick = async () => {
     b.disabled = true;
-    try { const r = importPack(await fetchPack(idx[+b.dataset.pk].file)); if (r.added) await replayFixes(); toast(packMsg(r)); b.textContent = r.added ? '✔ Ajouté' : 'Déjà là'; }
+    try { const r = importPack(await fetchPack(idx[+b.dataset.pk].file)); if (r.added) replayFixes(); toast(packMsg(r)); b.textContent = r.added ? '✔ Ajouté' : 'Déjà là'; }
     catch (e) { toast(e.message); b.disabled = false; }
   });
 }

@@ -808,7 +808,7 @@ function viewSettings() {
     const tot = { added: 0, skipped: 0, invalid: 0, cards: 0 };
     try {
       for (const f of ev.target.files) { const r = importPack(JSON.parse(await f.text())); ['added', 'skipped', 'invalid', 'cards'].forEach(k => { tot[k] += r[k]; }); }
-      if (tot.added) await replayFixes();
+      if (tot.added) replayFixes();
       toast(packMsg(tot));
     } catch (e) { toast(e.message && !/JSON/.test(e.message) ? e.message : 'Fichier invalide.'); }
     ev.target.value = '';
