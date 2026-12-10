@@ -87,3 +87,21 @@ function mascotLine(kind) {
   const l = MASCOT_LINES[Object.prototype.hasOwnProperty.call(MASCOT_LINES, kind) ? kind : 'accueil'];
   return l[Math.floor(Math.random() * l.length)];
 }
+
+/* Compteur animé : le texte final est TOUJOURS posé d'abord (lecteurs d'écran, reduce, tests) ; l'animation 0 → to n'est qu'un habillage, jouée sous no-preference seulement. */
+function motionOk() { try { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: no-preference)').matches); } catch (e) { return false; } }
+function countUp(el, to, ms = 700) {
+  if (!el || typeof to !== 'number' || !Number.isInteger(to) || to < 0) return; // non fini, négatif, décimal : texte inchangé
+  if (el.dataset.cu && el.dataset.cu !== String(to)) delete el.dataset.cu; // autre valeur demandée : l'ancienne animation s'arrête
+  el.textContent = String(to);
+  if (to === 0 || el.dataset.cu || !el.isConnected || !motionOk() || typeof window.requestAnimationFrame !== 'function') return;
+  const key = el.dataset.cu = String(to); let t0 = null;
+  const tick = ts => {
+    if (!el.isConnected || el.dataset.cu !== key) return; // détaché ou remplacé : on ne touche plus à rien
+    if (t0 === null) t0 = ts;
+    const k = Math.min(1, (ts - t0) / ms);
+    el.textContent = String(k >= 1 ? to : Math.floor(to * (1 - Math.pow(1 - k, 3))));
+    if (k < 1) window.requestAnimationFrame(tick);
+  };
+  window.requestAnimationFrame(tick); // le texte final reste en place jusqu'au premier tick (avant peinture)
+}

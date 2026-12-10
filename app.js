@@ -90,6 +90,8 @@ function subjectGrid() {
 /* ---------- Fiche du joueur : niveau, rang, XP, stats, quête du jour ---------- */
 function statusHtml() {
   const p = playerStats(), q = questState(), goal = dailyGoal();
+  const xgrow = !!xpShown && p.level >= xpShown.level && (p.level > xpShown.level || p.pct > xpShown.pct) && motionOk(), xfrom = xgrow ? (p.level > xpShown.level ? 0 : xpShown.pct) : p.pct;
+  xpShown = { level: p.level, pct: p.pct };
   const bar = (v, max) => `<span class="qbar"><i style="width:${Math.min(100, Math.round(v / max * 100))}%"></i></span>`;
   return `<section class="card status" aria-label="${esc(tx('status_title'))}">
       <div class="st-head">
@@ -97,7 +99,7 @@ function statusHtml() {
         <div class="st-id"><b>${esc(db.settings.name || tx('title_name'))}</b><small>${esc(tx('title_name'))}</small></div>
         <div class="st-rank" title="Rang">${p.rank}</div>
       </div>
-      <div class="st-lv"><b>Niv. ${p.level}</b><span class="xpbar" role="progressbar" aria-valuenow="${p.pct}" aria-valuemin="0" aria-valuemax="100"><i style="width:${p.pct}%"></i></span><small>${p.into}/${p.need} XP</small></div>
+      <div class="st-lv"><b>Niv. ${p.level}</b><span class="xpbar" role="progressbar" aria-valuenow="${p.pct}" aria-valuemin="0" aria-valuemax="100"><i style="width:${xfrom}%"${xgrow ? ` data-wto="${p.pct}"` : ''}></i></span><small>${p.into}/${p.need} XP</small></div>
       <div class="st-stats">
         <span><small>Mémoire</small><b>${p.memoire}</b></span>
         <span><small>Savoir</small><b>${p.savoir}</b></span>
@@ -113,14 +115,17 @@ function statusHtml() {
 /* ---------- Habitude quotidienne : anneau d'objectif, ligue, collection, coffre ---------- */
 const NBSP = '\u00a0';
 let ringLast = null; // dernier rendu de l'anneau (mémoire de session) : l'animation ne se joue qu'à l'atteinte de l'objectif
+let ringShown = null, xpShown = null; // dernières valeurs affichées (mémoire de session, jamais dans db) : l'anneau et la barre ne s'animent qu'après une réponse/séance, pas à chaque ouverture
 function goalRingHtml() {
   const q = questState(), goal = dailyGoal(), n = Math.min(q.n, goal), pct = Math.round(n / goal * 100), left = goal - n;
+  const grew = !!ringShown && ringShown.day === q.date && n > ringShown.n && motionOk(), fromPct = grew ? Math.round(ringShown.n / goal * 100) : pct;
+  ringShown = { day: q.date, n };
   const pop = q.done && !!ringLast && ringLast.day === q.date && !ringLast.done; ringLast = { day: q.date, done: q.done };
   const p = playerStats(), L = leagueState(), jk = Math.floor(fin(db.activity.jokers)), s = streak();
   const sleepy = !q.done && reminderDue(); // fin de journée, série en jeu : mascotte endormie, sans écriture
   const sub = q.done ? `Objectif atteint ✔ +${XP_GAIN.quest}${NBSP}XP` : `Plus que ${left} réponse${left > 1 ? 's' : ''} pour ouvrir ton coffre 🎁`;
   return `<section class="card goal${q.done ? ' done' : ''}${pop ? ' pop' : ''}" aria-label="Mon objectif du jour">
-    <div class="goalring"><div class="ring" role="progressbar" aria-label="${esc(tx('quest_title'))}" aria-valuemin="0" aria-valuemax="${goal}" aria-valuenow="${n}" aria-valuetext="${n} réponse${n > 1 ? 's' : ''} sur ${goal}" style="--p:${pct}"><span class="ring-in"><b>${n}</b> <small>/ ${goal}</small></span></div></div>
+    <div class="goalring"><div class="ring" role="progressbar" aria-label="${esc(tx('quest_title'))}" aria-valuemin="0" aria-valuemax="${goal}" aria-valuenow="${n}" aria-valuetext="${n} réponse${n > 1 ? 's' : ''} sur ${goal}" style="--p:${fromPct}"${grew ? ` data-pto="${pct}"` : ''}><span class="ring-in"><b${grew ? ' data-cu-to="' + n + '"' : ''}>${n}</b> <small>/ ${goal}</small></span></div></div>
     <div class="goal-body">
       <b class="goal-title">${esc(tx('quest_title'))}</b>
       <span class="goal-sub">${esc(sub)}</span>
@@ -257,6 +262,13 @@ async function remindNotify(now = new Date()) { // jamais de demande de permissi
     return ok;
   } finally { remindBusy = false; }
 }
+/* Après un rendu : lance compteur, anneau et barre vers leur valeur finale (déjà exacte dans le DOM pour les textes). Aucun effet sans data-* (donc jamais sous reduce). */
+function playGame(root) {
+  if (!root || !root.querySelectorAll) return;
+  root.querySelectorAll('[data-cu-to]').forEach(b => { countUp(b, parseInt(b.dataset.cuTo, 10)); b.removeAttribute('data-cu-to'); });
+  root.querySelectorAll('.ring[data-pto]').forEach(r => { const to = r.dataset.pto; r.removeAttribute('data-pto'); void r.offsetWidth; if (r.isConnected) r.style.setProperty('--p', to); });
+  root.querySelectorAll('.xpbar > i[data-wto]').forEach(i => { const to = i.dataset.wto; i.removeAttribute('data-wto'); void i.offsetWidth; if (i.isConnected) i.style.width = to + '%'; });
+}
 function viewHome() {
   const hello = db.settings.name ? `Salut ${esc(db.settings.name)} ${esc(db.settings.avatar || '🥷')}` : `${esc(tx('hello_new'))} ${esc(db.settings.avatar || '🥷')}`;
   const n = nextStep(), sj = homeSubjectKeys(), total = db.cards.length;
@@ -275,6 +287,7 @@ function viewHome() {
       <a class="card tile" href="#/courses"><span class="ico">📚</span><b>Mes cours</b><span class="muted">${db.courses.length} cours</span></a>
       <a class="card tile" href="#/library"><span class="ico">🗂️</span><b>Mes cartes</b><span class="muted">${total} carte${total > 1 ? 's' : ''}</span></a>
     </div>`;
+  playGame($app);
   if (wkend) ackLeague();
   const rmLater = document.getElementById('rmLater');
   if (rmLater) rmLater.onclick = () => { db.settings.remindSnooze = today(); save(); viewHome(); };
@@ -320,6 +333,7 @@ function viewProgress() {
     ${collectionHtml()}
     ${progressBySubject()}
     ${(() => { const b = computeBadges(), n = b.filter(x => x.got).length; return `<h2>${esc(tx('badges_title'))} <span class="muted">${n}/${b.length}</span></h2><div class="card badges">${b.map(x => `<span class="badge${x.got ? ' got' : ''}" title="${x.got ? 'Obtenu' : 'À débloquer'}"><span>${x.ico}</span><span><b>${esc(x.label)}</b><small>${esc(x.desc)}</small></span></span>`).join('')}</div>`; })()}`;
+  playGame($app);
   ackLeague();
 }
 /* ---------- Bibliothèque de cours ---------- */
@@ -656,7 +670,7 @@ function viewQuiz(id, mode) {
     $app.innerHTML = `
       ${mini ? '' : backLink(back, 'Chapitre')}
       <h1>${mini ? 'Bilan' : mode === 'weak' ? 'Quiz ciblé terminé' : mode === 'missed' ? 'Questions ratées : bilan' : 'Bilan de compétence'}</h1>
-      <div class="card endhero"><div class="score">${score}/${qs.length}</div><div class="endstats"><span class="chip endxp">+${xpGain} XP</span><span class="chip endacc">Précision ${pct} %</span></div><p style="text-align:center">${msg}</p></div>
+      <div class="card endhero"><div class="score">${score}/${qs.length}</div><div class="endstats"><span class="chip endxp">+<span class="cu" data-cu-to="${xpGain}">${xpGain}</span> XP</span><span class="chip endacc">Précision ${pct} %</span></div><p style="text-align:center">${msg}</p></div>
       ${!mini && !mode && pct === 100 ? '<div class="card">👑 <b>Chapitre validé !</b> Bilan réussi à 100 % : ce chapitre est considéré comme maîtrisé.</div>' : ''}
       <div class="card"><b>${reco}</b></div>
       ${made ? `<div class="card">🃏 <b>${plural(made, 'flashcard')} créée${made > 1 ? 's' : ''}</b> à partir de tes erreurs. Elles reviendront dans tes révisions.</div>` : ''}
@@ -672,6 +686,7 @@ function viewQuiz(id, mode) {
       </div>
       <a class="btn ghost" href="${back}">${mini ? 'Retour' : 'Retour au chapitre'}</a>
       <div id="errs" hidden>${wrong.map(q => `<div class="card"><b>${qHtml(q)}</b><div class="muted">Réponse : ${esc(answerText(q))}</div>${q.explanation ? `<div class="explain">${esc(q.explanation)}</div>` : ''}${q.pitfall ? `<div class="explain"><b>Erreur fréquente :</b> ${esc(q.pitfall)}</div>` : ''}</div>`).join('')}</div>`;
+    if (motionOk()) playGame($app); // +X XP : compteur ; le texte final est déjà dans le DOM
     if (pct >= 50) { confetti($app); sfx('end'); }
     const se = document.getElementById('seeErr');
     if (se) se.onclick = () => { const e = document.getElementById('errs'); e.hidden = !e.hidden; if (!e.hidden && e.scrollIntoView) e.scrollIntoView({ behavior: 'smooth' }); };
