@@ -72,7 +72,7 @@ const empty = lvl => ({ v: 2, settings: { level: lvl, apiKey: '', name: 'Léo', 
       T.db.courses.push({ id: 'fr', origin: 'pack', subject: 'francais', level: lvl, catalogTitle: 'Les quatre opérations', title: 'Les quatre opérations', lesson: [], questions: [{ id: 'f1', type: 'short', q: 'Autre matière', answer: 'x', explanation: '' }] });
       T.db.settings.guidesDone = [];
       const before = JSON.stringify(T.db.courses.filter(c => c.id === 'fr'));
-      const n = await T.applyCorrections();
+      await T.applyCorrections(); const n = nGuides(mine(h)); // importPack rejoue tous les lots : on compte les guides maths
       const ok = items.every(it => { const c = mine(h).find(x => x.catalogTitle === it.catalogTitle); return c && c.questions.some(q => q.type === 'guide' && q.q === it.question.q && q.steps.length === it.question.steps.length && q.answer === String(it.question.answer)); });
       check(lvl + ' : guides ajoutés au bon chapitre maths', ok && n === items.length && nGuides(mine(h)) === items.length, n + '/' + items.length);
       check(lvl + ' : autre matière non touchée', JSON.stringify(T.db.courses.filter(c => c.id === 'fr')) === before);
@@ -88,7 +88,7 @@ const empty = lvl => ({ v: 2, settings: { level: lvl, apiKey: '', name: 'Léo', 
       const titles = new Set(items.map(i => i.catalogTitle));
       T.importPack({ ...pack, courses: pack.courses.filter(c => !titles.has(c.catalogTitle)) });
       const nc = T.db.courses.length; T.db.settings.guidesDone = [];
-      const n = await T.applyCorrections();
+      await T.applyCorrections(); const n = nGuides(T.db.courses);
       check(lvl + ' : chapitre non installé ignoré (aucun cours créé, 0 ajout)', n === 0 && T.db.courses.length === nc && nGuides(T.db.courses) === 0, n + '/' + T.db.courses.length + '/' + nc);
     }
     // 3) import tardif : lots appliqués sur base vide, puis chapitres qui arrivent (restauration fusionnée : remet guidesDone à zéro)
@@ -100,11 +100,7 @@ const empty = lvl => ({ v: 2, settings: { level: lvl, apiKey: '', name: 'Léo', 
       T.importPack({ ...pack, courses: rest });
       await T.applyCorrections();
       check(lvl + ' : chapitres déjà là : aucun guide tant que le chapitre visé manque', nGuides(mine(h)) === 0);
-      T.importPack({ ...pack, courses: [late] }); // import tardif du chapitre visé : le lot est déjà marqué fait
-      const viaPack = nGuides(mine(h)) + (await T.applyCorrections());
-      console.log(lvl + ' : import tardif par importPack seul -> ' + viaPack + ' guide(s) (lot déjà marqué fait)');
-      const t = T.db.courses.find(c => c.catalogTitle === late.catalogTitle && c.origin === 'pack'); T.db.courses = T.db.courses.filter(c => c !== t);
-      T.applyBackup({ courses: [{ ...JSON.parse(JSON.stringify(t)), id: 'zz' }] }, 'merge'); // chapitre qui arrive par restauration : remet guidesDone à zéro
+      T.importPack({ ...pack, courses: [late] }); // import tardif du chapitre visé : importPack remet les lots à zéro, applyCorrections les rejoue
       await T.applyCorrections();
       check(lvl + ' : import tardif reçoit les guides', nGuides(mine(h)) === items.length, nGuides(mine(h)) + '/' + items.length);
     }

@@ -35,9 +35,11 @@ function importPack(data, only) {
     db.courses.push(r.course); db.cards.push(...r.cards);
     res.added++; res.cards += r.cards.length; res.courses.push(r.course);
   });
-  if (res.added) save();
+  if (res.added) { db.settings.fixesDone = []; db.settings.hintsDone = []; db.settings.guidesDone = []; save(); } // nouveau chapitre : on rejoue les lots de contenu (comme applyBackup) ; l'appelant lance replayFixes()
   return res;
 }
+/* Rejoue les corrections et lots de contenu après un import (sans effet si déjà à jour ; hors ligne : réessayé au prochain démarrage) */
+const replayFixes = () => applyCorrections().catch(() => 0);
 const packMsg = r => `${r.added ? `${r.added} chapitre${r.added > 1 ? 's' : ''} ajouté${r.added > 1 ? 's' : ''} (${r.cards} cartes)` : 'Rien de nouveau'}${r.skipped ? ` · ${r.skipped} déjà présent${r.skipped > 1 ? 's' : ''}` : ''}${r.invalid ? ` · ${r.invalid} ignoré${r.invalid > 1 ? 's' : ''}` : ''}`;
 
 /* Packs fournis avec l'appli (dossier packs/) */
@@ -62,6 +64,7 @@ async function viewPackChapter(file, idx) {
   $app.innerHTML = '<p class="muted"><span class="spinner"></span> Préparation du chapitre…</p>';
   try {
     const data = await fetchPack(file), res = importPack(data, [+idx]);
+    if (res.added) await replayFixes();
     const c = res.courses[0] || db.courses.find(x => data.courses[+idx] && sameChapter(x, data.courses[+idx]));
     if (!c) throw new Error('Chapitre introuvable dans ce pack.');
     toast(res.added ? 'Chapitre prêt, sans IA ⚡' : 'Ce chapitre est déjà là.'); location.hash = '#/course/' + c.id;
@@ -72,6 +75,7 @@ async function importReadyChapters(level, subject) {
   const idx = (await loadPackIndex()).filter(p => p.level === level && p.subject === subject);
   const tot = { added: 0, skipped: 0, invalid: 0, cards: 0, courses: [] };
   for (const p of idx) { const r = importPack(await fetchPack(p.file)); ['added', 'skipped', 'invalid', 'cards'].forEach(k => { tot[k] += r[k]; }); tot.courses.push(...r.courses); }
+  if (tot.added) await replayFixes();
   return tot;
 }
 /* Ajout automatique des chapitres prêts d'une matière (sans clic). Un chapitre déjà traité n'est jamais rajouté
@@ -88,6 +92,7 @@ async function autoImportReady(level, subject) {
     only.forEach(i => seen.add(p.chapters[i]));
   }
   done[key] = [...seen]; save();
+  if (tot.added) await replayFixes();
   return tot;
 }
 /* Chapitres de langue déjà importés avant les exercices d'écoute : on leur ajoute (une seule fois) les questions d'écoute / dictée /
@@ -210,7 +215,7 @@ async function packSettingsHtml() {
 function bindPackSettings(idx) {
   document.querySelectorAll('[data-pk]').forEach(b => b.onclick = async () => {
     b.disabled = true;
-    try { const r = importPack(await fetchPack(idx[+b.dataset.pk].file)); toast(packMsg(r)); b.textContent = r.added ? '✔ Ajouté' : 'Déjà là'; }
+    try { const r = importPack(await fetchPack(idx[+b.dataset.pk].file)); if (r.added) await replayFixes(); toast(packMsg(r)); b.textContent = r.added ? '✔ Ajouté' : 'Déjà là'; }
     catch (e) { toast(e.message); b.disabled = false; }
   });
 }
