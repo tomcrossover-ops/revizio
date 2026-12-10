@@ -136,6 +136,6 @@ const css = rd('styles.css');
 
   // 8. Version
   const v = (rd('core.js').match(/APP_VERSION = '([^']+)'/) || [])[1], s = (rd('sw.js').match(/VERSION = '([^']+)'/) || [])[1];
-  check('version 3.38.2 identique dans core.js, sw.js et t2.js', v === '3.38.2' && s === '3.38.2' && /Version installée : 3\\\.38\\\.2/.test(rd('tests/t2.js')), `${v} ${s}`);
+  check('version identique dans core.js, sw.js et t2.js', !!v && v === s && rd('tests/t2.js').includes('Version installée : ' + v.replace(/\./g, '\\.')), `${v} ${s}`);
   done();
 })().catch(e => { console.error('CRASH', e); process.exit(1); });

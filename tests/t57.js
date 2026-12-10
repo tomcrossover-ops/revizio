@@ -52,7 +52,7 @@ const css = rd('styles.css');
 
   // Version
   const v = (rd('core.js').match(/APP_VERSION = '([^']+)'/) || [])[1], s = (rd('sw.js').match(/VERSION = '([^']+)'/) || [])[1];
-  check('version 3.38 identique dans core.js, sw.js et t2.js', /^3\.38(\.\d+)?$/.test(v) && v === s && /Version installée : 3\\\.38/.test(rd('tests/t2.js')), `${v} ${s}`);
+  check('version identique dans core.js, sw.js et t2.js', /^3\.\d+(\.\d+)?$/.test(v) && v === s && rd('tests/t2.js').includes('Version installée : ' + v.replace(/\./g, '\\.')), `${v} ${s}`);
   check('aucune erreur JS', h.errors.length === 0, h.errors.join('|'));
   done();
 })().catch(e => { console.error('CRASH', e); process.exit(1); });
