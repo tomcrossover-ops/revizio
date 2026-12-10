@@ -50,13 +50,21 @@ function parseNum(s) {
 const strictAns = s => String(s ?? '').normalize('NFC').toLowerCase().replace(/[’‘`´]/g, "'").replace(/\s+/g, ' ')
   .replace(/^[\s.,;:!?…"'«»“”„]+|[\s.,;:!?…"'«»“”„]+$/g, '');
 /* Réponse finale numérique (problèmes de maths) : un nombre seul ; la saisie est alors lue sur son premier nombre (unité, virgule, milliers tolérés). */
-const NUM_RE = '[-+]?\\d+(?:[ \\u00a0\\u202f]\\d{3})*(?:[.,]\\d+)?';
-const isNumAnswer = s => new RegExp('^' + NUM_RE + '$').test(String(s ?? '').trim());
-const firstNumber = s => { const m = String(s ?? '').match(new RegExp(NUM_RE)); if (!m) return null; const n = Number(m[0].replace(/[ \u00a0\u202f]/g, '').replace(',', '.')); return Number.isFinite(n) ? n : null; };
+const NUM_RE = '[-+]?(?:\\d+(?:[ \\u00a0\\u202f]+\\d{3})*(?:[.,]\\d+)?|[.,]\\d+)';
+const isNumAnswer = s => new RegExp('^' + NUM_RE + '$').test(String(s ?? '').trim().replace(/[\u2212\u2013\u2011]/g, '-'));
+/* Premier nombre du texte (après le dernier « = » s'il y en a). Null si aucun, ou s'il est suivi d'un opérateur / « h » / « ou » / « et » + chiffre (fraction, heure, alternative).
+   Point = décimale : « 1.400 » se lit 1,4 (pas 1400). */
+const firstNumber = s => {
+  let t = String(s ?? '').replace(/[\u2212\u2013\u2011]/g, '-'); if (t.includes('=')) t = t.slice(t.lastIndexOf('=') + 1);
+  const re = new RegExp(NUM_RE), m = re.exec(t); if (!m) return null;
+  if (/^\s*(\/|÷|×|\*|\+|-|h\b|ou\b|et\b)\s*\d/.test(t.slice(m.index + m[0].length))) return null;
+  const n = Number(m[0].replace(/[ \u00a0\u202f]/g, '').replace(',', '.')); return Number.isFinite(n) ? n : null;
+};
 const sameGuide = (mine, q) => {
   const m = strictAns(mine); if (!m) return false;
-  if (isNumAnswer(q.answer)) { const a = firstNumber(mine), b = firstNumber(q.answer); if (a !== null && b !== null && Math.abs(a - b) < 1e-9) return true; }
-  return [q.answer, ...(q.accept || [])].some(c => strictAns(c) === m);
+  const num = isNumAnswer(q.answer); // réponse numérique : la lecture numérique remplace la comparaison stricte de answer (« .5 » ≠ « 5 »)
+  if (num) { const a = firstNumber(mine), b = firstNumber(q.answer); if (a !== null && b !== null && Math.abs(a - b) < 1e-9) return true; }
+  return [...(num ? [] : [q.answer]), ...(q.accept || [])].some(c => strictAns(c) === m);
 };
 /* La réponse saisie correspond-elle à la réponse attendue (ou à une variante acceptée) ? */
 function sameAnswer(mine, q) {

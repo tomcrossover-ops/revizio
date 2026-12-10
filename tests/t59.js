@@ -15,6 +15,13 @@ const { make, check, done } = require('./harness');
   check('fraction : stricte', !ok('3 / 4', '3/4') && ok('3/4', '3/4') && ok('3 / 4', '3/4', ['3 / 4']));
   check('isNumAnswer', T.isNumAnswer('2 h 30') === false && T.isNumAnswer('3/4') === false && T.isNumAnswer('1 400') === true && T.isNumAnswer('-3,5') === true);
   check('firstNumber', T.firstNumber('140 €') === 140 && T.firstNumber('1 400 m') === 1400 && T.firstNumber('1,5') === 1.5 && T.firstNumber('abc') === null);
+  // --- revue : lecture plus stricte
+  check('revue 1 : signe moins typographique', !ok('\u22123', '3') && ok('\u22123', '-3') && ok('-3', '\u22123'));
+  check('revue 2 : opérateur / heure / alternative refusés', !ok('140/2', '140') && !ok('2 h 30', '2') && !ok('140 ou 150', '140') && !ok('140 + 10', '140') && !ok('3/4', '3') && ok('12 cm2', '12') && ok('140 €', '140'));
+  check('revue 3 : lecture après le dernier « = »', ok('20×7=140', '140') && ok('20 x 7 = 140', '140') && !ok('20×7=', '140') && !ok('20×7=14', '140'));
+  check('revue 4 : « .5 » / « ,5 » = 0,5', !ok('.5', '5') && !ok(',5', '5') && ok('.5', '0,5') && ok(',5', '0.5'));
+  check('revue 5 : deux espaces de milliers', ok('1  400', '1400') && ok('1  400', '1 400'));
+  check('revue 6 : « 1.400 » lu 1,4 (documenté)', ok('1.400', '1,4') && !ok('1.400', '1400'));
   check('aucune erreur jsdom', h.errors.length === 0, h.errors.join('|'));
   done();
 })();
