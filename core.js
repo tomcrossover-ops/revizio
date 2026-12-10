@@ -274,10 +274,10 @@ function removeCards(ids) {
    « Je sais » : 7 jours, puis 21 jours, puis 2 mois (étape 3 = maîtrisée).
    Raté après avoir été acquis : retour au début du cycle (étape 0). */
 const YES_DAYS = [7, 21, 60, 60];
-/* Sens inverse ambigu : une carte de cours (générée ou pack), hors langues, dont le verso est un seul mot ou deux
+/* Sens inverse ambigu : une carte de cours (générée ou pack), hors langues, dont le verso est un seul mot
    (« Gaz ») et le recto une longue définition : à l'envers, il faudrait deviner toute la phrase. On ne l'inverse pas. */
 const wordCount = t => String(t || '').trim().split(/\s+/).filter(Boolean).length;
-const revAmbiguous = c => !!(c && c.courseId && !LANG_SUBJECTS.includes(c.subject) && wordCount(c.back) <= 2 && wordCount(c.front) >= 4);
+const revAmbiguous = c => !!(c && c.courseId && !LANG_SUBJECTS.includes(c.subject) && wordCount(c.back) <= 1 && wordCount(c.front) >= 4);
 const dirsOf = c => (c.reversible && !revAmbiguous(c) ? ['fwd', 'rev'] : ['fwd']);
 /* consigne affichée en sens inverse : le verso devient la question, le recto est à retrouver.
    « Traduis » seulement pour une matière de langue ; ailleurs (physique, SVT, histoire…) le vocabulaire est un terme ↔ une définition. */
