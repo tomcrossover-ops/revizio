@@ -1,7 +1,7 @@
 /* Révizio — noyau : données, utilitaires, révision espacée, CSV, API Claude. */
 'use strict';
 
-const APP_VERSION = '3.37.1'; // à garder identique à VERSION dans sw.js
+const APP_VERSION = '3.37.2'; // à garder identique à VERSION dans sw.js
 
 const SUBJECTS = {
   maths: { label: 'Maths', short: 'Maths', emoji: '➗', color: '#2563eb' },
@@ -260,7 +260,7 @@ const questionKey = q => { if (q.type === 'guide') return 'guide|' + rawKey(q.q)
 function normCards(list, ctx) {
   return dedupe((list || []).map(c => {
     if (!c || !c.q || !c.a) return null;
-    return newCard({ subject: ctx.subject, chapter: ctx.chapter, courseId: ctx.courseId, tag: c.tag, front: clip(c.q, 200), back: clip(c.a, MAX_BACK), explain: clip(c.explain || '', 220), reversible: !!c.reversible, emoji: c.emoji, say: c.say });
+    return newCard({ subject: ctx.subject, chapter: ctx.chapter, courseId: ctx.courseId, tag: c.tag, front: clip(c.q, 200), back: clip(c.a, MAX_BACK), explain: clip(c.explain || '', 220), reversible: !!c.reversible && !revAmbiguous({ courseId: ctx.courseId || 'x', subject: ctx.subject, front: clip(c.q, 200), back: clip(c.a, MAX_BACK) }), emoji: c.emoji, say: c.say });
   }).filter(Boolean), cardKey);
 }
 function removeCards(ids) {
@@ -274,7 +274,11 @@ function removeCards(ids) {
    « Je sais » : 7 jours, puis 21 jours, puis 2 mois (étape 3 = maîtrisée).
    Raté après avoir été acquis : retour au début du cycle (étape 0). */
 const YES_DAYS = [7, 21, 60, 60];
-const dirsOf = c => (c.reversible ? ['fwd', 'rev'] : ['fwd']);
+/* Sens inverse ambigu : une carte de cours (générée ou pack), hors langues, dont le verso est un seul mot ou deux
+   (« Gaz ») et le recto une longue définition : à l'envers, il faudrait deviner toute la phrase. On ne l'inverse pas. */
+const wordCount = t => String(t || '').trim().split(/\s+/).filter(Boolean).length;
+const revAmbiguous = c => !!(c && c.courseId && !LANG_SUBJECTS.includes(c.subject) && wordCount(c.back) <= 2 && wordCount(c.front) >= 4);
+const dirsOf = c => (c.reversible && !revAmbiguous(c) ? ['fwd', 'rev'] : ['fwd']);
 /* consigne affichée en sens inverse : le verso devient la question, le recto est à retrouver.
    « Traduis » seulement pour une matière de langue ; ailleurs (physique, SVT, histoire…) le vocabulaire est un terme ↔ une définition. */
 const LANG_SUBJECTS = ['langues', 'anglais', 'italien', 'espagnol', 'vietnamien', 'japonais', 'allemand'];
