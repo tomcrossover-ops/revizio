@@ -109,5 +109,8 @@ const css = rd('styles.css');
   qc.dispatchEvent(new h.w.Event('animationend', { bubbles: true }));
   check('animationend de la carte : .flash-ok retirée', !qc.classList.contains('flash-ok'));
 
+  // 8. Version
+  const v = (rd('core.js').match(/APP_VERSION = '([^']+)'/) || [])[1], s = (rd('sw.js').match(/VERSION = '([^']+)'/) || [])[1];
+  check('version 3.38.2 identique dans core.js, sw.js et t2.js', v === '3.38.2' && s === '3.38.2' && /Version installée : 3\\\.38\\\.2/.test(rd('tests/t2.js')), `${v} ${s}`);
   done();
 })().catch(e => { console.error('CRASH', e); process.exit(1); });
