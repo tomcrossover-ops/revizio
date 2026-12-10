@@ -99,7 +99,8 @@ const empty = lvl => ({ v: 2, settings: { level: lvl, apiKey: '', name: 'Léo', 
       const late = pack.courses.find(c => c.catalogTitle === items[0].catalogTitle), rest = pack.courses.filter(c => c !== late);
       T.importPack({ ...pack, courses: rest });
       await T.applyCorrections();
-      check(lvl + ' : chapitres déjà là : aucun guide tant que le chapitre visé manque', nGuides(mine(h)) === 0);
+      const others = items.filter(i => i.catalogTitle !== late.catalogTitle).length;
+      check(lvl + ' : chapitres déjà là : guides reçus seulement par eux, rien pour le chapitre qui manque', nGuides(mine(h)) === others && T.db.courses.every(c => c.catalogTitle !== late.catalogTitle), nGuides(mine(h)) + '/' + others);
       T.importPack({ ...pack, courses: [late] }); // import tardif du chapitre visé : importPack remet les lots à zéro, applyCorrections les rejoue
       await T.applyCorrections();
       check(lvl + ' : import tardif reçoit les guides', nGuides(mine(h)) === items.length, nGuides(mine(h)) + '/' + items.length);

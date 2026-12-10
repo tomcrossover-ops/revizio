@@ -1,1 +1,2285 @@
-{"format":"revizio-guides","version":1,"subject":"maths","items":[{"level":"6e","catalogTitle":"Les quatre opérations","check":"12*18-37","question":{"type":"guide","q":"Un cinéma compte 12 rangées de 18 fauteuils. Pour une séance, 37 fauteuils restent vides. Combien de spectateurs y a-t-il ?","steps":[{"ask":"Que cherche-t-on dans ce problème ?","choices":["Le nombre de fauteuils vides","Le nombre de spectateurs présents","Le nombre de rangées"],"answer":1,"why":"On veut les personnes assises, pas les places libres."},{"ask":"Combien de fauteuils la salle contient-elle ?","choices":["12 + 18 = 30","18 − 12 = 6","12 × 18 = 216"],"answer":2,"why":"12 rangées de 18 fauteuils : on multiplie."},{"ask":"Comment passer des fauteuils aux spectateurs ?","choices":["Ajouter les fauteuils vides","Retirer les fauteuils vides","Diviser par les fauteuils vides"],"answer":1,"why":"Chaque fauteuil non vide porte un spectateur : on enlève les vides."}],"answer":"179","accept":[],"explanation":"La salle compte 12 × 18 = 216 fauteuils. Spectateurs : 216 − 37 = 179.","skill":"problème à deux étapes (× puis −)","pitfall":"Oublier de calculer d'abord le nombre total de fauteuils.","level":2}}]}
+{
+ "format": "revizio-guides",
+ "version": 1,
+ "subject": "maths",
+ "items": [
+  {
+   "level": "6e",
+   "catalogTitle": "Les quatre opérations",
+   "check": "12*18-37",
+   "question": {
+    "type": "guide",
+    "q": "Un cinéma compte 12 rangées de 18 fauteuils. Pour une séance, 37 fauteuils restent vides. Combien de spectateurs y a-t-il ?",
+    "steps": [
+     {
+      "ask": "Que cherche-t-on dans ce problème ?",
+      "choices": [
+       "Le nombre de fauteuils vides",
+       "Le nombre de spectateurs présents",
+       "Le nombre de rangées"
+      ],
+      "answer": 1,
+      "why": "On veut les personnes assises, pas les places libres."
+     },
+     {
+      "ask": "Combien de fauteuils la salle contient-elle ?",
+      "choices": [
+       "12 + 18 = 30",
+       "18 − 12 = 6",
+       "12 × 18 = 216"
+      ],
+      "answer": 2,
+      "why": "12 rangées de 18 fauteuils : on multiplie."
+     },
+     {
+      "ask": "Comment passer des fauteuils aux spectateurs ?",
+      "choices": [
+       "Ajouter les fauteuils vides",
+       "Retirer les fauteuils vides",
+       "Diviser par les fauteuils vides"
+      ],
+      "answer": 1,
+      "why": "Chaque fauteuil non vide porte un spectateur : on enlève les vides."
+     }
+    ],
+    "answer": "179",
+    "accept": [],
+    "explanation": "La salle compte 12 × 18 = 216 fauteuils. Spectateurs : 216 − 37 = 179.",
+    "skill": "problème à deux étapes (× puis −)",
+    "pitfall": "Oublier de calculer d'abord le nombre total de fauteuils.",
+    "level": 2
+   }
+  },
+  {
+   "level": "6e",
+   "catalogTitle": "Les quatre opérations",
+   "check": "10-(3*2.4+1.35)",
+   "question": {
+    "type": "guide",
+    "q": "Inès achète 3 cahiers à 2,40 € l'un et un stylo à 1,35 €. Elle paie avec un billet de 10 €. Combien d'euros la caissière lui rend-elle ?",
+    "steps": [
+     {
+      "ask": "Que cherche-t-on ?",
+      "choices": [
+       "La monnaie que la caissière rend",
+       "Le prix total des achats",
+       "Le prix d'un seul cahier"
+      ],
+      "answer": 0,
+      "why": "On veut la somme rendue sur le billet, pas la dépense."
+     },
+     {
+      "ask": "Quelles données faut-il utiliser ?",
+      "choices": [
+       "Seulement les cahiers et le stylo",
+       "Seulement le stylo et le billet",
+       "Le prix d'un cahier et le billet",
+       "Les cahiers, le stylo et le billet"
+      ],
+      "answer": 3,
+      "why": "Pour la monnaie, il faut la dépense totale et la somme donnée."
+     },
+     {
+      "ask": "Comment calculer la dépense totale ?",
+      "choices": [
+       "3 plus 2,40 plus 1,35",
+       "3 fois la somme 2,40 plus 1,35",
+       "3 fois 2,40 fois 1,35",
+       "3 fois 2,40 plus 1,35"
+      ],
+      "answer": 3,
+      "why": "Trois cahiers au même prix : on multiplie, puis on ajoute le stylo."
+     },
+     {
+      "ask": "Que fait-on avec les 10 € ?",
+      "choices": [
+       "On ajoute la dépense à 10 €",
+       "On divise 10 € par la dépense",
+       "On retire la dépense de 10 €"
+      ],
+      "answer": 2,
+      "why": "La monnaie rendue est ce qui reste du billet après l'achat."
+     }
+    ],
+    "answer": "1,45",
+    "accept": [],
+    "explanation": "Dépense : 3 × 2,40 = 7,20 puis 7,20 + 1,35 = 8,55 €. Monnaie : 10 − 8,55 = 1,45 €.",
+    "skill": "problème en plusieurs étapes avec des décimaux (monnaie)",
+    "pitfall": "Additionner 3 et 2,40 au lieu de multiplier le prix des cahiers.",
+    "level": 1
+   }
+  },
+  {
+   "level": "6e",
+   "catalogTitle": "Les quatre opérations",
+   "check": "156/6",
+   "question": {
+    "type": "guide",
+    "q": "Un boulanger a préparé 156 croissants. Il les range par sacs de 6, sans en laisser un seul de côté. Combien de sacs obtient-il ?",
+    "steps": [
+     {
+      "ask": "Que cherche-t-on ?",
+      "choices": [
+       "Le nombre de sacs remplis",
+       "Le nombre de croissants par sac",
+       "Le nombre total de croissants"
+      ],
+      "answer": 0,
+      "why": "Les croissants par sac et le total sont déjà donnés."
+     },
+     {
+      "ask": "Quelle opération relie 156, 6 et le nombre de sacs ?",
+      "choices": [
+       "Une multiplication : 156 × 6",
+       "Une soustraction : 156 − 6",
+       "Une addition : 156 + 6",
+       "Une division : 156 ÷ 6"
+      ],
+      "answer": 3,
+      "why": "On cherche combien de fois 6 tient dans 156 : on divise."
+     },
+     {
+      "ask": "Comment vérifier le résultat ?",
+      "choices": [
+       "Le résultat plus 6 redonne 156",
+       "Le résultat fois 6 redonne 156",
+       "Le résultat divisé par 6 redonne 156"
+      ],
+      "answer": 1,
+      "why": "La multiplication est l'opération inverse de la division."
+     }
+    ],
+    "answer": "26",
+    "accept": [],
+    "explanation": "Nombre de sacs : 156 ÷ 6 = 26. Vérification : 26 × 6 = 156.",
+    "skill": "problème de partage en parts égales (division)",
+    "pitfall": "Multiplier 156 par 6 au lieu de chercher combien de fois 6 tient dans 156.",
+    "level": 1
+   }
+  },
+  {
+   "level": "6e",
+   "catalogTitle": "Les quatre opérations",
+   "check": "245-38+15",
+   "question": {
+    "type": "guide",
+    "q": "Camille possède 245 cartes. Elle en offre 38 à son cousin, puis reçoit 15 cartes pour son anniversaire. Elle a aussi 12 timbres. Combien de cartes a-t-elle maintenant ?",
+    "steps": [
+     {
+      "ask": "Que cherche-t-on ?",
+      "choices": [
+       "Le nombre de cartes qu'elle a maintenant",
+       "Le nombre de cartes offertes",
+       "Le nombre de cartes et de timbres"
+      ],
+      "answer": 0,
+      "why": "Les timbres ne sont pas des cartes : la question porte sur les cartes."
+     },
+     {
+      "ask": "Quelles données sont utiles ?",
+      "choices": [
+       "245, 38, 15 et 12",
+       "245 et 38 seulement",
+       "245, 38 et 15",
+       "38, 15 et 12"
+      ],
+      "answer": 2,
+      "why": "Les 12 timbres n'ont aucun lien avec les cartes."
+     },
+     {
+      "ask": "Quelles opérations faire ?",
+      "choices": [
+       "Ajouter 38 puis retirer 15",
+       "Retirer 38 puis ajouter 15",
+       "Retirer 38 puis retirer 15",
+       "Ajouter 38 et ajouter 15"
+      ],
+      "answer": 1,
+      "why": "Elle perd 38 cartes en les offrant et en gagne 15 en les recevant."
+     }
+    ],
+    "answer": "222",
+    "accept": [],
+    "explanation": "245 − 38 = 207, puis 207 + 15 = 222 cartes. Les timbres ne comptent pas.",
+    "skill": "problème à deux étapes (− puis +) avec donnée inutile",
+    "pitfall": "Tenir compte des timbres, ou ajouter les cartes offertes au lieu de les retirer.",
+    "level": 1
+   }
+  },
+  {
+   "level": "6e",
+   "catalogTitle": "Les quatre opérations",
+   "check": "(134-44)/45+1",
+   "question": {
+    "type": "guide",
+    "q": "Une école emmène 134 élèves en sortie. Chaque car contient 45 places assises. Combien de cars faut-il au minimum ?",
+    "steps": [
+     {
+      "ask": "Que cherche-t-on ?",
+      "choices": [
+       "Le nombre d'élèves par car",
+       "Le nombre de places vides",
+       "Le nombre minimal de cars"
+      ],
+      "answer": 2,
+      "why": "On veut transporter tous les élèves avec le moins de cars possible."
+     },
+     {
+      "ask": "Quelle opération faire d'abord ?",
+      "choices": [
+       "Multiplier 134 par 45",
+       "Soustraire 45 de 134 une seule fois",
+       "Additionner 134 et 45",
+       "Diviser 134 par 45"
+      ],
+      "answer": 3,
+      "why": "On cherche combien de fois 45 places tiennent dans 134 élèves."
+     },
+     {
+      "ask": "La division donne 2 cars pleins et 44 élèves restants. Que conclure ?",
+      "choices": [
+       "Un car de plus pour le reste",
+       "On ignore le reste : 2 cars",
+       "Le reste donne le nombre de cars"
+      ],
+      "answer": 0,
+      "why": "Les 44 élèves restants ont aussi besoin d'une place : il faut un car en plus."
+     }
+    ],
+    "answer": "3",
+    "accept": [],
+    "explanation": "134 = 45 × 2 + 44. Deux cars sont pleins et il reste 44 élèves : il faut 2 + 1 = 3 cars.",
+    "skill": "division euclidienne : interpréter le reste",
+    "pitfall": "Oublier le reste et répondre avec le quotient seul.",
+    "level": 2
+   }
+  },
+  {
+   "level": "6e",
+   "catalogTitle": "Les quatre opérations",
+   "check": "4*12.5+3*8",
+   "question": {
+    "type": "guide",
+    "q": "Au parc de loisirs, Hugo paie 4 entrées adultes à 12,50 € et 3 entrées enfants à 8 €. Le parc ouvre à 10 h. Quel est le prix total en euros ?",
+    "steps": [
+     {
+      "ask": "Que cherche-t-on ?",
+      "choices": [
+       "Le prix d'une entrée adulte",
+       "La différence adulte − enfant",
+       "Le prix total des entrées"
+      ],
+      "answer": 2,
+      "why": "On additionne le coût des adultes et celui des enfants."
+     },
+     {
+      "ask": "Quelle donnée est inutile ?",
+      "choices": [
+       "Le prix des entrées enfants",
+       "Le nombre d'adultes",
+       "Le prix des entrées adultes",
+       "L'heure d'ouverture, 10 h"
+      ],
+      "answer": 3,
+      "why": "Un horaire n'entre dans aucun calcul de prix."
+     },
+     {
+      "ask": "Comment calculer ce prix total ?",
+      "choices": [
+       "4 fois 12,50 plus 3 fois 8",
+       "(4 plus 3) fois 12,50",
+       "4 plus 3 plus 12,50 plus 8",
+       "(4 plus 3) fois (12,50 plus 8)"
+      ],
+      "answer": 0,
+      "why": "Chaque groupe a son prix : on multiplie par groupe, puis on ajoute."
+     }
+    ],
+    "answer": "74",
+    "accept": [],
+    "explanation": "Adultes : 4 × 12,50 = 50 €. Enfants : 3 × 8 = 24 €. Total : 50 + 24 = 74 €.",
+    "skill": "problème à deux étapes (× puis +) avec donnée inutile",
+    "pitfall": "Appliquer le prix adulte à toutes les personnes.",
+    "level": 2
+   }
+  },
+  {
+   "level": "6e",
+   "catalogTitle": "Les quatre opérations",
+   "check": "(3*9.8+2*4.5)/4",
+   "question": {
+    "type": "guide",
+    "q": "Quatre amis achètent 3 pizzas à 9,80 € l'une et 2 boissons à 4,50 € l'une. Ils partagent la dépense à parts égales. Combien d'euros chacun paie-t-il ?",
+    "steps": [
+     {
+      "ask": "Que cherche-t-on ?",
+      "choices": [
+       "Le prix total des pizzas",
+       "La part de chacun dans la dépense",
+       "Le prix d'une pizza et d'une boisson"
+      ],
+      "answer": 1,
+      "why": "Il faut d'abord la dépense totale, puis la part de chaque ami."
+     },
+     {
+      "ask": "Quelle dépense doit-on partager ?",
+      "choices": [
+       "Les pizzas seulement",
+       "Les boissons seulement",
+       "Une pizza et une boisson",
+       "Pizzas et boissons réunies"
+      ],
+      "answer": 3,
+      "why": "Ils partagent tout ce qu'ils ont acheté."
+     },
+     {
+      "ask": "Comment obtenir la dépense totale ?",
+      "choices": [
+       "3 fois 9,80 plus 2 fois 4,50",
+       "3 plus 2 plus 9,80 plus 4,50",
+       "(3 plus 2) fois 9,80",
+       "(3 plus 2) fois (9,80 plus 4,50)"
+      ],
+      "answer": 0,
+      "why": "Chaque sorte d'article a son prix : on multiplie, puis on ajoute."
+     },
+     {
+      "ask": "Que fait-on de cette dépense totale ?",
+      "choices": [
+       "On la multiplie par 4",
+       "On la divise par 4",
+       "On la divise par 5 articles",
+       "On la divise par 2"
+      ],
+      "answer": 1,
+      "why": "On partage entre 4 amis, pas entre les articles."
+     }
+    ],
+    "answer": "9,6",
+    "accept": [],
+    "explanation": "Pizzas : 3 × 9,80 = 29,40 €. Boissons : 2 × 4,50 = 9 €. Total : 38,40 €. Part : 38,40 ÷ 4 = 9,60 €.",
+    "skill": "problème à plusieurs étapes (×, +, ÷) avec décimaux",
+    "pitfall": "Diviser par le nombre d'articles au lieu du nombre d'amis.",
+    "level": 3
+   }
+  },
+  {
+   "level": "6e",
+   "catalogTitle": "Les quatre opérations",
+   "check": "45/5+1",
+   "question": {
+    "type": "guide",
+    "q": "Un jardinier plante des rosiers le long d'une allée de 45 m, un tous les 5 m. Il en met un au début et un à la fin de l'allée. Combien de rosiers plante-t-il ?",
+    "steps": [
+     {
+      "ask": "Que cherche-t-on ?",
+      "choices": [
+       "Le nombre d'espaces entre rosiers",
+       "La distance entre deux rosiers",
+       "Le nombre total de rosiers"
+      ],
+      "answer": 2,
+      "why": "Les espaces de 5 m sont une étape : on compte les rosiers."
+     },
+     {
+      "ask": "Combien d'espaces de 5 m dans 45 m ?",
+      "choices": [
+       "45 × 5 = 225 espaces",
+       "45 − 5 = 40 espaces",
+       "45 ÷ 5 = 9 espaces"
+      ],
+      "answer": 2,
+      "why": "On cherche combien de fois 5 m tient dans 45 m."
+     },
+     {
+      "ask": "Comment passer des espaces aux rosiers ?",
+      "choices": [
+       "Autant de rosiers que d'espaces",
+       "On ajoute 1 : un rosier de plus",
+       "On retire 1 : un rosier de moins",
+       "On double le nombre d'espaces"
+      ],
+      "answer": 1,
+      "why": "Avec un rosier à chaque bout, il y a un rosier de plus que d'espaces."
+     }
+    ],
+    "answer": "10",
+    "accept": [],
+    "explanation": "45 ÷ 5 = 9 espaces. Avec un rosier à chaque extrémité : 9 + 1 = 10 rosiers.",
+    "skill": "problème de piquets : espaces et extrémités",
+    "pitfall": "Répondre 9 : compter les espaces au lieu des rosiers.",
+    "level": 3
+   }
+  },
+  {
+   "level": "6e",
+   "catalogTitle": "Les quatre opérations",
+   "check": "50-(8+5*3.5)",
+   "question": {
+    "type": "guide",
+    "q": "Chez un loueur, un vélo coûte 8 € de forfait, puis 3,50 € par heure. Samir loue un vélo pendant 5 heures et paie avec un billet de 50 €. Combien d'euros lui rend-on ?",
+    "steps": [
+     {
+      "ask": "Que cherche-t-on ?",
+      "choices": [
+       "La monnaie rendue sur le billet",
+       "Le prix de la location",
+       "Le prix d'une heure de location"
+      ],
+      "answer": 0,
+      "why": "On veut ce qui reste du billet de 50 € après la location."
+     },
+     {
+      "ask": "Comment calculer le prix de la location ?",
+      "choices": [
+       "5 fois (8 plus 3,50)",
+       "8 fois 5 plus 3,50",
+       "8 plus 3,50 plus 5",
+       "8 plus 5 fois 3,50"
+      ],
+      "answer": 3,
+      "why": "Le forfait est payé une seule fois ; seules les heures se multiplient."
+     },
+     {
+      "ask": "Que fait-on du prix de la location ?",
+      "choices": [
+       "On l'ajoute aux 50 €",
+       "On le retire des 50 €",
+       "On le divise par 50"
+      ],
+      "answer": 1,
+      "why": "La monnaie est la différence entre le billet et le prix payé."
+     }
+    ],
+    "answer": "24,5",
+    "accept": [],
+    "explanation": "Location : 8 + 5 × 3,50 = 8 + 17,50 = 25,50 €. Monnaie : 50 − 25,50 = 24,50 €.",
+    "skill": "problème avec forfait et prix à l'heure",
+    "pitfall": "Compter le forfait à chaque heure de location.",
+    "level": 3
+   }
+  },
+  {
+   "level": "6e",
+   "catalogTitle": "Fractions",
+   "check": "40/8",
+   "question": {
+    "type": "guide",
+    "q": "Un sachet contient 40 bonbons. Zoé en mange 1/8. Combien de bonbons a-t-elle mangés ?",
+    "steps": [
+     {
+      "ask": "Que cherche-t-on ?",
+      "choices": [
+       "Le nombre de bonbons mangés par Zoé",
+       "Le nombre de bonbons restants",
+       "Le nombre total de bonbons"
+      ],
+      "answer": 0,
+      "why": "On cherche la partie mangée, pas le reste ni le total."
+     },
+     {
+      "ask": "Que signifie « 1/8 du sachet » ?",
+      "choices": [
+       "8 bonbons sur 40",
+       "Huit fois le sachet",
+       "Une part sur 8 parts égales",
+       "Un sachet partagé en 1 part"
+      ],
+      "answer": 2,
+      "why": "Le dénominateur donne le nombre de parts égales, le numérateur celles qu'on prend."
+     },
+     {
+      "ask": "Quelle opération donne 1/8 de 40 ?",
+      "choices": [
+       "40 fois 8",
+       "40 moins 8",
+       "40 divisé par 1",
+       "40 divisé par 8"
+      ],
+      "answer": 3,
+      "why": "Prendre un huitième, c'est partager en 8 parts égales."
+     }
+    ],
+    "answer": "5",
+    "accept": [],
+    "explanation": "1/8 de 40 = 40 ÷ 8 = 5 bonbons.",
+    "skill": "prendre une fraction d'une quantité",
+    "pitfall": "Multiplier par le dénominateur au lieu de diviser.",
+    "level": 1
+   }
+  },
+  {
+   "level": "6e",
+   "catalogTitle": "Fractions",
+   "check": "250/10*3",
+   "question": {
+    "type": "guide",
+    "q": "Une console coûte 250 €. Léa a déjà économisé les 3/10 de ce prix. Combien d'euros a-t-elle déjà économisés ?",
+    "steps": [
+     {
+      "ask": "Que cherche-t-on ?",
+      "choices": [
+       "La somme qui manque encore",
+       "La somme déjà économisée",
+       "Le prix de la console"
+      ],
+      "answer": 1,
+      "why": "3/10 du prix, c'est la partie déjà mise de côté."
+     },
+     {
+      "ask": "Comment trouver la valeur de 1/10 de 250 ?",
+      "choices": [
+       "250 divisé par 3",
+       "250 fois 10",
+       "250 fois 3",
+       "250 divisé par 10"
+      ],
+      "answer": 3,
+      "why": "Un dixième : on partage en 10 parts égales."
+     },
+     {
+      "ask": "Que fait-on ensuite pour obtenir 3/10 ?",
+      "choices": [
+       "On multiplie cette valeur par 3",
+       "On divise cette valeur par 3",
+       "On ajoute 3 à cette valeur",
+       "On garde cette valeur telle quelle"
+      ],
+      "answer": 0,
+      "why": "3/10, c'est 3 parts de un dixième."
+     }
+    ],
+    "answer": "75",
+    "accept": [],
+    "explanation": "1/10 de 250 = 25 €. Donc 3/10 de 250 = 25 × 3 = 75 €.",
+    "skill": "fraction d'une quantité : une part puis plusieurs parts",
+    "pitfall": "Calculer seulement un dixième, sans multiplier par le numérateur.",
+    "level": 1
+   }
+  },
+  {
+   "level": "6e",
+   "catalogTitle": "Fractions",
+   "check": "5*4",
+   "question": {
+    "type": "guide",
+    "q": "Hugo coupe chacune de ses 5 pizzas en 4 parts égales. Il invite 14 amis. Combien de parts a-t-il en tout ?",
+    "steps": [
+     {
+      "ask": "Que cherche-t-on ?",
+      "choices": [
+       "Le nombre de parts par pizza",
+       "Le nombre de parts par ami",
+       "Le nombre total de parts"
+      ],
+      "answer": 2,
+      "why": "On compte toutes les parts obtenues avec les 5 pizzas."
+     },
+     {
+      "ask": "Quelle donnée est inutile ?",
+      "choices": [
+       "Les 14 amis invités",
+       "Les 5 pizzas",
+       "Les 4 parts par pizza"
+      ],
+      "answer": 0,
+      "why": "Pour compter les parts, seul le découpage des pizzas intervient."
+     },
+     {
+      "ask": "Quelle opération faire ?",
+      "choices": [
+       "5 plus 4",
+       "5 fois 4",
+       "5 divisé par 4",
+       "14 divisé par 4"
+      ],
+      "answer": 1,
+      "why": "Chaque pizza donne 4 parts : 5 pizzas donnent 5 fois 4 parts."
+     }
+    ],
+    "answer": "20",
+    "accept": [],
+    "explanation": "5 pizzas × 4 parts = 20 parts. Le nombre d'amis n'intervient pas.",
+    "skill": "compter des fractions d'unité (quarts) avec donnée inutile",
+    "pitfall": "Utiliser le nombre d'amis dans le calcul.",
+    "level": 1
+   }
+  },
+  {
+   "level": "6e",
+   "catalogTitle": "Fractions",
+   "check": "72-72/8*3",
+   "question": {
+    "type": "guide",
+    "q": "Un ruban mesure 72 m. Mina en utilise les 3/8 pour décorer une salle. Combien de mètres de ruban lui reste-t-il ?",
+    "steps": [
+     {
+      "ask": "Que cherche-t-on ?",
+      "choices": [
+       "La longueur utilisée",
+       "La longueur d'un huitième du ruban",
+       "La longueur de ruban non utilisée"
+      ],
+      "answer": 2,
+      "why": "La question porte sur ce qui reste, pas sur ce qui est utilisé."
+     },
+     {
+      "ask": "Comment calculer la longueur utilisée ?",
+      "choices": [
+       "72 divisé par 3 fois 8",
+       "72 fois 3 fois 8",
+       "72 moins 3 divisé par 8",
+       "72 divisé par 8 fois 3"
+      ],
+      "answer": 3,
+      "why": "On divise par le dénominateur (8), puis on multiplie par le numérateur (3)."
+     },
+     {
+      "ask": "Comment obtenir ce qui reste ?",
+      "choices": [
+       "La longueur utilisée moins 72",
+       "72 plus la longueur utilisée",
+       "72 moins la longueur utilisée",
+       "La longueur utilisée ÷ 72"
+      ],
+      "answer": 2,
+      "why": "Le reste est le total diminué de la partie utilisée."
+     }
+    ],
+    "answer": "45",
+    "accept": [],
+    "explanation": "3/8 de 72 = 72 ÷ 8 × 3 = 27 m. Reste : 72 − 27 = 45 m.",
+    "skill": "fraction d'une quantité puis reste",
+    "pitfall": "Répondre 27 : donner la partie utilisée au lieu du reste.",
+    "level": 2
+   }
+  },
+  {
+   "level": "6e",
+   "catalogTitle": "Fractions",
+   "check": "300/4",
+   "question": {
+    "type": "guide",
+    "q": "Un ruban de 3 m est coupé en 4 morceaux de même longueur. Quelle est la longueur d'un morceau, en centimètres ?",
+    "steps": [
+     {
+      "ask": "Que cherche-t-on ?",
+      "choices": [
+       "La longueur totale du ruban",
+       "La longueur d'un morceau, en cm",
+       "Le nombre de morceaux"
+      ],
+      "answer": 1,
+      "why": "La question demande un seul morceau, en centimètres."
+     },
+     {
+      "ask": "Quelle conversion faut-il faire ?",
+      "choices": [
+       "3 m = 30 cm",
+       "3 m = 3 000 cm",
+       "3 m = 0,03 cm",
+       "3 m = 300 cm"
+      ],
+      "answer": 3,
+      "why": "1 m = 100 cm : on multiplie par 100."
+     },
+     {
+      "ask": "Quelle opération donne la longueur d'un morceau ?",
+      "choices": [
+       "300 divisé par 4",
+       "300 fois 4",
+       "300 moins 4",
+       "4 divisé par 300"
+      ],
+      "answer": 0,
+      "why": "On partage la longueur en 4 morceaux égaux : on divise."
+     }
+    ],
+    "answer": "75",
+    "accept": [],
+    "explanation": "3 m = 300 cm. Un morceau : 300 ÷ 4 = 75 cm.",
+    "skill": "partage en parts égales avec conversion m → cm",
+    "pitfall": "Oublier de convertir les mètres en centimètres.",
+    "level": 2
+   }
+  },
+  {
+   "level": "6e",
+   "catalogTitle": "Fractions",
+   "check": "600-600/2-600/5",
+   "question": {
+    "type": "guide",
+    "q": "Un jardin de 600 m² est réservé pour 1/2 au potager et pour 1/5 à la pelouse. Le reste est planté de fleurs. Quelle est l'aire des fleurs, en m² ?",
+    "steps": [
+     {
+      "ask": "Que cherche-t-on ?",
+      "choices": [
+       "L'aire du potager",
+       "L'aire de la pelouse",
+       "L'aire du reste du jardin"
+      ],
+      "answer": 2,
+      "why": "Les fleurs occupent ce que le potager et la pelouse laissent."
+     },
+     {
+      "ask": "Comment trouver l'aire du potager et celle de la pelouse ?",
+      "choices": [
+       "600 fois 2 et 600 fois 5",
+       "600 moins 2 et 600 moins 5",
+       "600 divisé par 1 et 600 divisé par 1",
+       "600 divisé par 2 et 600 divisé par 5"
+      ],
+      "answer": 3,
+      "why": "Prendre 1/2 puis 1/5 du jardin : on divise par 2 puis par 5."
+     },
+     {
+      "ask": "Que faire de ces deux aires ?",
+      "choices": [
+       "Les retirer toutes les deux de 600",
+       "Les additionner seulement",
+       "En retirer une seule de 600",
+       "Les multiplier entre elles"
+      ],
+      "answer": 0,
+      "why": "Le reste est le total diminué des deux parties."
+     }
+    ],
+    "answer": "180",
+    "accept": [],
+    "explanation": "Potager : 600 ÷ 2 = 300 m². Pelouse : 600 ÷ 5 = 120 m². Fleurs : 600 − 300 − 120 = 180 m².",
+    "skill": "plusieurs fractions d'un même tout, puis reste",
+    "pitfall": "Retirer une seule des deux parties.",
+    "level": 2
+   }
+  },
+  {
+   "level": "6e",
+   "catalogTitle": "Fractions",
+   "check": "24-24/3-24/4",
+   "question": {
+    "type": "guide",
+    "q": "Dans une classe de 24 élèves, 1/3 viennent à vélo et 1/4 viennent à pied. Les autres arrivent en bus. Combien d'élèves viennent en bus ?",
+    "steps": [
+     {
+      "ask": "Que cherche-t-on ?",
+      "choices": [
+       "Les élèves qui viennent à vélo",
+       "Ceux qui ne viennent ni à vélo ni à pied",
+       "Ceux qui viennent à vélo ou à pied"
+      ],
+      "answer": 1,
+      "why": "Les « autres » sont les élèves non comptés dans les deux groupes."
+     },
+     {
+      "ask": "Combien d'élèves viennent à vélo, puis à pied ?",
+      "choices": [
+       "24 ÷ 3 = 8 à vélo ; 24 ÷ 4 = 6 à pied",
+       "24 ÷ 4 = 6 à vélo ; 24 ÷ 3 = 8 à pied",
+       "24 − 3 = 21 à vélo ; 24 − 4 = 20 à pied",
+       "1 élève sur 3 et 1 élève sur 4"
+      ],
+      "answer": 0,
+      "why": "1/3 de 24 : on divise par 3. 1/4 de 24 : on divise par 4."
+     },
+     {
+      "ask": "Comment finir ?",
+      "choices": [
+       "Additionner les deux effectifs",
+       "Retirer les deux effectifs des 24 élèves",
+       "Retirer seulement l'effectif des vélos",
+       "Diviser 24 par la somme des deux"
+      ],
+      "answer": 1,
+      "why": "Les élèves en bus sont les 24 moins ceux qui viennent à vélo ou à pied."
+     }
+    ],
+    "answer": "10",
+    "accept": [],
+    "explanation": "À vélo : 24 ÷ 3 = 8. À pied : 24 ÷ 4 = 6. En bus : 24 − 8 − 6 = 10 élèves.",
+    "skill": "deux fractions d'une quantité, puis complément",
+    "pitfall": "S'arrêter à 8 + 6 = 14 sans retirer des 24 élèves.",
+    "level": 3
+   }
+  },
+  {
+   "level": "6e",
+   "catalogTitle": "Fractions",
+   "check": "3/8*200-2/5*150",
+   "question": {
+    "type": "guide",
+    "q": "Sam a lu les 3/8 de son livre de 200 pages. Lou a lu les 2/5 de son livre de 150 pages. Combien de pages Sam a-t-il lues de plus que Lou ?",
+    "steps": [
+     {
+      "ask": "Que cherche-t-on ?",
+      "choices": [
+       "Qui a lu la plus grande fraction",
+       "Le nombre de pages du plus long livre",
+       "L'écart entre les pages lues"
+      ],
+      "answer": 2,
+      "why": "On compare des nombres de pages, pas des fractions."
+     },
+     {
+      "ask": "Que faut-il calculer pour chaque enfant ?",
+      "choices": [
+       "Comparer 3/8 et 2/5 sans les pages",
+       "La somme des deux nombres de pages",
+       "La moitié de chaque livre",
+       "La fraction de son livre, en pages"
+      ],
+      "answer": 3,
+      "why": "Les livres n'ont pas la même longueur : les fractions ne se comparent pas seules."
+     },
+     {
+      "ask": "Comment obtenir l'écart ?",
+      "choices": [
+       "Le plus grand nombre moins le plus petit",
+       "Le plus grand nombre plus le plus petit",
+       "Le plus petit divisé par le plus grand"
+      ],
+      "answer": 0,
+      "why": "Un écart se calcule par une soustraction."
+     }
+    ],
+    "answer": "15",
+    "accept": [],
+    "explanation": "Sam : 200 ÷ 8 × 3 = 75 pages. Lou : 150 ÷ 5 × 2 = 60 pages. Écart : 75 − 60 = 15 pages.",
+    "skill": "comparer deux fractions de quantités différentes",
+    "pitfall": "Comparer 3/8 et 2/5 sans tenir compte de la taille des livres.",
+    "level": 3
+   }
+  },
+  {
+   "level": "6e",
+   "catalogTitle": "Fractions",
+   "check": "18/3*5",
+   "question": {
+    "type": "guide",
+    "q": "Les 3/5 d'un trajet en voiture représentent 18 km. Quelle est la longueur totale du trajet, en kilomètres ?",
+    "steps": [
+     {
+      "ask": "Que cherche-t-on ?",
+      "choices": [
+       "La longueur des 2/5 qui restent",
+       "La longueur de 1/5 du trajet",
+       "La longueur du trajet entier"
+      ],
+      "answer": 2,
+      "why": "Les 18 km sont une partie : on cherche le tout."
+     },
+     {
+      "ask": "Que représentent les 18 km ?",
+      "choices": [
+       "Le trajet entier",
+       "1 part sur les 5 du trajet",
+       "5 parts sur les 3 du trajet",
+       "3 parts sur les 5 du trajet"
+      ],
+      "answer": 3,
+      "why": "3/5 du trajet, c'est 3 parts égales sur 5."
+     },
+     {
+      "ask": "Comment trouver la longueur d'une part ?",
+      "choices": [
+       "18 divisé par 5",
+       "18 divisé par 3",
+       "18 fois 3",
+       "18 fois 5"
+      ],
+      "answer": 1,
+      "why": "18 km correspondent à 3 parts : une part vaut 18 ÷ 3."
+     },
+     {
+      "ask": "Que faire avec la longueur d'une part ?",
+      "choices": [
+       "La multiplier par 5 parts",
+       "La multiplier par 3 parts",
+       "La diviser par 5",
+       "L'ajouter à 18"
+      ],
+      "answer": 0,
+      "why": "Le trajet entier compte 5 parts égales."
+     }
+    ],
+    "answer": "30",
+    "accept": [],
+    "explanation": "Une part : 18 ÷ 3 = 6 km. Le trajet entier : 6 × 5 = 30 km.",
+    "skill": "retrouver le tout à partir d'une fraction",
+    "pitfall": "Prendre les 3/5 de 18 au lieu de chercher le tout.",
+    "level": 3
+   }
+  },
+  {
+   "level": "6e",
+   "catalogTitle": "Proportionnalité",
+   "check": "21/3*5",
+   "question": {
+    "type": "guide",
+    "q": "3 mètres de tissu coûtent 21 €. Combien coûtent 5 mètres de ce tissu, en euros ?",
+    "steps": [
+     {
+      "ask": "Que cherche-t-on ?",
+      "choices": [
+       "Le prix d'un mètre de tissu",
+       "Le prix de 5 mètres de tissu",
+       "Le prix de 3 mètres de tissu"
+      ],
+      "answer": 1,
+      "why": "Le prix de 3 mètres est déjà donné."
+     },
+     {
+      "ask": "Comment trouver le prix d'un mètre ?",
+      "choices": [
+       "21 fois 3",
+       "21 moins 3",
+       "21 plus 3",
+       "21 divisé par 3"
+      ],
+      "answer": 3,
+      "why": "21 € paient 3 mètres : un mètre coûte 21 € partagé en 3."
+     },
+     {
+      "ask": "Que fait-on avec le prix d'un mètre ?",
+      "choices": [
+       "On l'ajoute à 5",
+       "On le divise par 5",
+       "On le multiplie par 5",
+       "On le multiplie par 3"
+      ],
+      "answer": 2,
+      "why": "5 mètres coûtent 5 fois le prix d'un mètre."
+     }
+    ],
+    "answer": "35",
+    "accept": [],
+    "explanation": "1 mètre : 21 ÷ 3 = 7 €. 5 mètres : 7 × 5 = 35 €.",
+    "skill": "passage par l'unité (règle de trois)",
+    "pitfall": "Multiplier 21 par 5 sans passer par le prix d'un mètre.",
+    "level": 1
+   }
+  },
+  {
+   "level": "6e",
+   "catalogTitle": "Proportionnalité",
+   "check": "12/3*8",
+   "question": {
+    "type": "guide",
+    "q": "Une imprimante imprime 12 pages en 3 minutes. Combien de pages imprime-t-elle en 8 minutes, au même rythme ?",
+    "steps": [
+     {
+      "ask": "Que cherche-t-on ?",
+      "choices": [
+       "Le nombre de pages en 3 minutes",
+       "Le nombre de pages en 8 minutes",
+       "Le nombre de minutes pour 12 pages"
+      ],
+      "answer": 1,
+      "why": "On connaît déjà les pages imprimées en 3 minutes."
+     },
+     {
+      "ask": "Combien de pages en 1 minute ?",
+      "choices": [
+       "12 divisé par 3",
+       "12 fois 3",
+       "3 divisé par 12",
+       "12 plus 3"
+      ],
+      "answer": 0,
+      "why": "12 pages en 3 minutes : on partage en 3 minutes égales."
+     },
+     {
+      "ask": "Et pour 8 minutes ?",
+      "choices": [
+       "Pages par minute divisé par 8",
+       "Pages par minute plus 8",
+       "Pages par minute fois 8",
+       "12 plus 8"
+      ],
+      "answer": 2,
+      "why": "Au même rythme, 8 minutes donnent 8 fois plus qu'une minute."
+     }
+    ],
+    "answer": "32",
+    "accept": [],
+    "explanation": "1 minute : 12 ÷ 3 = 4 pages. 8 minutes : 4 × 8 = 32 pages.",
+    "skill": "passage par l'unité avec un rythme constant",
+    "pitfall": "Ajouter 8 − 3 = 5 pages au lieu de multiplier.",
+    "level": 1
+   }
+  },
+  {
+   "level": "6e",
+   "catalogTitle": "Proportionnalité",
+   "check": "200/8*20",
+   "question": {
+    "type": "guide",
+    "q": "Pour 8 crêpes, Nina utilise 200 mL de lait et 2 œufs. Combien de millilitres de lait lui faut-il pour 20 crêpes ?",
+    "steps": [
+     {
+      "ask": "Que cherche-t-on ?",
+      "choices": [
+       "La quantité de lait pour 8 crêpes",
+       "Le nombre d'œufs pour 20 crêpes",
+       "La quantité de lait pour 20 crêpes"
+      ],
+      "answer": 2,
+      "why": "Les œufs ne sont pas demandés : la question porte sur le lait."
+     },
+     {
+      "ask": "Quel raisonnement choisir ?",
+      "choices": [
+       "Ajouter 12 mL : 12 crêpes de plus",
+       "200 × 20 ÷ 2",
+       "200 + 20",
+       "Lait pour 1 crêpe, puis × 20"
+      ],
+      "answer": 3,
+      "why": "Le lait est proportionnel au nombre de crêpes : on multiplie, on n'ajoute pas."
+     },
+     {
+      "ask": "Combien de lait pour une crêpe ?",
+      "choices": [
+       "200 fois 8",
+       "8 divisé par 200",
+       "200 moins 8",
+       "200 divisé par 8"
+      ],
+      "answer": 3,
+      "why": "200 mL pour 8 crêpes : on partage en 8."
+     }
+    ],
+    "answer": "500",
+    "accept": [],
+    "explanation": "Lait pour 1 crêpe : 200 ÷ 8 = 25 mL. Pour 20 crêpes : 25 × 20 = 500 mL.",
+    "skill": "proportionnalité : multiplier plutôt qu'ajouter",
+    "pitfall": "Ajouter la différence de crêpes à la quantité de lait.",
+    "level": 2
+   }
+  },
+  {
+   "level": "6e",
+   "catalogTitle": "Proportionnalité",
+   "check": "5/2*7",
+   "question": {
+    "type": "guide",
+    "q": "Sur une carte, 2 cm représentent 5 km. Deux villes sont distantes de 7 cm sur la carte. Quelle est la distance réelle, en kilomètres ?",
+    "steps": [
+     {
+      "ask": "Que cherche-t-on ?",
+      "choices": [
+       "La distance réelle entre les deux villes",
+       "La distance sur la carte",
+       "Le nombre de cm pour 1 km"
+      ],
+      "answer": 0,
+      "why": "Les 7 cm sont la distance sur la carte, pas la distance réelle."
+     },
+     {
+      "ask": "Combien de km réels représente 1 cm sur la carte ?",
+      "choices": [
+       "5 fois 2",
+       "5 divisé par 2",
+       "2 divisé par 5",
+       "5 plus 2"
+      ],
+      "answer": 1,
+      "why": "2 cm représentent 5 km : 1 cm en représente 5 ÷ 2."
+     },
+     {
+      "ask": "Comment obtenir la distance réelle ?",
+      "choices": [
+       "Km pour 1 cm divisé par 7",
+       "Km pour 1 cm plus 7",
+       "7 fois 2",
+       "Km pour 1 cm fois 7"
+      ],
+      "answer": 3,
+      "why": "7 cm sur la carte représentent 7 fois plus que 1 cm."
+     }
+    ],
+    "answer": "17,5",
+    "accept": [],
+    "explanation": "1 cm représente 5 ÷ 2 = 2,5 km. 7 cm représentent 2,5 × 7 = 17,5 km.",
+    "skill": "échelle d'une carte",
+    "pitfall": "Utiliser 2 ÷ 5 : inverser les deux grandeurs.",
+    "level": 2
+   }
+  },
+  {
+   "level": "6e",
+   "catalogTitle": "Proportionnalité",
+   "check": "4.5+7.5",
+   "question": {
+    "type": "guide",
+    "q": "3 stylos coûtent 4,50 € et 5 stylos coûtent 7,50 €. Combien coûtent 8 stylos, en euros ?",
+    "steps": [
+     {
+      "ask": "Que cherche-t-on ?",
+      "choices": [
+       "Le prix d'un stylo",
+       "Le prix de 8 stylos",
+       "La différence entre les deux prix"
+      ],
+      "answer": 1,
+      "why": "On connaît deux prix et on veut un troisième."
+     },
+     {
+      "ask": "Comment utiliser les deux informations ?",
+      "choices": [
+       "Additionner les prix de 3 et 5 stylos",
+       "Multiplier les deux prix entre eux",
+       "Retirer le prix de 3 stylos",
+       "Multiplier 4,50 par 8"
+      ],
+      "answer": 0,
+      "why": "3 stylos et 5 stylos font 8 stylos : les prix s'additionnent."
+     },
+     {
+      "ask": "Comment contrôler le résultat ?",
+      "choices": [
+       "Un stylo à 1,50 € : 1,50 plus 8",
+       "Un stylo à 4,50 € : 4,50 fois 8",
+       "Un stylo à 1,50 € : 1,50 fois 8"
+      ],
+      "answer": 2,
+      "why": "4,50 ÷ 3 = 1,50 € le stylo, et 7,50 ÷ 5 aussi : c'est proportionnel."
+     }
+    ],
+    "answer": "12",
+    "accept": [],
+    "explanation": "Les prix sont proportionnels aux nombres de stylos : 3 + 5 = 8 stylos, donc 4,50 + 7,50 = 12 €. Contrôle : 1,50 × 8 = 12.",
+    "skill": "additivité de la proportionnalité",
+    "pitfall": "Multiplier le prix de 3 stylos par 8 au lieu d'additionner les deux colonnes.",
+    "level": 2
+   }
+  },
+  {
+   "level": "6e",
+   "catalogTitle": "Proportionnalité",
+   "check": "4*15",
+   "question": {
+    "type": "guide",
+    "q": "Une fontaine débite 4 L d'eau par minute. Combien de litres débite-t-elle en un quart d'heure ?",
+    "steps": [
+     {
+      "ask": "Que cherche-t-on ?",
+      "choices": [
+       "Le volume débité en une minute",
+       "Le nombre de minutes dans une heure",
+       "Le volume débité en un quart d'heure"
+      ],
+      "answer": 2,
+      "why": "Le débit par minute est donné ; on cherche un volume sur une durée plus longue."
+     },
+     {
+      "ask": "Combien de minutes dans un quart d'heure ?",
+      "choices": [
+       "Un quart d'heure = 15 min",
+       "Un quart d'heure = 25 min",
+       "Un quart d'heure = 4 min",
+       "Un quart d'heure = 14 min"
+      ],
+      "answer": 0,
+      "why": "Une heure compte 60 minutes ; un quart de 60 minutes fait 15 minutes."
+     },
+     {
+      "ask": "Quelle opération faire ensuite ?",
+      "choices": [
+       "4 plus 15",
+       "4 fois 15",
+       "15 divisé par 4",
+       "4 fois 25"
+      ],
+      "answer": 1,
+      "why": "Débit par minute × nombre de minutes."
+     }
+    ],
+    "answer": "60",
+    "accept": [],
+    "explanation": "Un quart d'heure = 15 minutes. Volume : 4 × 15 = 60 L.",
+    "skill": "proportionnalité avec conversion de durée",
+    "pitfall": "Confondre un quart d'heure avec 25 minutes (écriture décimale).",
+    "level": 2
+   }
+  },
+  {
+   "level": "6e",
+   "catalogTitle": "Proportionnalité",
+   "check": "6/40*120",
+   "question": {
+    "type": "guide",
+    "q": "Marc court 6 km en 40 minutes. À la même allure, combien de kilomètres parcourt-il en 2 heures ?",
+    "steps": [
+     {
+      "ask": "Que cherche-t-on ?",
+      "choices": [
+       "La distance parcourue en 2 heures",
+       "Le temps pour courir 6 km",
+       "La distance parcourue en 40 minutes"
+      ],
+      "answer": 0,
+      "why": "On connaît 6 km pour 40 min ; on veut la distance pour 2 h."
+     },
+     {
+      "ask": "Comment exprimer 2 heures en minutes ?",
+      "choices": [
+       "2 h = 200 min",
+       "2 h = 20 min",
+       "2 h = 100 min",
+       "2 h = 120 min"
+      ],
+      "answer": 3,
+      "why": "1 h = 60 min : on multiplie 2 par 60."
+     },
+     {
+      "ask": "Quel coefficient passe de 40 min à 120 min ?",
+      "choices": [
+       "80, car 120 − 40 = 80",
+       "2, le nombre d'heures",
+       "3, car 120 ÷ 40 = 3"
+      ],
+      "answer": 2,
+      "why": "120 minutes, c'est 3 fois 40 minutes."
+     },
+     {
+      "ask": "Que fait-on de la distance de 6 km ?",
+      "choices": [
+       "On l'ajoute à ce coefficient",
+       "On la multiplie par ce coefficient",
+       "On la divise par ce coefficient"
+      ],
+      "answer": 1,
+      "why": "Durée × 3, donc distance × 3."
+     }
+    ],
+    "answer": "18",
+    "accept": [],
+    "explanation": "2 h = 120 min = 3 × 40 min. Distance : 6 × 3 = 18 km.",
+    "skill": "proportionnalité avec conversion h → min",
+    "pitfall": "Garder 2 au lieu de 120 minutes (oubli de conversion).",
+    "level": 3
+   }
+  },
+  {
+   "level": "6e",
+   "catalogTitle": "Proportionnalité",
+   "check": "240/(15/5)",
+   "question": {
+    "type": "guide",
+    "q": "Un robinet débite 15 L en 5 minutes. Combien de minutes faut-il pour remplir un bac de 240 L, avec le même débit ?",
+    "steps": [
+     {
+      "ask": "Que cherche-t-on ?",
+      "choices": [
+       "Le volume débité en une minute",
+       "Le temps pour remplir 240 L",
+       "Le volume débité en 5 minutes"
+      ],
+      "answer": 1,
+      "why": "Le volume est donné ; on cherche la durée."
+     },
+     {
+      "ask": "Combien de litres le robinet débite-t-il en 1 minute ?",
+      "choices": [
+       "15 fois 5",
+       "5 divisé par 15",
+       "15 plus 5",
+       "15 divisé par 5"
+      ],
+      "answer": 3,
+      "why": "15 L en 5 minutes : on partage en 5."
+     },
+     {
+      "ask": "Comment trouver la durée pour 240 L ?",
+      "choices": [
+       "240 fois débit par minute",
+       "240 moins débit par minute",
+       "Débit par minute divisé par 240",
+       "240 divisé par débit par minute"
+      ],
+      "answer": 3,
+      "why": "On cherche combien de fois le débit d'une minute tient dans 240 L."
+     }
+    ],
+    "answer": "80",
+    "accept": [],
+    "explanation": "Débit : 15 ÷ 5 = 3 L par minute. Durée : 240 ÷ 3 = 80 minutes.",
+    "skill": "proportionnalité : chercher une durée",
+    "pitfall": "Multiplier 240 par le débit au lieu de diviser.",
+    "level": 3
+   }
+  },
+  {
+   "level": "6e",
+   "catalogTitle": "Proportionnalité",
+   "check": "240/6-350/10",
+   "question": {
+    "type": "guide",
+    "q": "Le paquet A contient 6 yaourts pour 2,40 €. Le paquet B contient 10 yaourts pour 3,50 €. De combien de centimes un yaourt est-il plus cher dans le paquet A que dans le paquet B ?",
+    "steps": [
+     {
+      "ask": "Que cherche-t-on ?",
+      "choices": [
+       "L'écart de prix entre les deux paquets",
+       "Le prix d'un yaourt du paquet B",
+       "L'écart de prix d'un yaourt entre A et B"
+      ],
+      "answer": 2,
+      "why": "On compare des prix d'un seul yaourt, pas des paquets."
+     },
+     {
+      "ask": "Que doit-on comparer ?",
+      "choices": [
+       "Le prix d'un yaourt dans chaque paquet",
+       "Les deux prix des paquets",
+       "Les nombres de yaourts",
+       "Le prix de 6 yaourts et de 10 yaourts"
+      ],
+      "answer": 0,
+      "why": "Les paquets n'ont pas le même nombre de yaourts."
+     },
+     {
+      "ask": "Comment calculer ces prix, en centimes ?",
+      "choices": [
+       "240 divisé par 6 et 350 divisé par 10",
+       "240 fois 6 et 350 fois 10",
+       "2,40 divisé par 6 et 3,50 divisé par 10",
+       "240 divisé par 10 et 350 divisé par 6"
+      ],
+      "answer": 0,
+      "why": "2,40 € = 240 centimes : on divise chaque prix par son nombre de yaourts."
+     }
+    ],
+    "answer": "5",
+    "accept": [],
+    "explanation": "A : 240 ÷ 6 = 40 centimes le yaourt. B : 350 ÷ 10 = 35 centimes. Écart : 40 − 35 = 5 centimes.",
+    "skill": "comparer des prix unitaires",
+    "pitfall": "Comparer les prix des paquets sans tenir compte du nombre de yaourts.",
+    "level": 3
+   }
+  },
+  {
+   "level": "6e",
+   "catalogTitle": "Périmètres et aires",
+   "check": "2*(14+9)",
+   "question": {
+    "type": "guide",
+    "q": "Un jardin rectangulaire mesure 14 m de long et 9 m de large. Combien de mètres de grillage faut-il pour en faire le tour ?",
+    "steps": [
+     {
+      "ask": "Que cherche-t-on ?",
+      "choices": [
+       "L'aire du jardin",
+       "Le périmètre du jardin",
+       "La longueur seule du jardin"
+      ],
+      "answer": 1,
+      "why": "Faire le tour, c'est mesurer le contour : le périmètre."
+     },
+     {
+      "ask": "Quelle formule utiliser ?",
+      "choices": [
+       "14 fois 9",
+       "14 plus 9",
+       "2 fois (14 plus 9)",
+       "2 fois 14 fois 9"
+      ],
+      "answer": 2,
+      "why": "Un rectangle a 2 longueurs et 2 largeurs."
+     },
+     {
+      "ask": "Quelle unité pour la réponse ?",
+      "choices": [
+       "Des mètres carrés (m²)",
+       "Des mètres cubes (m³)",
+       "Des mètres (m)"
+      ],
+      "answer": 2,
+      "why": "Un périmètre est une longueur : il se mesure en m."
+     }
+    ],
+    "answer": "46",
+    "accept": [],
+    "explanation": "Périmètre : 2 × (14 + 9) = 2 × 23 = 46 m.",
+    "skill": "périmètre d'un rectangle",
+    "pitfall": "Calculer l'aire 14 × 9 au lieu du périmètre.",
+    "level": 1
+   }
+  },
+  {
+   "level": "6e",
+   "catalogTitle": "Périmètres et aires",
+   "check": "8*8",
+   "question": {
+    "type": "guide",
+    "q": "Une salle carrée mesure 8 m de côté. Combien de mètres carrés de carrelage faut-il pour couvrir tout le sol ?",
+    "steps": [
+     {
+      "ask": "Que cherche-t-on ?",
+      "choices": [
+       "Le périmètre de la salle",
+       "L'aire du sol de la salle",
+       "Le côté de la salle"
+      ],
+      "answer": 1,
+      "why": "Couvrir une surface : on cherche son aire."
+     },
+     {
+      "ask": "Quel calcul donne l'aire d'un carré ?",
+      "choices": [
+       "8 fois 4",
+       "8 plus 8",
+       "8 fois 2",
+       "8 fois 8"
+      ],
+      "answer": 3,
+      "why": "Aire d'un carré = côté × côté."
+     },
+     {
+      "ask": "Quelle unité pour le résultat ?",
+      "choices": [
+       "Des m² (mètres carrés)",
+       "Des m (mètres)",
+       "Des m³ (mètres cubes)"
+      ],
+      "answer": 0,
+      "why": "Une aire se mesure en unités carrées."
+     }
+    ],
+    "answer": "64",
+    "accept": [],
+    "explanation": "Aire : 8 × 8 = 64 m².",
+    "skill": "aire d'un carré",
+    "pitfall": "Calculer 4 × 8 : confondre aire et périmètre.",
+    "level": 1
+   }
+  },
+  {
+   "level": "6e",
+   "catalogTitle": "Périmètres et aires",
+   "check": "2*2*(40+25)",
+   "question": {
+    "type": "guide",
+    "q": "Léa fait deux fois le tour d'un terrain rectangulaire de 40 m sur 25 m. Quelle distance parcourt-elle, en mètres ?",
+    "steps": [
+     {
+      "ask": "Que cherche-t-on ?",
+      "choices": [
+       "La longueur d'un seul tour",
+       "L'aire du terrain",
+       "La longueur de deux tours complets"
+      ],
+      "answer": 2,
+      "why": "La distance parcourue est une longueur."
+     },
+     {
+      "ask": "Quelle distance pour un tour ?",
+      "choices": [
+       "L'aire : 40 × 25",
+       "La moitié : 40 + 25",
+       "Une longueur : 40",
+       "Le périmètre : 2 × (40 + 25)"
+      ],
+      "answer": 3,
+      "why": "Un tour complet suit tout le contour du rectangle."
+     },
+     {
+      "ask": "Que fait-on pour deux tours ?",
+      "choices": [
+       "On double l'aire",
+       "On ajoute 2 au périmètre",
+       "On divise le périmètre par 2",
+       "On double le périmètre"
+      ],
+      "answer": 3,
+      "why": "Deux tours, c'est deux fois la longueur d'un tour."
+     }
+    ],
+    "answer": "260",
+    "accept": [],
+    "explanation": "Un tour : 2 × (40 + 25) = 130 m. Deux tours : 130 × 2 = 260 m.",
+    "skill": "périmètre puis multiple",
+    "pitfall": "Compter un seul tour, ou prendre 40 + 25 comme périmètre.",
+    "level": 2
+   }
+  },
+  {
+   "level": "6e",
+   "catalogTitle": "Périmètres et aires",
+   "check": "5*4*20",
+   "question": {
+    "type": "guide",
+    "q": "Une chambre rectangulaire mesure 5 m sur 4 m, avec 2,5 m de hauteur sous plafond. Le parquet coûte 20 € le m². Quel est le prix du parquet pour tout le sol, en euros ?",
+    "steps": [
+     {
+      "ask": "Que cherche-t-on ?",
+      "choices": [
+       "Le prix du parquet pour le sol",
+       "L'aire du sol seulement",
+       "Le prix d'un seul m² de parquet"
+      ],
+      "answer": 0,
+      "why": "L'aire est une étape : on veut un prix en euros."
+     },
+     {
+      "ask": "Quelle donnée est inutile ?",
+      "choices": [
+       "Le prix de 20 € le m²",
+       "La hauteur sous plafond, 2,5 m",
+       "La largeur de 4 m",
+       "La longueur de 5 m"
+      ],
+      "answer": 1,
+      "why": "La hauteur ne sert pas pour couvrir le sol."
+     },
+     {
+      "ask": "Comment obtenir le prix ?",
+      "choices": [
+       "Aire du sol fois 20 €",
+       "Périmètre du sol fois 20 €",
+       "Aire du sol plus 20 €",
+       "Aire du sol divisé par 20 €"
+      ],
+      "answer": 0,
+      "why": "Chaque m² coûte 20 € : on multiplie l'aire par le prix du m²."
+     }
+    ],
+    "answer": "400",
+    "accept": [],
+    "explanation": "Aire du sol : 5 × 4 = 20 m². Prix : 20 × 20 = 400 €.",
+    "skill": "aire d'un rectangle puis prix",
+    "pitfall": "Utiliser le périmètre ou la hauteur dans le calcul.",
+    "level": 2
+   }
+  },
+  {
+   "level": "6e",
+   "catalogTitle": "Périmètres et aires",
+   "check": "10*6+4*5",
+   "question": {
+    "type": "guide",
+    "q": "Un terrain est formé de deux rectangles collés : l'un de 10 m sur 6 m, l'autre de 4 m sur 5 m. Quelle est l'aire totale du terrain, en mètres carrés ?",
+    "steps": [
+     {
+      "ask": "Que cherche-t-on ?",
+      "choices": [
+       "Le périmètre du terrain",
+       "L'aire des deux rectangles réunis",
+       "L'aire du plus grand rectangle"
+      ],
+      "answer": 1,
+      "why": "Le terrain est formé des deux rectangles : on veut toute sa surface."
+     },
+     {
+      "ask": "Comment calculer l'aire de chaque rectangle ?",
+      "choices": [
+       "2 fois (longueur plus largeur)",
+       "Longueur plus largeur",
+       "Longueur fois largeur"
+      ],
+      "answer": 2,
+      "why": "L'aire d'un rectangle est le produit de ses deux dimensions."
+     },
+     {
+      "ask": "Comment obtenir l'aire totale ?",
+      "choices": [
+       "On multiplie les deux aires",
+       "On retire la petite de la grande",
+       "On additionne tous les côtés",
+       "On additionne les deux aires"
+      ],
+      "answer": 3,
+      "why": "Les rectangles ne se chevauchent pas : les aires s'ajoutent."
+     }
+    ],
+    "answer": "80",
+    "accept": [],
+    "explanation": "Premier rectangle : 10 × 6 = 60 m². Second : 4 × 5 = 20 m². Total : 60 + 20 = 80 m².",
+    "skill": "aire d'une figure composée",
+    "pitfall": "Additionner les côtés au lieu des aires.",
+    "level": 2
+   }
+  },
+  {
+   "level": "6e",
+   "catalogTitle": "Périmètres et aires",
+   "check": "12*7/2",
+   "question": {
+    "type": "guide",
+    "q": "Un triangle a une base de 12 cm et une hauteur de 7 cm. Un de ses côtés mesure 9 cm. Quelle est son aire, en cm² ?",
+    "steps": [
+     {
+      "ask": "Que cherche-t-on ?",
+      "choices": [
+       "Le périmètre du triangle",
+       "La hauteur du triangle",
+       "L'aire du triangle"
+      ],
+      "answer": 2,
+      "why": "On demande la surface en cm²."
+     },
+     {
+      "ask": "Quelle donnée est inutile ?",
+      "choices": [
+       "Le côté de 9 cm",
+       "La base de 12 cm",
+       "La hauteur de 7 cm"
+      ],
+      "answer": 0,
+      "why": "L'aire d'un triangle n'utilise que la base et la hauteur."
+     },
+     {
+      "ask": "Quelle formule pour l'aire du triangle ?",
+      "choices": [
+       "Base fois hauteur",
+       "Base plus hauteur plus côté",
+       "Base fois hauteur fois 2",
+       "Base fois hauteur divisé par 2"
+      ],
+      "answer": 3,
+      "why": "Un triangle est la moitié d'un rectangle de même base et de même hauteur."
+     }
+    ],
+    "answer": "42",
+    "accept": [],
+    "explanation": "Aire : 12 × 7 ÷ 2 = 84 ÷ 2 = 42 cm².",
+    "skill": "aire d'un triangle avec donnée inutile",
+    "pitfall": "Oublier de diviser par 2 le produit base × hauteur.",
+    "level": 2
+   }
+  },
+  {
+   "level": "6e",
+   "catalogTitle": "Périmètres et aires",
+   "check": "12*8",
+   "question": {
+    "type": "guide",
+    "q": "Une table rectangulaire mesure 1,2 m sur 80 cm. Quelle est son aire, en décimètres carrés ?",
+    "steps": [
+     {
+      "ask": "Que cherche-t-on ?",
+      "choices": [
+       "Le périmètre de la table, en dm",
+       "L'aire de la table, en dm²",
+       "L'aire de la table, en m²"
+      ],
+      "answer": 1,
+      "why": "On demande une aire dans une unité précise."
+     },
+     {
+      "ask": "Que faut-il faire avant de calculer ?",
+      "choices": [
+       "Tout exprimer en m : 1,2 m et 80 m",
+       "Tout exprimer en cm : 1,2 cm et 80 cm",
+       "Tout exprimer en dm : 12 dm et 8 dm",
+       "Rien : on multiplie 1,2 par 80"
+      ],
+      "answer": 2,
+      "why": "Les deux dimensions doivent avoir la même unité, ici le dm."
+     },
+     {
+      "ask": "Quel calcul donne l'aire en dm² ?",
+      "choices": [
+       "12 plus 8",
+       "2 fois (12 plus 8)",
+       "12 fois 80",
+       "12 fois 8"
+      ],
+      "answer": 3,
+      "why": "Aire d'un rectangle = longueur × largeur, en dm."
+     }
+    ],
+    "answer": "96",
+    "accept": [],
+    "explanation": "1,2 m = 12 dm et 80 cm = 8 dm. Aire : 12 × 8 = 96 dm².",
+    "skill": "aire d'un rectangle avec conversion d'unités",
+    "pitfall": "Multiplier 1,2 par 80 sans convertir.",
+    "level": 3
+   }
+  },
+  {
+   "level": "6e",
+   "catalogTitle": "Périmètres et aires",
+   "check": "(6*2.5-1.5*1)/5",
+   "question": {
+    "type": "guide",
+    "q": "Un mur rectangulaire mesure 6 m sur 2,5 m. Il comporte une fenêtre de 1,5 m sur 1 m. Un litre de peinture couvre 5 m². Combien de litres faut-il pour peindre le mur, fenêtre exclue ?",
+    "steps": [
+     {
+      "ask": "Que cherche-t-on ?",
+      "choices": [
+       "L'aire du mur entier",
+       "Les litres pour la partie à peindre",
+       "Le nombre de m² de la fenêtre"
+      ],
+      "answer": 1,
+      "why": "La question finale est un nombre de litres."
+     },
+     {
+      "ask": "Quelle surface doit-on peindre ?",
+      "choices": [
+       "Aire du mur moins aire de la fenêtre",
+       "Aire du mur plus aire de la fenêtre",
+       "Aire du mur seulement",
+       "Périmètre du mur moins celui de fenêtre"
+      ],
+      "answer": 0,
+      "why": "On ne peint pas la fenêtre : on retire son aire."
+     },
+     {
+      "ask": "Comment calculer les deux aires ?",
+      "choices": [
+       "6 × 2,5 et 1,5 × 1",
+       "Les périmètres des deux rectangles",
+       "Côtés additionnés : 6 + 2,5 et 1,5 + 1"
+      ],
+      "answer": 0,
+      "why": "Une aire de rectangle est un produit : longueur × largeur."
+     },
+     {
+      "ask": "Comment passer des m² aux litres ?",
+      "choices": [
+       "On multiplie l'aire par 5",
+       "On divise l'aire par 5",
+       "On ajoute 5 à l'aire"
+      ],
+      "answer": 1,
+      "why": "1 L couvre 5 m² : on cherche combien de fois 5 m² tient dans la surface."
+     }
+    ],
+    "answer": "2,7",
+    "accept": [],
+    "explanation": "Mur : 6 × 2,5 = 15 m². Fenêtre : 1,5 × 1 = 1,5 m². À peindre : 13,5 m². Litres : 13,5 ÷ 5 = 2,7.",
+    "skill": "aires d'un rectangle, soustraction, division",
+    "pitfall": "Oublier de retirer la fenêtre, ou multiplier par 5 au lieu de diviser.",
+    "level": 3
+   }
+  },
+  {
+   "level": "6e",
+   "catalogTitle": "Périmètres et aires",
+   "check": "9*(30/2-9)",
+   "question": {
+    "type": "guide",
+    "q": "Un rectangle a un périmètre de 30 cm et une longueur de 9 cm. Quelle est son aire, en cm² ?",
+    "steps": [
+     {
+      "ask": "Que manque-t-il pour calculer l'aire ?",
+      "choices": [
+       "La hauteur du rectangle",
+       "Rien : on multiplie 30 par 9",
+       "La largeur du rectangle"
+      ],
+      "answer": 2,
+      "why": "L'aire demande la longueur et la largeur."
+     },
+     {
+      "ask": "Que vaut longueur + largeur ?",
+      "choices": [
+       "Le périmètre entier",
+       "Le double du périmètre",
+       "Le quart du périmètre",
+       "La moitié du périmètre"
+      ],
+      "answer": 3,
+      "why": "Le périmètre compte 2 longueurs et 2 largeurs."
+     },
+     {
+      "ask": "Comment trouver la largeur ?",
+      "choices": [
+       "30 moins 9",
+       "30 divisé par 2 moins 9",
+       "30 divisé par 2 plus 9",
+       "30 moins 2 fois 9"
+      ],
+      "answer": 1,
+      "why": "On retire la longueur de la moitié du périmètre."
+     },
+     {
+      "ask": "Que fait-on ensuite ?",
+      "choices": [
+       "On les additionne",
+       "On multiplie la largeur par 30",
+       "On multiplie longueur et largeur"
+      ],
+      "answer": 2,
+      "why": "Aire d'un rectangle = longueur × largeur."
+     }
+    ],
+    "answer": "54",
+    "accept": [],
+    "explanation": "Moitié du périmètre : 30 ÷ 2 = 15 cm. Largeur : 15 − 9 = 6 cm. Aire : 9 × 6 = 54 cm².",
+    "skill": "retrouver une dimension depuis le périmètre",
+    "pitfall": "Retirer 9 de 30 sans prendre d'abord la moitié du périmètre.",
+    "level": 3
+   }
+  },
+  {
+   "level": "6e",
+   "catalogTitle": "Volumes et durées",
+   "check": "10*6*5",
+   "question": {
+    "type": "guide",
+    "q": "Une boîte en forme de pavé droit mesure 10 cm de long, 6 cm de large et 5 cm de haut. Quel est son volume, en cm³ ?",
+    "steps": [
+     {
+      "ask": "Que cherche-t-on ?",
+      "choices": [
+       "Le volume de la boîte",
+       "L'aire de la base seulement",
+       "La somme des arêtes"
+      ],
+      "answer": 0,
+      "why": "Un volume mesure la place occupée dans l'espace."
+     },
+     {
+      "ask": "Quelle formule utiliser ?",
+      "choices": [
+       "Long. plus larg. plus haut.",
+       "Long. fois larg.",
+       "2 fois (long. plus larg.) fois haut.",
+       "Long. fois larg. fois haut."
+      ],
+      "answer": 3,
+      "why": "Le volume d'un pavé droit multiplie ses trois dimensions."
+     },
+     {
+      "ask": "Quelle est l'unité du résultat ?",
+      "choices": [
+       "cm (centimètres)",
+       "cm² (centimètres carrés)",
+       "cm³ (centimètres cubes)"
+      ],
+      "answer": 2,
+      "why": "Un volume se mesure en unités cubes."
+     }
+    ],
+    "answer": "300",
+    "accept": [],
+    "explanation": "Volume : 10 × 6 × 5 = 60 × 5 = 300 cm³.",
+    "skill": "volume d'un pavé droit",
+    "pitfall": "Additionner les trois dimensions au lieu de les multiplier.",
+    "level": 1
+   }
+  },
+  {
+   "level": "6e",
+   "catalogTitle": "Volumes et durées",
+   "check": "4*35",
+   "question": {
+    "type": "guide",
+    "q": "Lina fait 4 séances de natation de 35 minutes chacune cette semaine. Quelle durée totale cela représente-t-il, en minutes ?",
+    "steps": [
+     {
+      "ask": "Que cherche-t-on ?",
+      "choices": [
+       "La durée d'une séance en heures",
+       "La durée totale de natation, en minutes",
+       "Le nombre de séances"
+      ],
+      "answer": 1,
+      "why": "On demande le total des 4 séances."
+     },
+     {
+      "ask": "Quelle opération faire ?",
+      "choices": [
+       "35 divisé par 4",
+       "4 plus 35",
+       "35 moins 4",
+       "4 fois 35"
+      ],
+      "answer": 3,
+      "why": "4 séances de même durée : on multiplie."
+     },
+     {
+      "ask": "Faut-il convertir ?",
+      "choices": [
+       "Non : tout est déjà en minutes",
+       "Oui, en heures avant de calculer",
+       "Oui, en secondes avant de calculer"
+      ],
+      "answer": 0,
+      "why": "La durée et la réponse demandée sont dans la même unité."
+     }
+    ],
+    "answer": "140",
+    "accept": [],
+    "explanation": "Durée totale : 4 × 35 = 140 minutes.",
+    "skill": "durées : multiplication de durées égales",
+    "pitfall": "Diviser 35 par 4 au lieu de multiplier.",
+    "level": 1
+   }
+  },
+  {
+   "level": "6e",
+   "catalogTitle": "Volumes et durées",
+   "check": "4*4*4",
+   "question": {
+    "type": "guide",
+    "q": "Un cube a une arête de 4 dm. Quelle est sa contenance, en litres ?",
+    "steps": [
+     {
+      "ask": "Que cherche-t-on ?",
+      "choices": [
+       "L'aire d'une face du cube",
+       "Le périmètre d'une face du cube",
+       "Le volume du cube, puis sa contenance"
+      ],
+      "answer": 2,
+      "why": "Une contenance se déduit du volume."
+     },
+     {
+      "ask": "Quelle formule pour le volume d'un cube ?",
+      "choices": [
+       "Arête × 3",
+       "Arête × arête",
+       "6 × arête × arête",
+       "Arête × arête × arête"
+      ],
+      "answer": 3,
+      "why": "Un cube a trois dimensions égales à son arête."
+     },
+     {
+      "ask": "Comment passer des dm³ aux litres ?",
+      "choices": [
+       "1 dm³ = 10 L : on multiplie par 10",
+       "1 dm³ = 1 L : on garde le nombre",
+       "1 dm³ = 1 000 L : on multiplie par 1 000"
+      ],
+      "answer": 1,
+      "why": "Un cube de 1 dm d'arête contient exactement 1 litre."
+     }
+    ],
+    "answer": "64",
+    "accept": [],
+    "explanation": "Volume : 4 × 4 × 4 = 64 dm³, donc 64 L.",
+    "skill": "volume d'un cube et contenance",
+    "pitfall": "Calculer 4 × 3 : multiplier l'arête par le nombre de dimensions.",
+    "level": 1
+   }
+  },
+  {
+   "level": "6e",
+   "catalogTitle": "Volumes et durées",
+   "check": "40+60+5",
+   "question": {
+    "type": "guide",
+    "q": "Un film commence à 18 h 20 et se termine à 20 h 05. Quelle est sa durée, en minutes ?",
+    "steps": [
+     {
+      "ask": "Que cherche-t-on ?",
+      "choices": [
+       "La durée entre 18 h 20 et 20 h 05",
+       "L'heure de fin du film",
+       "Le nombre d'heures entières seulement"
+      ],
+      "answer": 0,
+      "why": "On veut une durée, pas une heure."
+     },
+     {
+      "ask": "Comment calculer sans se tromper ?",
+      "choices": [
+       "Passer par 19 h puis par 20 h",
+       "Soustraire 20,05 − 18,20",
+       "Soustraire 18 − 20 puis 20 − 5",
+       "Additionner 18 h 20 et 20 h 05"
+      ],
+      "answer": 0,
+      "why": "Les durées ne sont pas des décimaux : on avance de repère en repère."
+     },
+     {
+      "ask": "Quelle suite de durées obtient-on ?",
+      "choices": [
+       "20 min, puis 1 h, puis 5 min",
+       "40 min, puis 1 h, puis 5 min",
+       "40 min, puis 1 h, puis 50 min",
+       "40 min, puis 2 h, puis 5 min"
+      ],
+      "answer": 1,
+      "why": "18 h 20 → 19 h : 40 min ; 19 h → 20 h : 1 h ; 20 h → 20 h 05 : 5 min."
+     },
+     {
+      "ask": "Que faire pour répondre en minutes ?",
+      "choices": [
+       "Additionner heures et minutes à part",
+       "Multiplier les heures par 100",
+       "Tout convertir en minutes et additionner"
+      ],
+      "answer": 2,
+      "why": "1 h = 60 min : on convertit avant d'additionner."
+     }
+    ],
+    "answer": "105",
+    "accept": [],
+    "explanation": "18 h 20 → 19 h : 40 min. 19 h → 20 h : 60 min. 20 h → 20 h 05 : 5 min. Total : 40 + 60 + 5 = 105 min.",
+    "skill": "calculer une durée entre deux heures",
+    "pitfall": "Calculer 20,05 − 18,20 comme des décimaux (heures en base 10).",
+    "level": 2
+   }
+  },
+  {
+   "level": "6e",
+   "catalogTitle": "Volumes et durées",
+   "check": "95+20+50",
+   "question": {
+    "type": "guide",
+    "q": "Marc part en voiture à 8 h 45. Il roule 1 h 35 min, s'arrête 20 minutes, puis roule encore 50 minutes. Combien de minutes dure son voyage en tout ?",
+    "steps": [
+     {
+      "ask": "Que cherche-t-on ?",
+      "choices": [
+       "L'heure d'arrivée de Marc",
+       "La durée totale du voyage, en minutes",
+       "La durée de l'arrêt seulement"
+      ],
+      "answer": 1,
+      "why": "On demande une durée en minutes, pas une heure d'arrivée."
+     },
+     {
+      "ask": "Quelle donnée est inutile ?",
+      "choices": [
+       "L'arrêt de 20 minutes",
+       "Le premier trajet de 1 h 35 min",
+       "Le dernier trajet de 50 minutes",
+       "L'heure de départ, 8 h 45"
+      ],
+      "answer": 3,
+      "why": "Pour une durée totale, l'heure de départ ne sert pas."
+     },
+     {
+      "ask": "Combien de minutes font 1 h 35 min ?",
+      "choices": [
+       "100 + 35 = 135 minutes",
+       "1 + 35 = 36 minutes",
+       "60 + 35 = 95 minutes",
+       "60 × 35 = 2 100 minutes"
+      ],
+      "answer": 2,
+      "why": "1 heure = 60 minutes, pas 100."
+     },
+     {
+      "ask": "Comment obtenir la durée totale ?",
+      "choices": [
+       "Additionner les trois durées",
+       "Additionner seulement les deux trajets",
+       "Additionner 8 h 45 et les durées"
+      ],
+      "answer": 0,
+      "why": "Le voyage comprend les deux trajets et l'arrêt."
+     }
+    ],
+    "answer": "165",
+    "accept": [],
+    "explanation": "1 h 35 min = 95 min. Total : 95 + 20 + 50 = 165 minutes.",
+    "skill": "additionner des durées en minutes",
+    "pitfall": "Compter 1 h = 100 min, ou oublier l'arrêt dans le voyage.",
+    "level": 2
+   }
+  },
+  {
+   "level": "6e",
+   "catalogTitle": "Volumes et durées",
+   "check": "285-45",
+   "question": {
+    "type": "guide",
+    "q": "Léa part en randonnée à 9 h 30 et arrive à 14 h 15. Elle a fait une pause de 45 minutes. Combien de minutes a-t-elle marché ?",
+    "steps": [
+     {
+      "ask": "Que cherche-t-on ?",
+      "choices": [
+       "La durée entre le départ et l'arrivée",
+       "La durée de la pause",
+       "La durée de marche, sans la pause"
+      ],
+      "answer": 2,
+      "why": "On demande seulement le temps passé à marcher."
+     },
+     {
+      "ask": "Comment trouver la durée entre 9 h 30 et 14 h 15 ?",
+      "choices": [
+       "5 h 15 min, soit 315 minutes",
+       "4 h 85 min, soit 325 minutes",
+       "5 h 45 min, soit 345 minutes",
+       "4 h 45 min, soit 285 minutes"
+      ],
+      "answer": 3,
+      "why": "De 9 h 30 à 14 h 30 : 5 h ; on enlève 15 min : 4 h 45 min."
+     },
+     {
+      "ask": "Que fait-on de la pause de 45 min ?",
+      "choices": [
+       "On l'ajoute à la durée totale",
+       "On la retire de la durée totale",
+       "On l'ignore, elle est déjà comptée"
+      ],
+      "answer": 1,
+      "why": "Pendant la pause, elle ne marche pas : on la retire."
+     }
+    ],
+    "answer": "240",
+    "accept": [],
+    "explanation": "De 9 h 30 à 14 h 15 : 4 h 45 min = 285 min. Marche : 285 − 45 = 240 minutes.",
+    "skill": "durée entre deux heures puis retrait",
+    "pitfall": "Retrancher 14,15 − 9,30 en décimaux, ou oublier la pause.",
+    "level": 2
+   }
+  },
+  {
+   "level": "6e",
+   "catalogTitle": "Volumes et durées",
+   "check": "8*4*1.5*1000",
+   "question": {
+    "type": "guide",
+    "q": "Un bassin a la forme d'un pavé droit de 8 m de long, 4 m de large et 1,5 m de profondeur. Combien de litres d'eau contient-il quand il est plein ?",
+    "steps": [
+     {
+      "ask": "Que cherche-t-on ?",
+      "choices": [
+       "La contenance du bassin, en litres",
+       "L'aire de la surface de l'eau",
+       "Le volume du bassin en m³ seulement"
+      ],
+      "answer": 0,
+      "why": "L'énoncé demande des litres, pas des m³."
+     },
+     {
+      "ask": "Quel calcul donne le volume en m³ ?",
+      "choices": [
+       "8 fois 4",
+       "2 fois (8 plus 4) fois 1,5",
+       "8 plus 4 plus 1,5",
+       "8 fois 4 fois 1,5"
+      ],
+      "answer": 3,
+      "why": "Volume d'un pavé droit = longueur × largeur × hauteur."
+     },
+     {
+      "ask": "Comment passer des m³ aux litres ?",
+      "choices": [
+       "1 m³ = 1 000 L, donc × 1 000",
+       "1 m³ = 100 L, donc × 100",
+       "1 m³ = 10 L, donc × 10",
+       "1 m³ = 1 L, on garde le nombre"
+      ],
+      "answer": 0,
+      "why": "Un m³ contient 1 000 dm³, donc 1 000 L."
+     }
+    ],
+    "answer": "48000",
+    "accept": [],
+    "explanation": "Volume : 8 × 4 × 1,5 = 48 m³. Contenance : 48 × 1 000 = 48000 L.",
+    "skill": "volume d'un pavé et conversion m³ → L",
+    "pitfall": "Rester en m³ ou multiplier seulement par 100.",
+    "level": 3
+   }
+  },
+  {
+   "level": "6e",
+   "catalogTitle": "Volumes et durées",
+   "check": "1200/20",
+   "question": {
+    "type": "guide",
+    "q": "Une citerne contient 1,2 m³ d'eau. Un robinet la vide à raison de 20 litres par minute. Combien de minutes faut-il pour la vider entièrement ?",
+    "steps": [
+     {
+      "ask": "Que cherche-t-on ?",
+      "choices": [
+       "Le volume d'eau de la citerne",
+       "Le temps pour vider la citerne",
+       "Le volume vidé en une minute"
+      ],
+      "answer": 1,
+      "why": "Le volume et le débit sont donnés ; on cherche la durée."
+     },
+     {
+      "ask": "Que vaut 1,2 m³ en litres ?",
+      "choices": [
+       "120 L",
+       "12 L",
+       "1 200 L",
+       "12 000 L"
+      ],
+      "answer": 2,
+      "why": "1 m³ = 1 000 L : on multiplie par 1 000."
+     },
+     {
+      "ask": "Quelle opération donne le nombre de minutes ?",
+      "choices": [
+       "Volume total fois 20",
+       "Volume total moins 20",
+       "20 divisé par volume total",
+       "Volume total divisé par 20 L par minute"
+      ],
+      "answer": 3,
+      "why": "On cherche combien de fois 20 L tient dans le volume."
+     }
+    ],
+    "answer": "60",
+    "accept": [],
+    "explanation": "1,2 m³ = 1 200 L. Durée : 1 200 ÷ 20 = 60 minutes.",
+    "skill": "contenance, débit et durée",
+    "pitfall": "Diviser 1,2 par 20 sans convertir les m³ en litres.",
+    "level": 3
+   }
+  },
+  {
+   "level": "6e",
+   "catalogTitle": "Volumes et durées",
+   "check": "1200/(15*8)",
+   "question": {
+    "type": "guide",
+    "q": "Un pot en forme de pavé droit a une base de 15 cm sur 8 cm. On y verse 1,2 L d'eau. Quelle est la hauteur de l'eau, en centimètres ?",
+    "steps": [
+     {
+      "ask": "Que cherche-t-on ?",
+      "choices": [
+       "Le volume d'eau dans le pot",
+       "L'aire de la base du pot",
+       "La hauteur de l'eau dans le pot"
+      ],
+      "answer": 2,
+      "why": "Le volume est donné : on cherche la hauteur."
+     },
+     {
+      "ask": "Que vaut 1,2 L en cm³ ?",
+      "choices": [
+       "1,2 L = 120 cm³",
+       "1,2 L = 1 200 cm³",
+       "1,2 L = 12 cm³",
+       "1,2 L = 12 000 cm³"
+      ],
+      "answer": 1,
+      "why": "1 L = 1 000 cm³ : on multiplie par 1 000."
+     },
+     {
+      "ask": "Quelle relation lie volume, base et hauteur ?",
+      "choices": [
+       "V = aire de la base fois hauteur",
+       "V = aire de la base plus hauteur",
+       "V = périmètre de la base fois hauteur"
+      ],
+      "answer": 0,
+      "why": "L'eau forme un pavé droit : base × hauteur."
+     },
+     {
+      "ask": "Comment obtenir la hauteur ?",
+      "choices": [
+       "Volume fois aire de la base",
+       "Aire de la base divisé par volume",
+       "Volume moins aire de la base",
+       "Volume divisé par aire de la base"
+      ],
+      "answer": 3,
+      "why": "On cherche le facteur qui multiplie la base : on divise."
+     }
+    ],
+    "answer": "10",
+    "accept": [],
+    "explanation": "Aire de la base : 15 × 8 = 120 cm². Volume : 1,2 L = 1 200 cm³. Hauteur : 1 200 ÷ 120 = 10 cm.",
+    "skill": "retrouver une hauteur depuis un volume",
+    "pitfall": "Oublier de convertir les litres en cm³.",
+    "level": 3
+   }
+  }
+ ]
+}
