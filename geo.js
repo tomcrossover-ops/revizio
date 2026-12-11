@@ -23,6 +23,7 @@ const GEO_MSG = {
   'off-by-one-y': 'Presque : l’ordonnée, sur l’axe vertical, est décalée d’un cran. Recompte les graduations.',
   'sign-x': 'Regarde le signe de l’abscisse : à gauche de l’axe vertical elle est négative, à droite elle est positive.',
   'sign-y': 'Regarde le signe de l’ordonnée : sous l’axe horizontal elle est négative, au-dessus elle est positive.',
+  'out-of-range': 'Ce nombre est en dehors du repère : regarde les graduations.',
   'wrong-point': 'Ce n’est pas le bon point. Relis : l’abscisse (axe horizontal) d’abord, puis l’ordonnée (axe vertical).'
 };
 
@@ -43,6 +44,8 @@ function geoLabelClash(fig, p, labeled) {
     if (g && (geoOverlap(box, [-GEO_L.axis, GEO_L.axis, g.ymin * 100, g.ymax * 100]) || geoOverlap(box, [g.xmin * 100, g.xmax * 100, -GEO_L.axis, GEO_L.axis]) ||
       geoOverlap(box, [-GEO_L.tick, 0, g.ymin * 100, g.ymax * 100]) || geoOverlap(box, [g.xmin * 100, g.xmax * 100, -GEO_L.tick, 0]))) return 'étiquette sur un axe ou ses graduations';
   }
+  /* Inatteignable en coordonnées entières avec ces constantes (étiquette à 0,45 du point, marqueur de 0,15) : garde-fou si GEO_L change,
+     et utile dès que des traits d'objet (droites, segments) pourront passer sous une étiquette. Non couvert par un test. */
   if (fig.points.some(o => geoOverlap(box, geoMarker(o)))) return 'étiquette sur un point';
   if (labeled.some(o => geoOverlap(box, geoBox(o)))) return 'étiquettes qui se chevauchent';
   return '';
@@ -176,12 +179,18 @@ function geoOkPts(q) {
 function geoCheckPoint(q, resp) {
   const g = q.fig.grid;
   if (!resp || typeof resp !== 'object' || !Number.isInteger(resp.x) || !Number.isInteger(resp.y)) throw new RangeError('Réponse mal formée');
-  if (!geoInGrid(g, resp.x, resp.y)) throw new RangeError('Réponse hors du repère');
+  if (!geoInGrid(g, resp.x, resp.y)) {
+    if (q.mode === 'pair') return { ok: false, code: 'out-of-range', msg: GEO_MSG['out-of-range'] }; // saisie d'un élève : faute de frappe, pas une erreur de programmation
+    throw new RangeError('Réponse hors du repère'); // tap-point : le viseur est borné par l'écran
+  }
   if (resp.x === q.answer.x && resp.y === q.answer.y) return { ok: true };
   for (const code of Object.keys(q.alt)) if (q.alt[code].some(v => v.x === resp.x && v.y === resp.y)) return { ok: false, code, msg: GEO_MSG[code] };
   return { ok: false, code: 'wrong-point', msg: GEO_MSG['wrong-point'] };
 }
 const GEO_CHECK = { 'tap-point': geoCheckPoint, pair: geoCheckPoint };
+/* checkQ : RangeError pour une réponse mal formée (absente, non entière, mauvais type) et, en tap-point, pour un point hors repère.
+   En pair (saisie au pavé), un entier hors repère renvoie { ok: false, code: 'out-of-range', msg } : c'est une faute de saisie que l'écran
+   ne doit PAS compter comme un essai (ni transmettre à geoFinish) ; la question reste ouverte. */
 function checkQ(q, resp) {
   if (!q || !GEO_CHECK[q.mode]) throw new RangeError('Mode de réponse non pris en charge : ' + (q && q.mode));
   return GEO_CHECK[q.mode](q, resp);
@@ -200,7 +209,10 @@ const GEO_FALLBACK = {
     { p: 4, mode: 'pair', letter: 'A', x: -5, y: 2, others: [{ x: 2, y: -5 }] }
   ]
 };
-function geoFallback(family, p) { return GEO_BUILD[family](JSON.parse(JSON.stringify(GEO_FALLBACK[family][p - 1]))); }
+function geoFallback(family, p) {
+  if (!GEO_FALLBACK[family]) throw new RangeError('Pas de repli pour la famille : ' + family);
+  if (!Number.isInteger(p) || p < 1 || p > GEO_FALLBACK[family].length) throw new RangeError('Palier hors 1..' + GEO_PALIERS + ' : ' + p);
+  return GEO_BUILD[family](JSON.parse(JSON.stringify(GEO_FALLBACK[family][p - 1]))); }
 
 function genQ(family, p, rng = Math.random) {
   if (!GEO_FAMS.includes(family)) throw new RangeError('Famille inconnue : ' + family);

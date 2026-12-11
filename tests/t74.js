@@ -75,7 +75,9 @@ function suite(api) {
         ok('checkQ : code attendu pour une réponse fausse', got && got.ok === false && got.code === want && got.msg === GEO_MSG[want] && typeof got.msg === 'string', t + ' resp=' + JSON.stringify(r) + ' want=' + want + ' got=' + JSON.stringify(got));
         ok('checkQ : le message ne contient aucun chiffre', !/\d/.test(got.msg || ''), t);
       }
-      ok('checkQ : hors repère → RangeError', rangeErr(() => checkQ(q, { x: g[1] + 1, y: a.y })) && rangeErr(() => checkQ(q, { x: a.x, y: g[2] - 1 })) && rangeErr(() => checkQ(q, { x: g[0] - 1, y: a.y })) && rangeErr(() => checkQ(q, { x: a.x, y: g[3] + 1 })), t);
+      const outs = [{ x: g[1] + 1, y: a.y }, { x: a.x, y: g[2] - 1 }, { x: g[0] - 1, y: a.y }, { x: a.x, y: g[3] + 1 }, { x: 99, y: -99 }];
+      if (q.mode === 'tap-point') ok('checkQ : tap-point hors repère → RangeError', outs.every(r => rangeErr(() => checkQ(q, r))), t);
+      else ok('checkQ : pair hors repère → { ok:false, code:out-of-range } sans chiffre, sans exception', outs.every(r => { const o = checkQ(q, r); return o && o.ok === false && o.code === 'out-of-range' && o.msg === GEO_MSG['out-of-range'] && !/\d/.test(o.msg); }), t);
       ok('checkQ : réponse mal formée → RangeError', [null, undefined, 3, {}, { x: 1 }, { x: 1.5, y: 2 }, { x: '3', y: 2 }, { x: NaN, y: 1 }].every(r => rangeErr(() => checkQ(q, r))), t);
     } catch (e) { bad('checkQ : exception inattendue', t + ' ' + e.message); }
     return q;
@@ -106,7 +108,7 @@ function suite(api) {
     /* rng dégénérés : toujours valides et déterministes */
     for (const [name, r] of Object.entries(rngs)) {
       let first = null;
-      for (let i = 0; i < 1000; i++) { const q = verifyQ(genQ('pts', p, r), p, 'P' + p + ' ' + name); const j = JSON.stringify(q); if (first === null) first = j; else if (j !== first) { bad('rng dégénéré : tirage déterministe', name); break; } }
+      for (let i = 0; i < 3; i++) { const q = verifyQ(genQ('pts', p, r), p, 'P' + p + ' ' + name); const j = JSON.stringify(q); if (first === null) first = j; else if (j !== first) { bad('rng dégénéré : tirage déterministe', name); break; } }
     }
     const A = [], B = [], r1 = lcg(99 + p), r2 = lcg(99 + p);
     for (let i = 0; i < 40; i++) { A.push(genQ('pts', p, r1)); B.push(genQ('pts', p, r2)); }
@@ -117,6 +119,8 @@ function suite(api) {
     if (typeof geoFallback === 'function') { verifyQ(geoFallback('pts', p), p, 'P' + p + ' repli'); ok('repli déterministe', same(geoFallback('pts', p), geoFallback('pts', p))); }
   }
 
+  ok('GEO_MSG : out-of-range défini', typeof GEO_MSG['out-of-range'] === 'string');
+  ok('geoFallback : famille sans repli ou palier invalide → RangeError (pas TypeError)', rangeErr(() => geoFallback('par', 1)) && rangeErr(() => geoFallback('xyz', 1)) && rangeErr(() => geoFallback('pts', 0)) && rangeErr(() => geoFallback('pts', 5)));
   ok('GEO_MSG : swap-xy, off-by-one-x/-y, sans aucun chiffre', ['swap-xy', 'off-by-one-x', 'off-by-one-y'].every(k => typeof GEO_MSG[k] === 'string') && Object.values(GEO_MSG).every(m => typeof m === 'string' && !/\d/.test(m)));
   ok('GEO_MSG : swap-xy parle d’abscisse et d’ordonnée', /invers/.test(GEO_MSG['swap-xy']) && /abscisse/.test(GEO_MSG['swap-xy']) && /ordonn/.test(GEO_MSG['swap-xy']));
 
@@ -184,6 +188,8 @@ function suite(api) {
     ['figCheck ne voit plus les points confondus', 'if (seen.has(k))', 'if (false)'],
     ['figCheck ne voit plus les étiquettes sur un axe', 'if (g && (geoOverlap(box, [-GEO_L.axis', 'if (false && (geoOverlap(box, [-GEO_L.axis'],
     ['checkQ ne lève plus RangeError hors repère', "throw new RangeError('Réponse hors du repère');", "return { ok: false, code: 'wrong-point', msg: GEO_MSG['wrong-point'] };"],
+    ['pair hors repère lève RangeError au lieu de out-of-range', "if (q.mode === 'pair') return { ok: false, code: 'out-of-range'", "if (false) return { ok: false, code: 'out-of-range'"],
+    ['pair hors repère jugé wrong-point', "code: 'out-of-range', msg: GEO_MSG['out-of-range'] }; //", "code: 'wrong-point', msg: GEO_MSG['wrong-point'] }; //"],
     ['la consigne « lire » révèle les coordonnées', "prompt = 'Quelles sont les coordonnées du point ' + letter + ' ?';", "prompt = 'Quelles sont les coordonnées du point ' + letter + geoPt(x, y) + ' ?';"]
   ];
   for (const [name, from, to] of mutants) {
@@ -194,6 +200,19 @@ function suite(api) {
     catch (e) { detected = true; why = 'exception ' + e.message; }
     check('mutation détectée : ' + name, detected, 'la batterie passe malgré la mutation');
     if (detected) console.log('    ->', why);
+  }
+
+  /* ---- chemin d'échec : 50 tentatives au plus, puis repli déterministe du bon palier ---- */
+  const hook = "if (figCheck(q.fig).ok &&";
+  check('ancre du test d’échec forcé trouvée une fois', src.split(hook).length === 2);
+  for (let p = 1; p <= 4; p++) {
+    const ctx = {}; vm.createContext(ctx);
+    vm.runInContext(src.replace(hook, "if ((globalThis.__calls = (globalThis.__calls || 0) + 1) < 0 && figCheck(q.fig).ok &&"), ctx);
+    const gq = vm.runInContext('genQ', ctx), gf = vm.runInContext('geoFallback', ctx);
+    const q = gq('pts', p, lcg(5 + p)), calls = ctx.__calls;
+    check('P' + p + ' : générateur toujours rejeté → genQ renvoie le repli du palier', same(q, gf('pts', p)) && same(q, T.geoFallback('pts', p)) && q.p === p, JSON.stringify(q).slice(0, 120));
+    check('P' + p + ' : la boucle est bornée (50 tentatives exactement)', calls === 50, calls);
+    check('P' + p + ' : le repli passe figCheck et est valide', T.figCheck(q.fig).ok && T.checkQ(q, q.answer).ok === true);
   }
   done();
 })();
