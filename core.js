@@ -198,7 +198,7 @@ function mergeSeries(a, b, keys, maxP, maxR) {
 function normCalc(c) { return normSeries(c, ['add', 'sub', 'mul', 'div'], 5, 4); }
 function mergeCalc(a, b) { return mergeSeries(a, b, ['add', 'sub', 'mul', 'div'], 5, 4); }
 /* Atelier de géométrie : 4 paliers, au plus 5 résultats en cours (série de 6). */
-function normGeo(g) { return normSeries(g, ['pts', 'dds', 'par', 'bis'], 4, 5); }
+function normGeo(g) { return normSeries(g, ['pts', 'dds', 'par', 'bis'], 4, 5 /* = GEO_MAXR de geo.js (chargé après) : tests/t76.js vérifie l'égalité */); }
 function mergeGeo(a, b) { return mergeSeries(a, b, ['pts', 'dds', 'par', 'bis'], 4, 5); }
 /* ---------- Sauvegarde complète ---------- */
 const BACKUP_SETTINGS = ['name', 'avatar', 'theme', 'schedule', 'profileDone', 'level', 'bonus', 'micro', 'sons', 'packDone', 'reports', 'dailyGoal', 'reminderHour']; // jamais la clé API

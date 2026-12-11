@@ -47,12 +47,17 @@ const { make, check, done } = require('./harness');
   for (let i = 0; i < 3; i++) play(T, 'pts', [P, P, P, P, P, P]);
   check('palier 4 atteint, pas encore maîtrisé', T.geoState('pts').p === 4 && !T.geoState('pts').mastered);
   r = play(T, 'pts', [P, P, P, P, P, P]);
-  check('6 sur 6 au palier 4 : mastered, p reste 4, r []', r.series === 'mastered' && r.p === 4 && T.geoState('pts').mastered && T.geoState('pts').p === 4 && J(T.geoState('pts').r) === '[]', J(r));
+  check('1re validation du palier 4 : mastered, p reste 4, r []', r.series === 'mastered' && r.p === 4 && T.geoState('pts').mastered && T.geoState('pts').p === 4 && J(T.geoState('pts').r) === '[]', J(r));
   check('maîtrise mémorisée par m:true', T.db.activity.geo.pts.m === true);
+  r = play(T, 'pts', [P, P, P, P, P, P]);
+  check('déjà maîtrisé : une série réussie renvoie passed (comme calcFinish)', r.series === 'passed' && r.p === 4 && T.geoState('pts').mastered, J(r));
   r = play(T, 'pts', [F, F, F, F, F, F]);
   check('maîtrise conservée après un échec, série failed', r.series === 'failed' && T.geoState('pts').mastered && T.geoState('pts').p === 4, J(r));
   play(T, 'pts', [P, P, P, P, P, F]);
-  check('p ne dépasse jamais 4', T.geoState('pts').p === 4 && T.geoState('pts').done === 6 * 3 + 6 + 6 + 6);
+  check('p ne dépasse jamais 4', T.geoState('pts').p === 4 && T.geoState('pts').done === 6 * 7);
+
+  /* constante partagée : core.js garde un littéral, geo.js GEO_MAXR */
+  check('GEO_MAXR = GEO_SERIES - 1 et normGeo plafonne r à GEO_MAXR', T.GEO_MAXR === T.GEO_SERIES - 1 && T.normGeo({ pts: { p: 1, r: Array(20).fill(1), done: 0 } }).pts.r.length === T.GEO_MAXR, T.GEO_MAXR);
 
   /* rejeu d'un palier inférieur */
   h = mk(); await h.wait(80); T = h.t;

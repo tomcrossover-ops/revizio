@@ -8,7 +8,7 @@
    dans laquelle doivent tenir points et étiquettes. Les noms d'objets (`objs[].name`) restent vides quand ils donneraient la réponse. */
 'use strict';
 
-const GEO_FAMS = ['pts', 'dds', 'par', 'bis'], GEO_LIVE = ['pts', 'dds'], GEO_PALIERS = 4, GEO_SERIES = 6, GEO_PASS = 5;
+const GEO_FAMS = ['pts', 'dds', 'par', 'bis'], GEO_LIVE = ['pts', 'dds'], GEO_PALIERS = 4, GEO_SERIES = 6, GEO_PASS = 5, GEO_MAXR = GEO_SERIES - 1; // GEO_MAXR : résultats de série conservés (une série se réinitialise à la 6e) ; core.js (normGeo) en garde un littéral, vérifié par tests/t76.js
 
 /* entier dans [lo, hi] ; tolère un rng dégénéré (0, 0,999…, ≥ 1, NaN) */
 const geoInt = (rng, lo, hi) => { if (hi <= lo) return lo; let r = Number(rng()); r = r >= 1 ? 0.999999 : r > 0 ? r : 0; return lo + Math.min(hi - lo, Math.floor(r * (hi - lo + 1))); };
@@ -538,10 +538,10 @@ function geoState(fam) {
   const c = db.activity && db.activity.geo && db.activity.geo[fam];
   if (!c) return { p: 1, r: [], done: 0, mastered: false };
   const p = Number.isInteger(c.p) ? Math.min(GEO_PALIERS, Math.max(1, c.p)) : 1;
-  return { p, r: Array.isArray(c.r) ? c.r.filter(x => x === 0 || x === 1).slice(0, GEO_SERIES - 1) : [], done: Number.isInteger(c.done) && c.done > 0 ? c.done : 0, mastered: p === GEO_PALIERS && c.m === true };
+  return { p, r: Array.isArray(c.r) ? c.r.filter(x => x === 0 || x === 1).slice(0, GEO_MAXR) : [], done: Number.isInteger(c.done) && c.done > 0 ? c.done : 0, mastered: p === GEO_PALIERS && c.m === true };
 }
 /* Une question terminée au palier `p` (ok = juste du premier essai). Retourne { series, p, r } avec p/r après coup ;
-   series : 'continue' | 'passed' (palier suivant débloqué) | 'failed' | 'mastered' (série réussie au dernier palier). */
+   series : 'continue' | 'passed' (palier suivant débloqué) | 'failed' | 'mastered' (dernier palier validé pour la première fois ; si déjà maîtrisé : 'passed', comme calcFinish). */
 function geoFinish(fam, p, ok) {
   geoCheckFam(fam);
   const cur = geoState(fam);
@@ -557,7 +557,7 @@ function geoFinish(fam, p, ok) {
     if (next.r.length >= GEO_SERIES) {
       const good = next.r.reduce((a, b) => a + b, 0);
       next.r = [];
-      if (good >= GEO_PASS) { if (cur.p >= GEO_PALIERS) { series = 'mastered'; next.m = true; } else { series = 'passed'; next.p = cur.p + 1; } } else series = 'failed';
+      if (good >= GEO_PASS) { if (cur.p >= GEO_PALIERS) { series = cur.mastered ? 'passed' : 'mastered'; next.m = true; } else { series = 'passed'; next.p = cur.p + 1; } } else series = 'failed';
     }
   } // palier plus bas déjà débloqué : la série n'est pas touchée, seul `done` avance
   db.activity.geo[fam] = next;
