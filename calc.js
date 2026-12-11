@@ -222,6 +222,7 @@ function genOp(op, p, rng = Math.random) {
 /* ---------- Grille attendue ---------- */
 function solve(ex) {
   if (ex && ex.op === 'mul') return calcSolveMul(ex);
+  if (ex && ex.op === 'div') return solveDiv(ex);
   if (!ex || (ex.op !== 'add' && ex.op !== 'sub')) throw new Error('Opération non implémentée : ' + (ex && ex.op));
   const dec = ex.dec || 0, add = ex.op === 'add', terms = ex.terms;
   const lens = terms.map(t => calcDigitsStr(t).length), L = Math.max(...lens);
@@ -366,6 +367,85 @@ function calcSolveMul(ex) {
     grid.comma = { after: dec };
   }
   return grid;
+}
+
+/* ---------- Grille attendue : division posée (potence) ---------- */
+/* Colonnes : le dividende occupe les colonnes 0…nd-1 (chiffre d'indice i depuis la gauche = colonne i) ; `sep` = nd = première colonne à droite du trait vertical ;
+   diviseur (donné) et quotient (cases `q<k>`, tous visibles au départ) commencent en colonne `sep`. width = nd + max(nb, nq).
+   Étape k (un chiffre du quotient) : le nombre à diviser `cur` se termine à la colonne e = s-1+k (s = longueur du premier dividende partiel, le plus petit préfixe ≥ diviseur).
+   Chiffre du quotient 0 (cur < diviseur, jamais à l'étape 0) : ni ligne produit ni ligne différence ; le chiffre abaissé suivant se colle au nombre affiché.
+   Produit `p<k>_<pos>` et différence `d<k>_<pos>` (pos 0 = unités) sont alignés à droite sur la colonne e ; la différence a exactement les chiffres de sa valeur (0 → une case).
+   Chiffre abaissé `g<j>` (donné) = chiffre du dividende d'indice s+j, abaissé après l'étape j, écrit sur la ligne de la dernière différence ; jamais un zéro de tête
+   (nombre affiché 0 puis 0 abaissé : aucune case). `after` : id de la case d'`order` qui doit être juste/révélée pour que la case apparaisse (null = visible au départ). */
+function solveDiv(ex) {
+  const t = ex && ex.terms;
+  if (!Array.isArray(t) || t.length !== 2 || ex.dec || !t.every(x => /^[1-9]\d*$/.test(String(x)))) throw new RangeError('Division : deux entiers sans zéro de tête ni virgule');
+  const A = String(t[0]), B = String(t[1]), a = Number(A), b = Number(B);
+  if (a < b) throw new RangeError('Division : dividende inférieur au diviseur');
+  const nd = A.length, nb = B.length;
+  let s = 1; while (Number(A.slice(0, s)) < b) s++;
+  const nq = nd - s + 1, sep = nd, width = nd + Math.max(nb, nq);
+  const blank = () => Array(width).fill(null);
+  const mk = (id, kind, expected, alt, after) => ({ id, kind, expected: String(expected), optional: false, alt: alt || {}, after: after === undefined ? null : after });
+  const cleanAlt = (expected, cand) => { const out = {}, seen = new Set([String(expected)]); for (const key of Object.keys(cand)) { const v = String(cand[key]); if (/^\d$/.test(v) && !seen.has(v)) { seen.add(v); out[key] = v; } } return out; };
+  const range = (lo, hi) => { const r = []; for (let d = lo; d <= hi; d++) r.push(String(d)); return r; };
+  /* étapes */
+  const steps = []; let cur = Number(A.slice(0, s));
+  for (let k = 0; k < nq; k++) {
+    const qd = Math.floor(cur / b), prod = qd * b, rem = cur - prod;
+    steps.push({ k, cur, qd, prod, rem, e: s - 1 + k });
+    if (k < nq - 1) cur = rem * 10 + Number(A[s + k]);
+  }
+  const quotient = steps.map(x => x.qd).join(''), last = steps[nq - 1];
+  if (Number(quotient) !== Math.floor(a / b) || last.rem !== a % b) throw new Error('Division : grille incohérente');
+  /* lignes de tête */
+  const dl = blank();
+  for (let i = 0; i < nd; i++) dl[i] = mk('t0_' + (nd - 1 - i), 'given', A[i]);
+  for (let i = 0; i < nb; i++) dl[sep + i] = mk('t1_' + (nb - 1 - i), 'given', B[i]);
+  const ql = blank(), qCells = steps.map(x => {
+    const alt = x.qd === 0 ? { 'zero-forgot': range(1, 9) } : { ...(x.qd < 9 ? { 'quotient-too-big': range(x.qd + 1, 9) } : {}), 'quotient-too-small': range(0, x.qd - 1) };
+    return (ql[sep + x.k] = mk('q' + x.k, 'qdigit', x.qd, alt));
+  });
+  const lines = [{ label: 'dividend', cells: dl }, { label: 'quotient', cells: ql }], order = [], remLines = {}, lastId = [];
+  let prev = null;
+  const push = (c, line, col) => { c.after = prev; prev = c.id; line[col] = c; order.push(c); };
+  steps.forEach(x => {
+    const { k, qd, prod, rem, e } = x;
+    order.push(qCells[k]); prev = qCells[k].id;
+    if (qd > 0) {
+      const pl = blank(), rl = blank(), cs = String(x.cur), ps = String(prod), pcols = []; let c = 0;
+      for (let i = 0; i < nb; i++) { const m = calcCol(B, i), v = m * qd + c; pcols.push({ a: m, cin: c, digit: v % 10 }); c = Math.floor(v / 10); }
+      const pd = pcols.map(y => y.digit); if (c > 0) pd.push(c);
+      if (pd.slice().reverse().join('') !== ps) throw new Error('Division : produit incohérent');
+      pd.forEach((d, pos) => {
+        const y = pcols[pos], alt = {};
+        if (y) {
+          const forgot = y.cin > 0 ? (y.a * qd) % 10 : -1; let table = -1;
+          for (const off of [1, 9, 2, 8, 3, 7, 4, 6, 5]) { const v = ((y.a + off) * qd + y.cin) % 10; if (v !== d && v !== forgot) { table = v; break; } }
+          for (let v = 0; table < 0 && v < 10; v++) if (v !== d && v !== forgot) table = v;
+          Object.assign(alt, cleanAlt(d, { table, 'carry-forgot-mul': forgot }));
+        }
+        push(mk('p' + k + '_' + pos, 'digit', d, alt), pl, e - pos);
+      });
+      const rs = String(rem); let bor = 0; const rd = [];
+      for (let pos = 0; pos < rs.length; pos++) {
+        const da = calcCol(cs, pos), db = calcCol(ps, pos), v = da - db - bor, out = v < 0 ? 1 : 0, noBin = da - db;
+        rd.push(v + 10 * out); bor = out;
+        push(mk('d' + k + '_' + pos, 'digit', v + 10 * out, cleanAlt(v + 10 * out, { 'borrow-forgot': noBin < 0 ? noBin + 10 : noBin, ...(Math.abs(v) <= 9 ? { reversed: Math.abs(v) } : {}) })), rl, e - pos);
+      }
+      if (rd.slice().reverse().join('') !== rs) throw new Error('Division : différence incohérente');
+      lines.push({ label: 'product' + k, cells: pl }, { label: 'remainder' + k, cells: rl });
+      remLines[k] = rl;
+    }
+    lastId[k] = prev;
+  });
+  /* chiffres abaissés, collés à la ligne de la dernière différence */
+  let hold = 0;
+  steps.forEach(x => {
+    if (x.qd > 0) hold = x.k;
+    if (x.k < nq - 1 && x.rem * 10 + Number(A[s + x.k]) !== 0) remLines[hold][s + x.k] = mk('g' + x.k, 'given', A[s + x.k], {}, lastId[x.k]);
+  });
+  return { width, lines, order, answer: quotient, rest: String(last.rem), layout: 'div', div: { nd, nb, nq, sep } };
 }
 
 /* ---------- Déroulé d'un exercice et diagnostics ---------- */
