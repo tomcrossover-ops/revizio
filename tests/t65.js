@@ -18,7 +18,7 @@ const { make, check, done } = require('./harness');
   const snap = r => JSON.stringify({ a: r.active() && r.active().id, d: r.done(), e: r.result().errors, v: r.grid.lines.map(l => l.cells.map(c => c && [c.value, c.state])) });
 
   check('API exposée', typeof createRun === 'function' && typeof diagnose === 'function' && CALC_MSG && typeof CALC_MSG === 'object');
-  const KEYS = ['carry-forgot', 'carry-doubled', 'borrow-forgot', 'reversed', 'table', 'carry-forgot-mul', 'shift-zero', 'shift-column', 'comma', 'generic'];
+  const KEYS = ['carry-forgot', 'carry-doubled', 'borrow-forgot', 'borrow-same', 'reversed', 'table', 'carry-forgot-mul', 'shift-zero', 'shift-column', 'comma', 'generic'];
   check('CALC_MSG : toutes les clés, textes non vides sans aucun chiffre', KEYS.every(k => typeof CALC_MSG[k] === 'string' && CALC_MSG[k].length > 8 && !/\d/.test(CALC_MSG[k])), Object.keys(CALC_MSG || {}).join());
   check('CALC_MSG generic : « Revérifie cette colonne »', /Revérifie cette colonne/.test(CALC_MSG.generic));
 
@@ -100,6 +100,40 @@ const { make, check, done } = require('./harness');
     const rb = mkRun(e); rb.type('9');
     const f = rb.type(String(Number(rb.active().alt['borrow-forgot'])));
     check('emprunt non rendu : borrow-forgot (colonne 2)', f.status === 'wrong' && f.code === 'borrow-forgot' && f.msg === CALC_MSG['borrow-forgot'], f.code);
+  }
+
+  /* ---- emprunt écrit : « 1 à côté » (bt) et « nouvelle valeur » (bn), facultatives, mutations de chaque chiffre ---- */
+  {
+    check('CALC_MSG borrow-same : chiffre barré non diminué, sans chiffre', /barré/.test(CALC_MSG['borrow-same']) && /une dizaine de moins/.test(CALC_MSG['borrow-same']) && !/\d/.test(CALC_MSG['borrow-same']), CALC_MSG['borrow-same']);
+    const mutate = (e, label, needAlt = true) => {
+      const bad = []; let n = 0, nAlt = 0, nEmpty = 0;
+      const g0 = mkRun(e).grid, cells = g0.lines.flatMap(l => l.cells.filter(c => c && (c.kind === 'borrow-ten' || c.kind === 'borrow-new')));
+      for (const c0 of cells) for (let d = 0; d <= 9; d++) {
+        const r = mkRun(e), c = cellById(r, c0.id), v = String(d), res = r.typeOptional(c.id, v); n++;
+        if (v === c.expected) { if (res.status !== 'ok' || r.state(c.id).status !== 'ok' || r.result().errors.length) bad.push('ok ' + c.id + v); continue; }
+        const code = c.alt['borrow-same'] === v ? 'borrow-same' : 'generic';
+        if (code === 'borrow-same') nAlt++;
+        if (c.expected === '') nEmpty++;
+        if (res.status !== 'wrong' || res.code !== code || res.msg !== CALC_MSG[code] || /\d/.test(res.msg) || r.state(c.id).status !== 'wrong' || r.state(c.id).value !== v) bad.push('wrong ' + c.id + v + ' ' + res.code);
+        finish(r, e); const rs = r.result();
+        if (rs.ok !== false || rs.errors.length !== 1 || rs.errors[0].cellId !== c.id || rs.errors[0].code !== code || !r.done()) bad.push('résultat ' + c.id + v);
+        /* mutation de l'alt : le diagnostic suit l'alt, rien d'autre */
+        if (c.kind === 'borrow-new' && c.expected !== '') { const r2 = mkRun(e), c2 = cellById(r2, c.id); c2.alt = {}; if (r2.typeOptional(c2.id, c.alt['borrow-same']).code !== 'generic') bad.push('alt vidée ' + c.id); const r3 = mkRun(e), c3 = cellById(r3, c.id); c3.alt = { 'borrow-same': c.expected }; if (r3.typeOptional(c3.id, c.expected).status !== 'ok') bad.push('alt = attendu ne doit pas masquer le juste ' + c.id); }
+      }
+      check(label + ' : ' + n + ' saisies (chaque chiffre dans chaque case bt/bn) : juste = ok, chiffre non diminué = borrow-same, le reste = generic, jamais la valeur', bad.length === 0 && (nAlt > 0 || !needAlt), bad.slice(0, 4).join(' | ') + ' nAlt=' + nAlt);
+      return { nEmpty, n };
+    };
+    const m1 = mutate(ex('sub', 3, ['5003', '1234']), 'sub 5003−1234');
+    const m2 = mutate(ex('sub', 1, ['789', '345']), 'sub 789−345 (aucun emprunt : toutes les cases bt/bn attendues vides)', false);
+    check('sub 789−345 : cases bt/bn vides attendues, n\'importe quel chiffre est faux (generic)', m2.n > 0 && m2.nEmpty === m2.n, m2.nEmpty + '/' + m2.n);
+    const r = mkRun(ex('sub', 3, ['5003', '1234']));
+    const w = r.typeOptional('bn1', '0');
+    check('bn : « 0 » au lieu de 9 (0 non diminué) → borrow-same, message sans la bonne valeur', w.status === 'wrong' && w.code === 'borrow-same' && w.msg === CALC_MSG['borrow-same'] && !w.msg.includes('9'), JSON.stringify(w));
+    check('bt : « 2 » au lieu de 1 → generic', r.typeOptional('bt0', '2').code === 'generic');
+    check('bn/bt facultatives : jamais dans order, vide = valide (run parfaite sans elles réussit)', !r.grid.order.some(c => /^b[tn]/.test(c.id)) && (() => { const q = mkRun(ex('sub', 3, ['5003', '1234'])); finish(q, ex('sub', 3, ['5003', '1234'])); return q.result().ok === true; })());
+    const r4 = mkRun(ex('sub', 3, ['5003', '1234'])); for (const id of ['bt0', 'bt1', 'bt2']) r4.typeOptional(id, '1'); for (const [id, v] of [['bn1', '9'], ['bn2', '9'], ['bn3', '4']]) r4.typeOptional(id, v);
+    finish(r4, ex('sub', 3, ['5003', '1234']));
+    check('toutes les cases d\'emprunt justes + résultat juste : réussi', r4.result().ok === true && r4.state('bn3').status === 'ok');
   }
 
   /* ---- décimaux P5 ---- */

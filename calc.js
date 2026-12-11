@@ -41,7 +41,9 @@ function calcBuildAdd(rng, lens, dec, need, none) {
 }
 
 /* Soustraction a − b (a > b) : emprunts voulus construits colonne par colonne.
-   need = emprunts minimum, none = aucun, chain = chaîne d'emprunt qui traverse un zéro de a. */
+   need = emprunts minimum, none = aucun, chain = chaîne d'emprunt qui traverse un zéro de a.
+   Emprunt écrit (3.40.1) : une colonne qui reçoit une dizaine (bin) et en prête une aussi vaut toujours 0 en haut (nouvelle valeur 9, un seul chiffre) :
+   un chiffre non nul du haut ne prête donc jamais ET n'emprunte, et un emprunt tiré au hasard ne suit jamais directement un emprunt. */
 function calcBuildSub(rng, lenA, lenB, dec, need, none, chain) {
   const forced = new Set(); let zero = -1;
   if (chain) { zero = calcInt(rng, 1, Math.min(lenB, lenA - 2)); forced.add(zero - 1); forced.add(zero); }
@@ -54,10 +56,10 @@ function calcBuildSub(rng, lenA, lenB, dec, need, none, chain) {
     const hasB = pos < lenB, lb = !hasB ? 0 : (pos === lenB - 1 || (pos === 0 && dec > 0)) ? 1 : 0, hb = hasB ? 9 : 0;
     const s = top ? strict : 0;
     const canBorrow = !top && la < hb + bin, canKeep = ha >= Math.max(la, lb + bin + s);
-    const want = !top && !none && (forced.has(pos) || (!chain && calcCoin(rng)));
+    const want = !top && !none && (forced.has(pos) || (!chain && bin === 0 && calcCoin(rng)));
     const borrow = want ? canBorrow || !canKeep : !canKeep && canBorrow;
     let da, db;
-    if (borrow) { db = calcInt(rng, Math.max(lb, la - bin + 1), hb); da = calcInt(rng, la, Math.min(ha, db + bin - 1)); }
+    if (borrow) { db = calcInt(rng, Math.max(lb, la - bin + 1), hb); da = bin ? 0 : calcInt(rng, la, Math.min(ha, db + bin - 1)); } // reçoit ET prête : un 0 (devient 9)
     else { db = calcInt(rng, lb, Math.min(hb, ha - bin - s)); da = calcInt(rng, Math.max(la, db + bin + s), ha); }
     A.push(da); B.push(db); bin = borrow ? 1 : 0;
   }
@@ -114,10 +116,10 @@ function calcOkMul(ex) {
 /* Compteurs calculés à partir de l'énoncé (validation du générateur). */
 function calcStats(ex) {
   const L = Math.max(...ex.terms.map(t => calcDigitsStr(t).length));
-  let n = 0, chain = false;
+  let n = 0, chain = false, clash = false;
   if (ex.op === 'add') { let c = 0; for (let i = 0; i < L; i++) { const s = ex.terms.reduce((a, t) => a + calcCol(t, i), 0) + c; c = Math.floor(s / 10); if (c) n++; } }
-  else { let br = 0; for (let i = 0; i < L; i++) { if (br && calcCol(ex.terms[0], i) === 0) chain = true; const v = calcCol(ex.terms[0], i) - calcCol(ex.terms[1], i) - br; br = v < 0 ? 1 : 0; if (br) n++; } }
-  return { n, chain, lens: ex.terms.map(t => calcDigitsStr(t).length), pos: ex.op !== 'sub' || Number(calcDigitsStr(ex.terms[0])) > Number(calcDigitsStr(ex.terms[1])) };
+  else { let br = 0; for (let i = 0; i < L; i++) { if (br && calcCol(ex.terms[0], i) === 0) chain = true; const v = calcCol(ex.terms[0], i) - calcCol(ex.terms[1], i) - br; if (br && v < 0 && calcCol(ex.terms[0], i) !== 0) clash = true; br = v < 0 ? 1 : 0; if (br) n++; } }
+  return { n, chain, clash, lens: ex.terms.map(t => calcDigitsStr(t).length), pos: ex.op !== 'sub' || Number(calcDigitsStr(ex.terms[0])) > Number(calcDigitsStr(ex.terms[1])) };
 }
 const calcIn = (n, lo, hi) => n >= lo && n <= hi;
 /* l'énoncé respecte-t-il son palier ? */
@@ -125,6 +127,7 @@ function calcOk(ex) {
   if (ex.op === 'mul') return calcOkMul(ex);
   const s = calcStats(ex), l = s.lens, I = l.map(x => x - ex.dec);
   if (!s.pos || ex.terms.some(t => !/^[1-9]\d*(,\d+)?$/.test(t))) return false;
+  if (ex.op === 'sub' && s.clash) return false; // chiffre non nul qui prête et emprunte : sa nouvelle valeur aurait deux chiffres
   if (ex.op === 'add') switch (ex.p) {
     case 1: return ex.dec === 0 && l.every(x => x === 3) && s.n === 0;
     case 2: return ex.dec === 0 && l.every(x => x === 3) && s.n >= 1;
@@ -144,7 +147,7 @@ function calcOk(ex) {
 /* Replis déterministes (jamais tirés au hasard) si 50 essais n'ont rien donné. */
 const CALC_FALLBACK = {
   add: [['123', '456'], ['478', '359'], ['4578', '3764'], ['345', '278', '196'], ['45,36', '27,85']],
-  sub: [['789', '345'], ['542', '387'], ['5000', '1234'], ['83407', '25618'], ['52,3', '18,6']],
+  sub: [['789', '345'], ['592', '389'], ['5000', '1234'], ['83507', '25318'], ['58,3', '12,6']],
   mul: [['213', '3'], ['468', '7'], ['67', '48'], ['3478', '265'], ['12,45', '6']]
 };
 function calcFallback(op, p) { const t = CALC_FALLBACK[op][p - 1]; return { op, p, terms: t.slice(), dec: p === 5 ? (t[0].split(',')[1] || '').length : 0 }; }
@@ -190,7 +193,7 @@ function solve(ex) {
       carry = Math.floor(S / 10);
     } else {
       const da = calcCol(terms[0], pos), db = calcCol(terms[1], pos), v = da - db - carry, out = v < 0 ? 1 : 0, noBin = da - db;
-      cols.push({ pos, cin: carry, digit: v + 10 * out, cout: out, alt: { 'borrow-forgot': noBin < 0 ? noBin + 10 : noBin, ...(Math.abs(v) <= 9 ? { reversed: Math.abs(v) } : {}) } });
+      cols.push({ pos, da, cin: carry, digit: v + 10 * out, cout: out, alt: { 'borrow-forgot': noBin < 0 ? noBin + 10 : noBin, ...(Math.abs(v) <= 9 ? { reversed: Math.abs(v) } : {}) } });
       carry = out;
     }
   }
@@ -204,9 +207,15 @@ function solve(ex) {
     for (let pos = 1; pos < D; pos++) c[gcol(pos)] = optCell('c' + pos, 'carry', cols[pos].cin ? String(cols[pos].cin) : '');
     lines.push({ label: 'carry', cells: c });
   } else {
-    const t = blank();
-    for (let pos = 0; pos < D - 1; pos++) t[gcol(pos)] = optCell('bt' + pos, 'borrow-top', cols[pos].cout ? '1' : '');
-    lines.push({ label: 'borrow-top', cells: t });
+    /* Emprunt « comme à l'écrit » : nouvelle valeur du chiffre qui prête (au-dessus, `bn`, 1 chiffre) puis « 1 à côté » du chiffre du haut qui emprunte (`bt`, rendu dans la cellule de ce chiffre).
+       Un chiffre non nul qui prête ET emprunte (exercice que le générateur ne tire pas) n'a pas de valeur à un chiffre : case attendue vide. */
+    const n = blank(), t = blank();
+    for (let pos = 1; pos < D; pos++) {
+      const c = cols[pos], now = c.da + 10 * c.cout - 1, ok = c.cin === 1 && now >= 0 && now <= 9;
+      n[gcol(pos)] = { id: 'bn' + pos, kind: 'borrow-new', expected: ok ? String(now) : '', optional: true, alt: ok ? { 'borrow-same': String(c.da) } : {} };
+    }
+    for (let pos = 0; pos < D - 1; pos++) t[gcol(pos)] = optCell('bt' + pos, 'borrow-ten', cols[pos].cout ? '1' : '');
+    lines.push({ label: 'borrow-new', cells: n }, { label: 'borrow-ten', cells: t });
   }
   terms.forEach((t, k) => {
     const c = blank(), ds = calcDigitsStr(t);
@@ -215,11 +224,6 @@ function solve(ex) {
     if (k === terms.length - 1) c[0] = given('op', add ? '+' : '−');
     lines.push({ label: 'term', cells: c });
   });
-  if (!add) {
-    const b = blank();
-    for (let pos = 1; pos < D; pos++) b[gcol(pos)] = optCell('bb' + pos, 'borrow-bottom', cols[pos - 1].cout ? '1' : '');
-    lines.push({ label: 'borrow-bottom', cells: b });
-  }
   const r = blank(), order = [], keep = Math.max(dec, 0); // on garde au moins le chiffre des unités
   let lead = true;
   for (let pos = D - 1; pos >= 0; pos--) {
@@ -325,6 +329,7 @@ const CALC_MSG = {
   'carry-forgot': 'Tu as oublié d’ajouter la retenue de la colonne précédente.',
   'carry-doubled': 'La retenue semble ajoutée deux fois, ou mal reportée.',
   'borrow-forgot': 'Tu as oublié de rendre l’emprunt à la colonne suivante.',
+  'borrow-same': 'Tu as barré le chiffre : écris ce qu’il vaut maintenant, une dizaine de moins.',
   'reversed': 'Dans une soustraction on calcule toujours le chiffre du haut moins celui du bas. Si le haut est plus petit, il faut emprunter.',
   'table': 'Revois ta table de multiplication pour cette colonne.',
   'carry-forgot-mul': 'Tu as oublié d’ajouter la retenue de la multiplication.',

@@ -54,7 +54,7 @@ const { make, check, done } = require('./harness');
     if (text !== g.answer) return 'result ' + text + ' ≠ ' + g.answer;
     const all = g.lines.flatMap(l => l.cells.filter(Boolean)), ids = all.map(c => c.id);
     if (new Set(ids).size !== ids.length) return 'ids en double';
-    const opt = all.filter(c => ['carry', 'borrow-top', 'borrow-bottom'].includes(c.kind));
+    const opt = all.filter(c => ['carry', 'borrow-ten', 'borrow-new'].includes(c.kind));
     if (!opt.every(c => c.optional === true && /^\d?$/.test(c.expected))) return 'retenue/emprunt non facultatif ou multi-chiffres';
     if (all.some(c => c.optional && !opt.includes(c))) return 'case facultative inattendue';
     const digitsRes = rc.filter(c => c && c.kind === 'digit');
@@ -66,7 +66,8 @@ const { make, check, done } = require('./harness');
       const vals = Object.values(c.alt);
       if (!vals.every(v => /^\d$/.test(v) && v !== c.expected) || new Set(vals).size !== vals.length) return 'alt invalide ' + c.id + JSON.stringify(c.alt) + ' ' + ex.terms;
     }
-    if (all.some(c => c.kind !== 'digit' && Object.keys(c.alt).length)) return 'alt hors case résultat';
+    if (all.some(c => c.kind !== 'digit' && c.kind !== 'borrow-new' && Object.keys(c.alt).length)) return 'alt hors case résultat';
+    for (const c of all.filter(c => c.kind === 'borrow-new')) if (!Object.values(c.alt).every(v => /^\d$/.test(v) && v !== c.expected) || (c.expected === '' && Object.keys(c.alt).length)) return 'alt bn invalide ' + c.id;
     const sign = g.lines.filter(l => l.label === 'term').pop().cells[0];
     if (!sign || sign.id !== 'op' || sign.expected !== (ex.op === 'add' ? '+' : '\u2212')) return 'signe ' + (sign && sign.expected);
     return '';
@@ -81,6 +82,58 @@ const { make, check, done } = require('./harness');
     }
     check(`${op} P${p} : propriétés du palier sur ${n} tirages`, !bp, bp);
     check(`${op} P${p} : grille = arithmétique, résultat recomposé, order requis seul`, !bg, bg);
+  }
+
+  /* ---- soustraction posée : cases « 1 à côté » (bt) et « nouvelle valeur » (bn), 1000 tirages par palier, indépendantes de calc.js ---- */
+  const subProblem = ex => {
+    const g = solve(ex), [a, b] = ex.terms, L = digs(a).length, W = g.width;
+    const lab = l => g.lines.filter(x => x.label === l), all = g.lines.flatMap(l => l.cells.filter(Boolean));
+    if (all.some(c => /^bb/.test(c.id) || c.kind === 'borrow-bottom' || c.kind === 'borrow-top') || g.lines.some(l => /^borrow-(top|bottom)$/.test(l.label))) return 'ancienne case d\'emprunt ' + ex.terms;
+    if (lab('borrow-ten').length !== 1 || lab('borrow-new').length !== 1) return 'lignes bt/bn ' + ex.terms;
+    const li = l => g.lines.findIndex(x => x.label === l), firstTerm = li('term');
+    if (!(li('borrow-new') < li('borrow-ten') && li('borrow-ten') < firstTerm)) return 'ordre des lignes ' + ex.terms;
+    const bt = lab('borrow-ten')[0].cells, bn = lab('borrow-new')[0].cells, gcol = pos => W - 1 - pos - (ex.dec > 0 && pos >= ex.dec ? 1 : 0);
+    let br = 0;
+    for (let pos = 0; pos < L; pos++) {
+      const da = col(a, pos), db = col(b, pos), v = da - db - br, out = v < 0 ? 1 : 0;
+      const t = bt[gcol(pos)], n = bn[gcol(pos)];
+      if (pos <= L - 2) { if (!t || t.id !== 'bt' + pos || t.kind !== 'borrow-ten' || t.optional !== true || t.expected !== (out ? '1' : '')) return 'bt' + pos + ' ' + ex.terms + JSON.stringify(t); } else if (t) return 'bt en tête ' + ex.terms;
+      if (pos >= 1) {
+        const nowTen = (br && da === 0) ? 9 : da - 1;
+        if (!n || n.id !== 'bn' + pos || n.kind !== 'borrow-new' || n.optional !== true) return 'bn' + pos + ' absente ' + ex.terms;
+        if (br) {
+          if (n.expected !== String(nowTen) || !/^\d$/.test(n.expected)) return 'bn' + pos + ' attendu ' + nowTen + ' ≠ ' + n.expected + ' pour ' + ex.terms;
+          if (out && da !== 0) return 'chiffre non nul qui prête ET emprunte ' + ex.terms;
+          if (da === 0 && n.expected !== '9') return 'chaîne de zéros ≠ 9 ' + ex.terms;
+          if (Object.keys(n.alt).join() !== 'borrow-same' || n.alt['borrow-same'] !== String(da) || n.alt['borrow-same'] === n.expected) return 'alt bn' + pos + ' ' + ex.terms + JSON.stringify(n.alt);
+          /* valeur écrite = chiffre du haut + dizaine reçue (« 1 à côté ») − dizaine prêtée */
+          if (n.expected !== String(da + (out ? 10 : 0) - 1)) return 'bn' + pos + ' ≠ chiffre + 10·bt − 1 ' + ex.terms;
+        } else if (n.expected !== '' || Object.keys(n.alt).length) return 'bn' + pos + ' devrait être vide ' + ex.terms;
+      } else if (n) return 'bn aux unités ' + ex.terms;
+      br = out;
+    }
+    /* le résultat recomposé depuis ce qui est écrit sur la grille : chaque colonne = haut lu (« 1 » à côté, ou nouvelle valeur) − bas */
+    let txt = '';
+    for (let pos = 0; pos < L; pos++) {
+      const t = pos <= L - 2 ? bt[gcol(pos)].expected : '', n = pos >= 1 ? bn[gcol(pos)].expected : '';
+      const top = n !== '' ? Number(n) : (t === '1' ? 10 : 0) + col(a, pos), d = top - col(b, pos);
+      if (d < 0 || d > 9) return 'colonne ' + pos + ' hors 0..9 : ' + d + ' ' + ex.terms;
+      txt = d + txt;
+    }
+    if (Number(txt) !== val(a) - val(b)) return 'recomposé ' + txt + ' ≠ ' + (val(a) - val(b)) + ' ' + ex.terms;
+    return '';
+  };
+  for (let p = 1; p <= 5; p++) {
+    const rng = lcg(7000 + 31 * p); let bad = '', chains = 0, borrowN = 0, n = 0;
+    for (let i = 0; i < 1200; i++) { const ex = genOp('sub', p, rng); n++; bad = bad || subProblem(ex); const B = borrowsOf(ex.terms[0], ex.terms[1]); if (B.chain) chains++; borrowN += B.n; }
+    check(`sub P${p} : ${n} tirages : bt/bn cohérents avec le résultat, bn d'un seul chiffre, chaîne de zéros → 9, aucune case bb, jamais « prête et emprunte » sur un chiffre non nul`, !bad, bad);
+    if (p === 3) check('sub P3 : chaque tirage a une chaîne de zéros (donc des 9)', chains === n, chains + '/' + n);
+    if (p === 2 || p === 4) check(`sub P${p} : la contrainte ne fait pas disparaître les emprunts (≥ 1 par tirage)`, borrowN >= n, borrowN);
+  }
+  { // rng constants et alternés : mêmes propriétés
+    let bad = '';
+    for (let p = 1; p <= 5; p++) { for (const v of [0, 0.999999]) bad = bad || subProblem(genOp('sub', p, () => v)); for (const st of [0, 1]) { let k = st; bad = bad || subProblem(genOp('sub', p, () => (k++ % 2 ? 0.999999 : 0))); } bad = bad || subProblem(T.calcFallback('sub', p)); }
+    check('sub : rng dégénérés et replis déterministes respectent aussi bt/bn', !bad, bad);
   }
 
   /* ---- rng dégénérés : terminent et respectent le palier ---- */
@@ -129,12 +182,20 @@ const { make, check, done } = require('./harness');
   {
     const g = solve({ op: 'sub', p: 3, terms: ['5000', '1234'], dec: 0 });
     check('sub 5000−1234 : réponse 3766', g.answer === '3766', g.answer);
-    const bt = g.lines.find(l => l.label === 'borrow-top').cells, bb = g.lines.find(l => l.label === 'borrow-bottom').cells, r = g.lines.find(l => l.label === 'result').cells;
-    check('sub 5000−1234 : compensation : +10 au-dessus des 3 colonnes qui empruntent, +1 sous la colonne suivante',
-      [4, 3, 2].every(i => bt[i] && bt[i].expected === '1') && !bt[1] && [3, 2, 1].every(i => bb[i] && bb[i].expected === '1') && !bb[4] && bt.length === 5, JSON.stringify([bt, bb]));
+    const L = lab => g.lines.find(l => l.label === lab), bt = L('borrow-ten').cells, bn = L('borrow-new').cells, r = L('result').cells;
+    check('sub 5000−1234 : « 1 » à côté des 3 colonnes qui empruntent (unités, dizaines, centaines), rien à côté du chiffre de tête',
+      [4, 3, 2].every(i => bt[i] && bt[i].expected === '1' && bt[i].kind === 'borrow-ten' && bt[i].optional && bt[i].id === 'bt' + (4 - i)) && !bt[1] && !bt[0] && bt.length === 5, JSON.stringify(bt));
+    check('sub 5000−1234 : nouvelle valeur au-dessus des 3 chiffres qui prêtent : 9, 9, puis 4 (5 − 1), rien au-dessus des unités',
+      bn[3].expected === '9' && bn[2].expected === '9' && bn[1].expected === '4' && [1, 2, 3].every(i => bn[i].kind === 'borrow-new' && bn[i].optional && bn[i].id === 'bn' + (4 - i)) && !bn[4] && !bn[0], JSON.stringify(bn));
+    check('sub 5000−1234 : plus de ligne « emprunts du bas » ni de cellule bb', !g.lines.some(l => /borrow-(top|bottom)/.test(l.label)) && !g.lines.flatMap(l => l.cells.filter(Boolean)).some(c => /^bb/.test(c.id) || c.kind === 'borrow-bottom'));
+    check('sub 5000−1234 : ordre des lignes : nouvelles valeurs, « 1 » à côté, termes, résultat', g.lines.map(l => l.label).join() === 'borrow-new,borrow-ten,term,term,result', g.lines.map(l => l.label).join());
     check('sub 5000−1234 : emprunt non rendu aux dizaines (6 devient 7)', r[3].alt['borrow-forgot'] === '7', JSON.stringify(r[3].alt));
+    check('sub 5000−1234 : alt de la nouvelle valeur = le chiffre non diminué (0 pour une chaîne de zéros, 5 pour le chiffre de tête)', bn[3].alt['borrow-same'] === '0' && bn[1].alt['borrow-same'] === '5' && Object.keys(bn[1].alt).length === 1 && Object.keys(bt[4].alt).length === 0, JSON.stringify([bn[3].alt, bn[1].alt, bt[4].alt]));
     const g2 = solve({ op: 'sub', p: 2, terms: ['452', '379'], dec: 0 }), r2 = g2.lines.find(l => l.label === 'result').cells;
     check('sub 452−379 : 73, alt reversed aux unités (9−2 = 7 posé à l\'envers)', g2.answer === '073'.slice(1) && r2[3].alt.reversed === '7' && r2[3].expected === '3', JSON.stringify(r2[3]));
+    const bn2 = g2.lines.find(l => l.label === 'borrow-new').cells, bt2 = g2.lines.find(l => l.label === 'borrow-ten').cells;
+    check('sub 452−379 (le 5 prête ET emprunte : exercice que le générateur ne tire jamais) : « 1 » aux unités et dizaines, pas de nouvelle valeur à deux chiffres (case attendue vide), 4 → 3 au-dessus des centaines',
+      bt2[3].expected === '1' && bt2[2].expected === '1' && !bt2[1] && bn2[2].expected === '' && Object.keys(bn2[2].alt).length === 0 && bn2[1].expected === '3' && !bn2[3], JSON.stringify([bt2, bn2]));
   }
   {
     const g = solve({ op: 'add', p: 5, terms: ['12,5', '8,7'], dec: 1 });

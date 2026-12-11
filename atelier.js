@@ -38,8 +38,8 @@ function atlInfo(grid) {
     const line = grid.lines[li], k = count(li, line.label), first = line.cells.find(Boolean), id = first ? first.id : '';
     switch (line.label) {
       case 'carry': { const m = /^mc(\d+)_/.exec(id); return m ? 'Retenues du produit par les ' + (ATL_PLACE[+m[1]] || 'rangs suivants') : /^fc/.test(id) ? 'Retenues de la somme des produits' : 'Retenues'; }
-      case 'borrow-top': return 'Emprunts du chiffre du haut';
-      case 'borrow-bottom': return 'Emprunts du chiffre du bas';
+      case 'borrow-new': return 'Nouvelles valeurs des chiffres barrés';
+      case 'borrow-ten': return 'Dizaines empruntées à côté des chiffres du haut';
       case 'term': { const withComma = line.cells.some(c => c && c.kind === 'given' && c.expected === ',') || (mdec && k === 0); return (isMul ? ['Multiplicande', 'Multiplicateur'][k] : atlCap(ATL_ORD[k] || 'autre') + ' nombre') + (withComma ? ' (avec une virgule)' : ''); }
       case 'partial': return grid.lines.filter(l => l.label === 'partial').length === 1 ? 'Résultat' : 'Produit partiel par les ' + (ATL_PLACE[k] || 'rangs suivants');
       case 'result': return 'Résultat';
@@ -61,11 +61,16 @@ function gridHtml(grid, run, ui) {
   ui = ui || {}; const hidden = ui.hidden || new Set(), sel = ui.opt || null;
   const I = atlInfo(grid), act = run.active(), first = grid.lines.findIndex(l => l.label === 'term');
   const cols = Array.from({ length: I.n }, (_, i) => i === 0 ? '22px' : i === I.commaCol ? '14px' : 'minmax(0,1fr)').join(' ');
+  /* emprunt écrit : la case « 1 à côté » (borrow-ten) est dessinée DANS la cellule du chiffre du haut (pas de rangée à part) ; le chiffre dont la
+     « nouvelle valeur » (borrow-new) est juste s'affiche barré. Tout dépend de l'état du Run, jamais de la valeur attendue. */
+  const lineOf = label => { const l = grid.lines.find(x => x.label === label); return l ? l.cells : []; };
+  const tenAt = lineOf('borrow-ten'), newAt = lineOf('borrow-new');
   const cell = (c, col, li) => {
     if (!c) return '<span class="cell empty" aria-hidden="true"></span>';
     if (c.kind === 'given') {
       const cm = I.mdec && li === first && I.n - 1 - col === I.mdec - 1;
-      return `<span class="cell given${c.id === 'op' ? ' op' : ''}${c.expected === ',' ? ' dot' : ''}${cm ? ' cm' : ''}" data-pos="${I.n - 1 - col}">${cm ? '<span class="sr">virgule avant </span>' : ''}${esc(c.expected)}</span>`;
+      const top = li === first, bt = top && tenAt[col] ? cell(tenAt[col], col, li) : '', nb = top && newAt[col], struck = !!nb && !hidden.has(nb.id) && run.state(nb.id).status === 'ok';
+      return `<span class="cell given${c.id === 'op' ? ' op' : ''}${c.expected === ',' ? ' dot' : ''}${cm ? ' cm' : ''}${bt ? ' hasbt' : ''}${struck ? ' struck' : ''}" data-pos="${I.n - 1 - col}">${bt}${cm ? '<span class="sr">virgule avant </span>' : ''}${esc(c.expected)}${struck ? '<span class="sr"> barré</span>' : ''}</span>`;
     }
     if (c.kind === 'comma') {
       const k = Number(String(c.id).slice(2)), s = run.state('comma'), mine = !hidden.has('comma') && s.status !== 'pending' && s.value === String(k);
@@ -79,13 +84,12 @@ function gridHtml(grid, run, ui) {
     const cls = status === 'ok' ? 'ok' : status === 'wrong' ? 'ko' : status === 'revealed' ? 'rev' : '';
     const active = !opt && !!act && act.id === c.id, selected = opt && sel === c.id;
     const disabled = opt ? (status === 'ok' || run.done()) : !active;
-    const name = opt ? (c.kind === 'carry' ? 'Retenue facultative au-dessus des ' + I.colName(col) : 'Emprunt facultatif : ' + (c.kind === 'borrow-top' ? '10 ajouté au chiffre du haut' : '1 ajouté au chiffre du bas') + ', ' + I.colName(col)) : I.rowName(li) + ', ' + I.colName(col);
+    const name = opt ? (c.kind === 'carry' ? 'Retenue facultative au-dessus des ' + I.colName(col) : c.kind === 'borrow-ten' ? 'Dizaine empruntée à côté des ' + I.colName(col) : c.kind === 'borrow-new' ? 'Nouvelle valeur du chiffre des ' + I.colName(col) + ' barré' : 'Case facultative, ' + I.colName(col)) : I.rowName(li) + ', ' + I.colName(col);
     const state = status === 'ok' ? ', juste : ' + s.value : status === 'wrong' ? ', faux : ' + s.value : status === 'revealed' ? ', corrigé : ' + s.value : wasHidden ? ', effacée' : selected ? ', sélectionnée' : active ? ', à remplir' : '';
-    const ph = c.kind === 'borrow-top' ? ' data-ph="+10"' : c.kind === 'borrow-bottom' ? ' data-ph="+1"' : ''; // repère discret (CSS), identique pour toutes les cases d'emprunt : ne dit rien de la bonne valeur
-    const body = opt ? `<span class="bx"><span class="v"${ph}>${v}</span></span>` : `<span class="v">${v}</span>`;
-    return `<button type="button" class="cell${opt ? ' opt' : ''}${active ? ' active' : ''}${selected ? ' sel' : ''}${cls ? ' ' + cls : ''}${ui.flash === c.id ? ' fresh' : ''}" data-id="${esc(c.id)}" data-kind="${opt ? 'opt' : esc(c.kind)}" data-st="${status}"${active ? ' aria-current="true"' : ''}${opt ? ` aria-pressed="${selected}"` : ''}${disabled ? ' disabled' : ''} aria-label="${esc(name + state)}">${body}${cls ? `<span class="mk" aria-hidden="true">${ATL_MARK[cls]}</span>` : ''}</button>`;
+    const body = opt ? `<span class="bx"><span class="v">${v}</span></span>` : `<span class="v">${v}</span>`;
+    return `<button type="button" class="cell${opt ? ' opt' : ''}${c.kind === 'borrow-ten' ? ' bt' : c.kind === 'borrow-new' ? ' bn' : ''}${active ? ' active' : ''}${selected ? ' sel' : ''}${cls ? ' ' + cls : ''}${ui.flash === c.id ? ' fresh' : ''}" data-id="${esc(c.id)}" data-kind="${opt ? 'opt' : esc(c.kind)}" data-st="${status}"${active ? ' aria-current="true"' : ''}${opt ? ` aria-pressed="${selected}"` : ''}${disabled ? ' disabled' : ''} aria-label="${esc(name + state)}">${body}${cls ? `<span class="mk" aria-hidden="true">${ATL_MARK[cls]}</span>` : ''}</button>`;
   };
-  const rows = grid.lines.map((line, li) => `<div class="crow" role="group" data-line="${line.label}" aria-label="${esc(I.rowName(li))}">${line.cells.map((c, col) => cell(c, col, li)).join('')}</div>`).join('');
+  const rows = grid.lines.map((line, li) => line.label === 'borrow-ten' ? '' : `<div class="crow" role="group" data-line="${line.label}" aria-label="${esc(I.rowName(li))}">${line.cells.map((c, col) => cell(c, col, li)).join('')}</div>`).join('');
   return `<div class="cgrid${I.n >= 6 ? ' dense' : ''}${I.n >= 8 ? ' tight' : ''}${sel ? ' optmode' : ''}" data-n="${I.n}" style="--n:${I.n};--cols:${cols}">${rows}</div>`;
 }
 

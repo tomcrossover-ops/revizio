@@ -36,7 +36,7 @@ const rd = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
   check('aucune erreur JS (Réviser)', h.errors.length === 0, h.errors.join('|'));
   // versions
   const v1 = (rd('core.js').match(/const APP_VERSION = '([^']+)'/) || [])[1], v2 = (rd('sw.js').match(/const VERSION = '([^']+)'/) || [])[1];
-  check('version 3.40 dans core.js et sw.js, identiques', v1 === '3.40' && v2 === '3.40', v1 + ' / ' + v2);
+  check('version 3.40.x dans core.js et sw.js, identiques', v1 === v2 && /^3\.40(\.\d+)?$/.test(v1), v1 + ' / ' + v2);
   check('t2.js attend 3.40', /Version installée : 3\\\.40/.test(rd('tests/t2.js')) && /version affichée 3\.40/.test(rd('tests/t2.js')));
   const sw = rd('sw.js'), assets = (sw.match(/const ASSETS = \[([^\]]*)\]/) || [])[1] || '';
   check('sw.js : ASSETS contient calc.js puis atelier.js', assets.indexOf("'calc.js'") > 0 && assets.indexOf("'atelier.js'") > assets.indexOf("'calc.js'"));

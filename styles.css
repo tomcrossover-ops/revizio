@@ -637,8 +637,14 @@ html .cgrid button.slot.rev { color: var(--text); border-style: dashed; border-w
 }
 @keyframes atl-pop { from { transform: scale(.82); } to { transform: scale(1); } }
 @keyframes atl-shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-3px); } 75% { transform: translateX(3px); } }
-/* repères d'emprunt (+10 en haut, +1 en bas) : placeholder discret, dans le CSS donc hors du texte lu */
-.cgrid button.cell.opt .v:empty::before { content: attr(data-ph); color: var(--muted); font-size: .6rem; font-weight: 700; }
+/* emprunt écrit (3.40.1) : « 1 à côté » = petit bouton à gauche du chiffre du haut, dans sa cellule, légèrement surélevé (la zone tactile prend toute la moitié gauche
+   de la cellule, la hauteur entière) ; chiffre qui a prêté = barré, sa nouvelle valeur s'écrit au-dessus (ligne .bn comme une ligne de retenues) */
+.cgrid .cell.given.hasbt { position: relative; }
+.cgrid button.cell.opt.bt { position: absolute; left: 0; top: 0; z-index: 1; width: 46%; height: 100%; min-height: 0; place-items: start start; padding: 1px 0 0 1px; }
+.cgrid button.cell.opt.bt .bx { min-width: 16px; height: 21px; padding: 0 1px; font-size: .85rem; }
+.cgrid button.cell.opt.bt .mk { top: -3px; right: auto; left: -3px; font-size: .6rem; }
+html .cgrid button.cell.opt.bt, html .cgrid button.cell.opt.bt.ok, html .cgrid button.cell.opt.bt.ko, html .cgrid button.cell.opt.bt.rev { background: transparent; border-color: transparent; } /* seule la petite boîte .bx se colore : la zone tactile ne doit pas masquer le chiffre voisin */
+.cgrid .cell.given.struck { text-decoration: line-through 2px; text-decoration-skip-ink: none; }
 /* touches du pavé : texte et fond du thème (contraste ≥ 4,5:1 dans les 4 thèmes, mesuré dans t67) ; prioritaire sur les boutons par thème */
 html .pad button.key { background: var(--card); color: var(--text); border: 2px solid var(--primary); text-shadow: none; }
 html .pad button.key:hover { background: color-mix(in srgb, var(--primary) 12%, var(--card)); }
