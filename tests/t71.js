@@ -57,7 +57,7 @@ const { make, check, done } = require('./harness');
     const run2 = createRun(ex(504, 5)); ['1', '5', '0'].forEach(d => run2.type(d)); // q0 p0_0 d0_0 ok
     check('504÷5 : état avant q1 (zéro) : active q1', run2.active().id === 'q1' && JSON.stringify(order) === '["q0","p0_0","d0_0","q1","q2"]');
     const r = run2.type('3');
-    check('504÷5 : q1 (bon chiffre 0) tapé 3 → zero-forgot (texte imposé par le brief : il nomme le 0)', r.code === 'zero-forgot' && r.msg === CALC_MSG['zero-forgot'], JSON.stringify(r)); }
+    check('504÷5 : q1 (bon chiffre 0) tapé 3 → zero-forgot (le message ne nomme pas le 0)', r.code === 'zero-forgot' && r.msg === CALC_MSG['zero-forgot'], JSON.stringify(r)); }
   { const run = createRun(ex(953, 28)); // 953÷28 = 34 r 1 ; différence fausse sans alt
     run.type('3'); const prod = ['4', '8']; prod.forEach(d => run.type(d)); // 84
     const d = run.active(); const c = allCells(run.grid).find(x => x.id === d.id);
@@ -65,7 +65,7 @@ const { make, check, done } = require('./harness');
     const r = run.type(wrong);
     check('différence fausse sans alt correspondant → sub-wrong', r.code === 'sub-wrong' && r.msg === CALC_MSG['sub-wrong'] && !/\d/.test(r.msg), JSON.stringify(r)); }
   { // messages : nouveaux codes présents, textes exacts
-    const M = { 'quotient-too-big': 'Ce chiffre est trop grand : son produit dépasse le nombre à diviser.', 'quotient-too-small': 'Ce chiffre est trop petit : il reste encore assez pour le diviseur.', 'zero-forgot': 'Le nombre à diviser est plus petit que le diviseur : le chiffre du quotient est 0.', 'sub-wrong': 'Revois ta soustraction pour cette colonne.' };
+    const M = { 'quotient-too-big': 'Ce chiffre est trop grand : son produit dépasse le nombre à diviser.', 'quotient-too-small': 'Ce chiffre est trop petit : il reste encore assez pour le diviseur.', 'zero-forgot': 'Le nombre à diviser est plus petit que le diviseur : il n’y a pas de quoi le diviser. Quel chiffre écris-tu au quotient dans ce cas ?', 'sub-wrong': 'Revois ta soustraction pour cette colonne.' };
     check('CALC_MSG : textes exacts des 4 nouveaux codes', Object.keys(M).every(k => CALC_MSG[k] === M[k]), JSON.stringify(Object.keys(M).filter(k => CALC_MSG[k] !== M[k]))); }
 
   /* ---- diagnose : alt tableau et alt chaîne ---- */
@@ -130,7 +130,7 @@ const { make, check, done } = require('./harness');
           for (const k of Object.keys(c.alt)) if ([].concat(c.alt[k]).includes(w)) { want = k; break; }
           if (want === 'generic' && /^d/.test(c.id)) want = 'sub-wrong';
           seenCodes.add(want);
-          if (r.status !== 'wrong' || r.code !== want || typeof r.msg !== 'string' || !r.msg || (r.code !== 'zero-forgot' && /\d/.test(r.msg)) || !(r.code in CALC_MSG)) { bad = tag + c.id + ' tapé ' + w + ' → ' + JSON.stringify(r) + ' attendu ' + want; break; }
+          if (r.status !== 'wrong' || r.code !== want || typeof r.msg !== 'string' || !r.msg || /\d/.test(r.msg) || !(r.code in CALC_MSG)) { bad = tag + c.id + ' tapé ' + w + ' → ' + JSON.stringify(r) + ' attendu ' + want; break; }
           if (JSON.stringify(Object.keys(r.cell).sort()) !== '["id","kind"]') { bad = tag + c.id + ' cell non neutre'; break; }
           if (run.active().id !== c.id) { bad = tag + c.id + ' : la case active a changé après une première erreur'; break; }
           const r2 = run.type(w);

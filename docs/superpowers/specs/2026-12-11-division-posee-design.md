@@ -52,7 +52,7 @@ Largeur : l'écran doit tenir à 390 px sans défilement horizontal pour tous le
 Calculés par l'appli, jamais en dur, à partir des valeurs « erreurs typiques » stockées dans `cell.alt` :
 - `quotient-too-big` — le chiffre tapé donne un produit plus grand que le dividende partiel : « Ce chiffre est trop grand : son produit dépasse le nombre à diviser. »
 - `quotient-too-small` — le reste de la différence serait ≥ au diviseur : « Ce chiffre est trop petit : il reste encore assez pour le diviseur. » Ces deux messages **ne donnent jamais le bon chiffre** au premier essai.
-- `zero-forgot` — le quotient attendu est 0 et l'élève tape autre chose / ou a sauté : « Le nombre à diviser est plus petit que le diviseur : le chiffre du quotient est 0. »
+- `zero-forgot` — le quotient attendu est 0 et l'élève tape autre chose / ou a sauté : « Le nombre à diviser est plus petit que le diviseur : il n’y a pas de quoi le diviser. Quel chiffre écris-tu au quotient dans ce cas ? » (ne nomme pas le 0)
 - `table` (réutilise le message existant) — chiffre du produit faux (table).
 - `carry-forgot-mul` (réutilise) — retenue de la multiplication oubliée dans le produit.
 - `sub-wrong` — la différence est fausse : « Revois ta soustraction pour cette colonne. » (cas d'emprunt oublié / petit − grand à l'envers : réutilise `borrow-forgot` et `reversed` quand la valeur tapée correspond.)

@@ -463,7 +463,7 @@ const CALC_MSG = {
   'comma': 'La virgule n’est pas à la bonne place : compte les chiffres après la virgule dans l’énoncé.',
   'quotient-too-big': 'Ce chiffre est trop grand : son produit dépasse le nombre à diviser.',
   'quotient-too-small': 'Ce chiffre est trop petit : il reste encore assez pour le diviseur.',
-  'zero-forgot': 'Le nombre à diviser est plus petit que le diviseur : le chiffre du quotient est 0.',
+  'zero-forgot': 'Le nombre à diviser est plus petit que le diviseur : il n’y a pas de quoi le diviser. Quel chiffre écris-tu au quotient dans ce cas ?',
   'sub-wrong': 'Revois ta soustraction pour cette colonne.',
   'generic': 'Revérifie cette colonne.'
 };
