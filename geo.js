@@ -41,7 +41,26 @@ const GEO_MSG = {
   'wrong-origin': 'Cette demi-droite passe bien par le point demandé, mais elle ne commence pas au bon point.',
   'wrong-through': 'Cette demi-droite commence bien au bon point, mais elle ne passe pas par le point demandé.',
   'wrong-object': 'Ce n’est pas la bonne demi-droite : relis la consigne, l’origine d’abord, puis le point par lequel elle passe.',
-  'wrong-choice': 'Ce n’est pas la bonne réponse : relis la figure et la question.'
+  'wrong-choice': 'Ce n’est pas la bonne réponse : relis la figure et la question.',
+  /* par : jamais la bonne valeur ; X-for-T = X choisi à la place de T (le message ne parle que de X) */
+  'same-line': 'Cette droite est la droite de référence : cherche une autre droite.',
+  'obj-perp-for-par': 'Cette droite coupe la droite de référence en formant un angle droit : elle lui est perpendiculaire, elle n’est pas parallèle.',
+  'obj-par-for-perp': 'Cette droite ne coupe jamais la droite de référence : elle lui est parallèle, elle n’est pas perpendiculaire.',
+  'near-par': 'Cette droite ressemble à une parallèle, mais sa direction n’est pas tout à fait la même : compte les carreaux pour comparer.',
+  'near-perp': 'Cette droite ressemble à une perpendiculaire, mais l’angle n’est pas tout à fait droit : compte les carreaux pour comparer.',
+  'other-intersection': 'Ce point est bien un croisement de deux droites, mais pas celui des deux droites demandées : regarde quelles droites s’y coupent.',
+  'near-node': 'Presque : ce point est tout près, mais les deux droites demandées ne se coupent pas exactement ici.',
+  'par-for-perp': 'Deux droites parallèles ne se coupent jamais : regarde si ces droites se croisent.',
+  'par-for-sec': 'Deux droites parallèles ne se coupent jamais : regarde si ces droites se croisent.',
+  'perp-for-par': 'Deux droites perpendiculaires se coupent : regarde si ces droites se croisent.',
+  'perp-for-sec': 'Deux droites perpendiculaires se coupent en formant un angle droit : regarde l’angle que forment ces droites.',
+  'sec-for-par': 'Deux droites sécantes se coupent en un point : regarde si ces droites se croisent.',
+  'sec-for-perp': 'Ces droites se coupent bien, mais regarde de plus près l’angle qu’elles forment.',
+  'unknown-for-par': 'Les deux informations de l’énoncé suffisent pour conclure : relis-les une à une, en pensant à la figure.',
+  'unknown-for-perp': 'Les deux informations de l’énoncé suffisent pour conclure : relis-les une à une, en pensant à la figure.',
+  'one-line-through': 'Une de ces deux droites passe bien par ce point, mais pas l’autre : regarde-le de plus près.',
+  'no-for-yes': 'Regarde le point où deux de ces droites se coupent : la troisième y passe-t-elle aussi ?',
+  'yes-for-no': 'Que deux droites se coupent ne suffit pas : vérifie si la troisième passe par ce même point.'
 };
 
 /* ---------- Contrôle de lisibilité d'une figure ---------- */
@@ -49,7 +68,7 @@ const GEO_MSG = {
 const GEO_L = { off: 45, half: 25, mark: 15, axis: 3, tick: 60, stroke: 4 }; // stroke : demi-épaisseur d'un trait d'objet
 const GEO_DIRS = [[1, 1], [-1, 1], [1, -1], [-1, -1], [0, 1], [0, -1], [1, 0], [-1, 0]];
 const geoBox = p => { const cx = p.x * 100 + GEO_L.off * p.lx, cy = p.y * 100 + GEO_L.off * p.ly; return [cx - GEO_L.half, cx + GEO_L.half, cy - GEO_L.half, cy + GEO_L.half]; };
-const geoMarker = p => [p.x * 100 - GEO_L.mark, p.x * 100 + GEO_L.mark, p.y * 100 - GEO_L.mark, p.y * 100 + GEO_L.mark];
+const geoMarker = p => p.hidden ? [NaN, NaN, NaN, NaN] : [p.x * 100 - GEO_L.mark, p.x * 100 + GEO_L.mark, p.y * 100 - GEO_L.mark, p.y * 100 + GEO_L.mark];
 const geoOverlap = (a, b) => a[0] < b[1] && b[0] < a[1] && a[2] < b[3] && b[2] < a[3];
 /* ---------- Géométrie entière : alignement, appartenance, distance (jamais de flottant) ---------- */
 const geoCross = (o, a, b) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x); // (a − o) ∧ (b − o)
@@ -118,7 +137,7 @@ function geoLabelClash(fig, p, labeled) {
 /* choisit, point par point, la première direction d'étiquette sans gêne (repli : la première direction) */
 function geoPlaceLabels(fig) {
   const placed = [];
-  fig.points.forEach(p => {
+  fig.points.filter(p => !p.hidden).forEach(p => {
     const dir = GEO_DIRS.find(([lx, ly]) => { p.lx = lx; p.ly = ly; return !geoLabelClash(fig, p, placed); }) || GEO_DIRS[0];
     p.lx = dir[0]; p.ly = dir[1]; placed.push(p);
   });
@@ -140,9 +159,8 @@ function figCheck(fig) {
     if (!pt || typeof pt !== 'object' || typeof pt.id !== 'string' || !pt.id || typeof pt.label !== 'string' || !pt.label || !Number.isInteger(pt.x) || !Number.isInteger(pt.y)) { problems.push('point ' + i + ' mal formé'); return; }
     if (ids.has(pt.id)) problems.push('identifiant en double : ' + pt.id);
     ids.add(pt.id);
-    const k = pt.x + ',' + pt.y;
-    if (seen.has(k)) problems.push('points confondus : ' + pt.id + ' en ' + k);
-    seen.add(k);
+    const k = pt.x + ',' + pt.y; // les points d'ancrage (`hidden`) ne sont ni dessinés ni étiquetés : ils peuvent coïncider avec un autre point
+    if (!pt.hidden) { if (seen.has(k)) problems.push('points confondus : ' + pt.id + ' en ' + k); seen.add(k); }
     if (gridOk && g && (pt.x < g.xmin || pt.x > g.xmax || pt.y < g.ymin || pt.y > g.ymax)) problems.push('point hors du repère : ' + pt.id);
     if (vw && (pt.x < vw.xmin || pt.x > vw.xmax || pt.y < vw.ymin || pt.y > vw.ymax)) problems.push('point hors de la vue : ' + pt.id);
     good.push(pt);
@@ -154,17 +172,19 @@ function figCheck(fig) {
   if (good.length === fig.points.length) { // objets : jamais confondus, aucun point à moins de GEO_MIND d'un objet qui ne le porte pas
     const us = geoObjs(fig);
     us.forEach((u, i) => us.slice(i + 1).forEach(v => { if (geoConfounded(u, v)) problems.push('objets confondus : ' + u.o.id + ' et ' + v.o.id); }));
-    us.forEach(u => good.forEach(P => { if (P !== u.A && P !== u.B && geoTooClose(u.kind, u.A, u.B, P)) problems.push('point trop près d’un objet : ' + P.id + ' près de ' + u.o.id); }));
+    us.forEach(u => good.forEach(P => { if (!P.hidden && P !== u.A && P !== u.B && geoTooClose(u.kind, u.A, u.B, P)) problems.push('point trop près d’un objet : ' + P.id + ' près de ' + u.o.id); }));
   }
   if (!Array.isArray(fig.marks)) problems.push('marks doit être un tableau');
   if (good.length === fig.points.length) { // étiquettes : seulement si tous les points sont lisibles
     const labeled = [];
     fig.points.forEach(pt => {
+      if (pt.hidden) return;
       if (!geoDirOk(pt)) { problems.push('position d’étiquette absente ou invalide : ' + pt.id); return; }
       if (gridOk) { const c = geoLabelClash(fig, pt, labeled); if (c) problems.push(c + ' : ' + pt.id); }
       labeled.push(pt);
     });
   }
+  if (fig.objs.some(o => o && typeof o === 'object' && 'tag' in o)) geoParProblems(fig).forEach(s => problems.push(s)); // figure de droites étiquetables (atelier par)
   return { ok: problems.length === 0, problems };
 }
 
@@ -462,6 +482,428 @@ function geoOkDds(q) {
   return hit.length === 1 && hit[0].id === q.answer;
 }
 
+/* ---------- Atelier « Parallèles, perpendiculaires, sécantes » (par) ---------- */
+/* Repère 0..10 sans nombres ; chaque droite est définie par deux points d'ancrage à coordonnées entières, CONSÉCUTIFS sur la droite (b − a = vecteur directeur primitif ou son opposé).
+   Les ancrages sont des points `hidden: true` (jamais dessinés, jamais étiquetés, jamais comptés dans les contrôles de lisibilité des points). Seul un point nommé (ex. A) est visible.
+   `objs[i].tag` : étiquette de la droite ('(d)', '(e)', '(f)', ou '' si la droite n'est pas nommée) ; `tagEnd` ∈ {0, 1} : extrémité visible de la droite près de laquelle l'étiquette est dessinée
+   (0 = côté du paramètre le plus petit de a vers b). Le cadre d'une étiquette est DEHORS du repère (geoTagBox, centièmes d'unité) : jamais sur un trait, jamais sur un point.
+   marks : { kind: 'right', a, b } (angle droit entre deux droites, ids d'objets) et { kind: 'par', objs: [id, id] } (codage de parallélisme). */
+const GEO_PGRID = { xmin: 0, ymin: 0, xmax: 10, ymax: 10, labels: false };
+const GEO_TAG = { hw: 40, hh: 25, gap: 5 }; // demi-largeur, demi-hauteur du cadre d'une étiquette, écart au repère (centièmes d'unité)
+const GEO_DIR14 = [[1, 1], [1, -1], [1, 2], [1, -2], [1, 3], [1, -3], [2, 1], [2, -1], [2, 3], [2, -3], [3, 1], [3, -1], [3, 2], [3, -2]].map(([x, y]) => ({ x, y })); // directions primitives obliques, |x|,|y| ≤ 3, x > 0
+const GEO_TAGS = ['(d)', '(e)', '(f)'];
+const GEO_REL_NAME = { par: 'parallèles', perp: 'perpendiculaires', sec: 'sécantes, non perpendiculaires' };
+
+const geoVec = l => ({ x: l.b.x - l.a.x, y: l.b.y - l.a.y });
+const geoVCross = (u, v) => u.x * v.y - u.y * v.x;
+const geoVDot = (u, v) => u.x * v.x + u.y * v.y;
+const geoVN = u => u.x * u.x + u.y * u.y;
+const geoGcd = (a, b) => b ? geoGcd(b, a % b) : Math.abs(a);
+/* deux directions : identiques, ou séparées d'au moins 10° (sin² 10° = 0,03015 ; seuil 0,03016) */
+const geoApart = (u, v) => { const c = geoVCross(u, v); return c === 0 || 100000 * c * c >= 3016 * geoVN(u) * geoVN(v); };
+/* num (produit en croix ou scalaire) dans la bande 10°..25° : sin² (ou cos²) entre 0,0302 et 0,1786 — « presque parallèle » (num = produit en croix) ou « presque perpendiculaire » (num = scalaire) */
+const geoBand = (num, u, v) => 100000 * num * num >= 3016 * geoVN(u) * geoVN(v) && 10000 * num * num <= 1786 * geoVN(u) * geoVN(v);
+const geoParRel = (u, v) => geoVCross(u, v) === 0 ? 'par' : geoVDot(u, v) === 0 ? 'perp' : 'sec';
+const geoNormV = v => v.x < 0 || (v.x === 0 && v.y < 0) ? { x: -v.x, y: -v.y } : v;
+const geoPerpV = v => geoNormV({ x: -v.y, y: v.x });
+const geoSamePt = (p, q) => p.x === q.x && p.y === q.y;
+
+/* intersection exacte de deux droites (a, b) : null si parallèles, sinon { x, y } rationnels nx/D, ny/D (D > 0), entiers si `int` */
+function geoIsect(l1, l2) {
+  const u = geoVec(l1), v = geoVec(l2);
+  let D = geoVCross(u, v); if (D === 0) return null;
+  const tn = geoVCross({ x: l2.a.x - l1.a.x, y: l2.a.y - l1.a.y }, v);
+  let nx = l1.a.x * D + tn * u.x, ny = l1.a.y * D + tn * u.y;
+  if (D < 0) { D = -D; nx = -nx; ny = -ny; }
+  const int = nx % D === 0 && ny % D === 0;
+  return { nx, ny, D, int, x: int ? nx / D : null, y: int ? ny / D : null };
+}
+/* le point rationnel I (nx/D, ny/D) est-il sur la droite l ? */
+const geoOnLineR = (l, I) => { const u = geoVec(l); return u.x * (I.ny - l.a.y * I.D) - u.y * (I.nx - l.a.x * I.D) === 0; };
+const geoOnLine = (l, P) => geoCross(l.a, l.b, P) === 0;
+/* P est-il à au moins 1,5 unité de la droite l ? (4·cross² ≥ 9·|ab|²) */
+const geoFarFrom = (l, P) => { const c = geoCross(l.a, l.b, P); return 4 * c * c >= 9 * geoD2(l.a, l.b); };
+/* trois droites parmi `ls` passent-elles par un même point ? */
+function geoHasConcurrent(ls) {
+  for (let i = 0; i < ls.length; i++) for (let j = i + 1; j < ls.length; j++) {
+    const I = geoIsect(ls[i], ls[j]); if (!I) continue;
+    for (let k = j + 1; k < ls.length; k++) if (geoOnLineR(ls[k], I)) return true;
+  }
+  return false;
+}
+
+/* portion visible d'une droite : paramètres [lo, hi] de a vers b dans le repère, et longueur (unités) — mise en page seulement, jamais une décision de réponse */
+function geoClip(fig, A, B) {
+  const g = fig.grid, dx = B.x - A.x, dy = B.y - A.y; let lo = -Infinity, hi = Infinity;
+  for (const [a0, d, mn, mx] of [[A.x, dx, g.xmin, g.xmax], [A.y, dy, g.ymin, g.ymax]]) {
+    if (d === 0) { if (a0 < mn || a0 > mx) return null; } else { const t1 = (mn - a0) / d, t2 = (mx - a0) / d; lo = Math.max(lo, Math.min(t1, t2)); hi = Math.min(hi, Math.max(t1, t2)); }
+  }
+  return lo < hi ? { lo, hi, len: (hi - lo) * Math.sqrt(dx * dx + dy * dy) } : null;
+}
+/* cadre [x0, x1, y0, y1] (centièmes) de l'étiquette d'une droite `u` ({ A, B }) à son extrémité visible `end` ; null si la droite ne coupe pas le repère */
+function geoTagBox(fig, u, end) {
+  const c = geoClip(fig, u.A, u.B); if (!c) return null;
+  const t = end ? c.hi : c.lo, g = fig.grid, T = GEO_TAG, ex = Math.round((u.A.x + t * (u.B.x - u.A.x)) * 100), ey = Math.round((u.A.y + t * (u.B.y - u.A.y)) * 100);
+  if (ex <= g.xmin * 100 + 1) return [ex - T.gap - 2 * T.hw, ex - T.gap, ey - T.hh, ey + T.hh];
+  if (ex >= g.xmax * 100 - 1) return [ex + T.gap, ex + T.gap + 2 * T.hw, ey - T.hh, ey + T.hh];
+  if (ey <= g.ymin * 100 + 1) return [ex - T.hw, ex + T.hw, ey - T.gap - 2 * T.hh, ey - T.gap];
+  return [ex - T.hw, ex + T.hw, ey + T.gap, ey + T.gap + 2 * T.hh];
+}
+/* choisit, droite par droite, l'extrémité dont l'étiquette ne chevauche aucune étiquette déjà placée (repli : l'extrémité 0, que figCheck signalera) */
+function geoTagPlace(fig) {
+  const placed = [];
+  geoObjs(fig).filter(u => u.o.tag).forEach(u => {
+    const ends = [0, 1].map(e => ({ e, box: geoTagBox(fig, u, e) })).filter(x => x.box), pick = ends.find(x => !placed.some(b => geoOverlap(x.box, b))) || ends[0];
+    if (pick) { u.o.tagEnd = pick.e; placed.push(pick.box); }
+  });
+  return fig;
+}
+
+/* contrôles propres aux figures de droites étiquetables (au moins un objet porte un champ `tag`) */
+function geoParProblems(fig) {
+  const out = [], g = fig.grid;
+  if (!g) return ['figure de droites sans repère'];
+  const us = geoObjs(fig);
+  if (us.length !== fig.objs.length) return out; // objets mal formés : déjà signalés
+  if (us.some(u => u.kind !== 'line')) out.push('une figure de droites ne contient que des droites');
+  const L = us.map(u => ({ id: u.o.id, tag: u.o.tag, a: u.A, b: u.B, d: geoVec({ a: u.A, b: u.B }) }));
+  if (L.some(l => typeof l.tag !== 'string')) { out.push('tag manquant ou mal formé'); return out; }
+  const tagged = L.filter(l => l.tag);
+  if (new Set(tagged.map(l => l.tag)).size !== tagged.length) out.push('deux droites portent la même étiquette');
+  L.forEach((l, i) => {
+    const c = geoClip(fig, l.a, l.b);
+    if (!c) out.push('droite hors du repère : ' + l.id); else if (c.len < 3) out.push('droite trop courte dans le repère : ' + l.id);
+    L.slice(i + 1).forEach(m => {
+      const cr = geoVCross(l.d, m.d);
+      if (cr !== 0 && !geoApart(l.d, m.d)) out.push('directions trop proches (moins de 10°) : ' + l.id + ' et ' + m.id);
+      if (cr === 0) { const w = geoCross(l.a, m.a, { x: l.a.x + l.d.x, y: l.a.y + l.d.y }); if (w * w < geoVN(l.d)) out.push('droites parallèles à moins d’une unité : ' + l.id + ' et ' + m.id); }
+      else if (l.tag && m.tag) { const I = geoIsect(l, m); if (!I.int || !geoInGrid(g, I.x, I.y)) out.push('intersection hors du quadrillage ou non entière : ' + l.id + ' et ' + m.id); }
+    });
+  });
+  const boxes = [];
+  tagged.forEach(l => {
+    const u = us.find(x => x.o.id === l.id), box = (l.tag && (u.o.tagEnd === 0 || u.o.tagEnd === 1)) ? geoTagBox(fig, u, u.o.tagEnd) : null;
+    if (!box) { out.push('étiquette de droite sans position : ' + l.id); return; }
+    if (boxes.some(b => geoOverlap(box, b))) out.push('étiquettes de droites qui se chevauchent : ' + l.id);
+    boxes.push(box);
+  });
+  const byId = id => L.find(l => l.id === id);
+  (Array.isArray(fig.marks) ? fig.marks : []).forEach((m, i) => {
+    if (m && m.kind === 'right') { const a = byId(m.a), b = byId(m.b); if (!a || !b || a === b || geoVDot(a.d, b.d) !== 0) out.push('angle droit mal placé : repère ' + i); }
+    else if (m && m.kind === 'par') { const a = Array.isArray(m.objs) && m.objs.length === 2 ? byId(m.objs[0]) : null, b = a ? byId(m.objs[1]) : null; if (!a || !b || a === b || geoVCross(a.d, b.d) !== 0) out.push('codage de parallélisme mal placé : repère ' + i); }
+    else out.push('repère inconnu : ' + i);
+  });
+  return out;
+}
+
+/* ---- construction ---- */
+const geoN = (n, w) => n + ' ' + w + (n > 1 ? 'x' : '');
+/* « avance de 2 carreaux vers la droite et monte de 1 carreau » (v normalisé : x ≥ 0) */
+function geoMoveWords(v) {
+  const m = [];
+  if (v.x) m.push('avance de ' + geoN(Math.abs(v.x), 'carreau') + ' vers la droite');
+  if (v.y) m.push((v.y > 0 ? 'monte de ' : 'descend de ') + geoN(Math.abs(v.y), 'carreau'));
+  return m.join(' et ');
+}
+const geoTagOf = (l, i) => l.tag || GEO_TAGS[i];
+
+/* lines : [{ a, b, tag }] dans l'ordre d'affichage ; vis : points visibles [{ l, x, y }] ; marks : [{ kind:'right', a:i, b:j } | { kind:'par', objs:[i, j] }] (indices de lignes) */
+function geoParFig(lines, vis, marks) {
+  const points = [], objs = [];
+  lines.forEach((l, i) => {
+    const ia = 'h' + (2 * i + 1), ib = 'h' + (2 * i + 2);
+    points.push({ id: ia, x: l.a.x, y: l.a.y, label: ia, hidden: true }, { id: ib, x: l.b.x, y: l.b.y, label: ib, hidden: true });
+    objs.push({ id: 'o' + (i + 1), kind: 'line', a: ia, b: ib, name: '', tag: l.tag || '' });
+  });
+  (vis || []).forEach(v => points.push({ id: v.l, x: v.x, y: v.y, label: v.l }));
+  const oid = i => 'o' + (i + 1);
+  const mk = (marks || []).map(m => m.kind === 'right' ? { kind: 'right', a: oid(m.a), b: oid(m.b) } : { kind: 'par', objs: [oid(m.objs[0]), oid(m.objs[1])] });
+  const fig = { grid: { ...GEO_PGRID }, points, objs, marks: mk };
+  geoPlaceLabels(fig); geoTagPlace(fig);
+  return fig;
+}
+
+/* codes de confusion X-for-T (X choisi à la place de T), jamais la bonne valeur */
+const geoRelAlt = (ids, truth) => { const alt = {}; Object.keys(ids).forEach(r => { if (r !== truth) alt[r + '-for-' + truth] = [ids[r]]; }); return alt; };
+
+/* spec.sub ∈ touch (P1, P2) | point, rel, which (P3) | deduce, conc (P4) ; spec.lines = [{ a, b, tag }] dans l'ordre d'affichage */
+function geoBuildPar(spec) {
+  const { p, sub } = spec, L = spec.lines, vec = i => geoVec(L[i]), oid = i => 'o' + (i + 1), tg = i => geoTagOf(L[i], i);
+  const perm = spec.perm || [0, 1, 2, 3];
+  if (sub === 'touch') {
+    const fig = geoParFig(L), ref = spec.ref, rel = spec.rel, rv = vec(ref), alt = {};
+    const hits = L.map((l, i) => i).filter(i => i !== ref && geoParRel(rv, vec(i)) === rel), answer = hits.length === 1 ? oid(hits[0]) : undefined;
+    L.forEach((l, i) => {
+      if (oid(i) === answer) return;
+      const r = i === ref ? null : geoParRel(rv, vec(i));
+      const code = i === ref ? 'same-line' : rel === 'par' ? (r === 'perp' ? 'obj-perp-for-par' : r === 'sec' && geoBand(geoVCross(rv, vec(i)), rv, vec(i)) ? 'near-par' : null)
+        : (r === 'par' ? 'obj-par-for-perp' : r === 'sec' && geoBand(geoVDot(rv, vec(i)), rv, vec(i)) ? 'near-perp' : null);
+      if (code) (alt[code] = alt[code] || []).push(oid(i));
+    });
+    const nv = geoNormV({ x: rv.x / geoGcd(rv.x, rv.y), y: rv.y / geoGcd(rv.x, rv.y) });
+    const axis = nv.x === 0 || nv.y === 0;
+    const explain = rel === 'par'
+      ? 'Deux droites parallèles ont exactement la même direction et ne se coupent jamais. ' + (axis ? 'Ici, (d) est ' + (nv.y === 0 ? 'horizontale' : 'verticale') + ' : la parallèle l’est aussi.' : 'La droite (d) ' + geoMoveWords(nv) + ' : la parallèle fait exactement pareil.')
+      : 'Deux droites perpendiculaires se coupent en formant un angle droit. ' + (axis ? 'Ici, (d) est ' + (nv.y === 0 ? 'horizontale' : 'verticale') + ' : une perpendiculaire est ' + (nv.y === 0 ? 'verticale' : 'horizontale') + '.' : 'La droite (d) ' + geoMoveWords(nv) + ' : une perpendiculaire échange les deux nombres, avec un sens changé, et ' + geoMoveWords(geoPerpV(nv)) + '.');
+    return { family: 'par', p, prompt: 'Touche la droite ' + (rel === 'par' ? 'parallèle' : 'perpendiculaire') + ' à (d).', mode: 'tap-object', fig, answer, alt, explain, sol: { objs: [answer] } };
+  }
+  if (sub === 'point') {
+    const [i, j] = spec.asked, fig = geoParFig(L), I = geoIsect(L[i], L[j]), alt = {};
+    const k = [0, 1, 2].find(x => x !== i && x !== j), others = [geoIsect(L[i], L[k]), geoIsect(L[j], L[k])].filter(o => o && o.int).map(o => ({ x: o.x, y: o.y }));
+    const answer = I && I.int ? { x: I.x, y: I.y } : undefined;
+    if (answer) {
+      alt['other-intersection'] = others.filter(o => !geoSamePt(o, answer));
+      const near = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]].map(([dx, dy]) => ({ x: answer.x + dx, y: answer.y + dy })).filter(q => geoInGrid(GEO_PGRID, q.x, q.y) && !others.some(o => geoSamePt(o, q)));
+      alt['near-node'] = near;
+    }
+    return { family: 'par', p, prompt: 'Touche le point d’intersection de ' + tg(i) + ' et ' + tg(j) + '.', mode: 'tap-point', fig, answer, alt,
+      explain: 'Le point d’intersection de ' + tg(i) + ' et ' + tg(j) + ' est le seul point qui est sur les deux droites à la fois' + (answer ? ' : ici, il est en ' + geoPt(answer.x, answer.y) + '.' : '.'), sol: { points: answer ? [answer] : [], objs: [oid(i), oid(j)] } };
+  }
+  if (sub === 'rel') {
+    const fig = geoParFig(L), truth = geoParRel(vec(0), vec(1)), ids = ['par', 'perp', 'sec'];
+    const explain = truth === 'par' ? tg(0) + ' et ' + tg(1) + ' ont la même direction et ne se coupent jamais : elles sont parallèles.'
+      : truth === 'perp' ? tg(0) + ' et ' + tg(1) + ' se coupent en formant un angle droit : elles sont perpendiculaires.'
+      : tg(0) + ' et ' + tg(1) + ' se coupent, mais pas à angle droit : elles sont sécantes, non perpendiculaires.';
+    return { family: 'par', p, prompt: 'Les droites ' + tg(0) + ' et ' + tg(1) + ' sont…', mode: 'choose', fig, choices: perm.slice(0, 3).map(k => ({ id: ids[k], label: GEO_REL_NAME[ids[k]] })), answer: truth,
+      alt: geoRelAlt({ par: 'par', perp: 'perp', sec: 'sec' }, truth), explain, sol: { objs: [oid(0), oid(1)] } };
+  }
+  if (sub === 'which') {
+    const A = spec.A, fig = geoParFig(L, [{ l: 'A', x: A.x, y: A.y }]), on = [0, 1, 2].filter(i => geoOnLine(L[i], A)), pairs = [[0, 1], [0, 2], [1, 2]];
+    const pid = pr => String(tg(pr[0])[1]) + tg(pr[1])[1], good = on.length === 2 ? pid(on) : undefined, alt = {};
+    pairs.forEach(pr => { if (pid(pr) !== good) (alt['one-line-through'] = alt['one-line-through'] || []).push(pid(pr)); });
+    return { family: 'par', p, prompt: 'A est le point d’intersection de deux de ces droites. Lesquelles ?', mode: 'choose', fig,
+      choices: perm.slice(0, 3).map(k => ({ id: pid(pairs[k]), label: tg(pairs[k][0]) + ' et ' + tg(pairs[k][1]) })), answer: good, alt,
+      explain: on.length === 2 ? 'Le point A est sur ' + tg(on[0]) + ' et sur ' + tg(on[1]) + ' : c’est leur point d’intersection. La droite ' + tg([0, 1, 2].find(x => !on.includes(x))) + ' ne passe pas par A.' : '', sol: { objs: on.map(oid) } };
+  }
+  if (sub === 'deduce') {
+    const idx = t => L.findIndex(l => l.tag === t), d = idx('(d)'), e = idx('(e)'), f = idx('(f)'), [g1, g2] = spec.given, sym = { par: '∥', perp: '⊥' };
+    const marks = [{ kind: g1 === 'perp' ? 'right' : 'par', a: d, b: e, objs: [d, e] }, { kind: g2 === 'perp' ? 'right' : 'par', a: e, b: f, objs: [e, f] }];
+    const fig = geoParFig(L, [], marks), truth = geoParRel(vec(d), vec(f)), ids = ['par', 'perp', 'sec', 'unknown'];
+    const explain = g1 === 'perp' && g2 === 'perp' ? 'Deux droites perpendiculaires à une même droite sont parallèles entre elles : (d) et (f) sont parallèles.'
+      : g1 === 'par' && g2 === 'par' ? 'Deux droites parallèles à une même droite sont parallèles entre elles : (d) et (f) sont parallèles.'
+      : g1 === 'par' ? 'Si (d) est parallèle à (e) et (e) perpendiculaire à (f), alors (d) est aussi perpendiculaire à (f).' : 'Si (d) est perpendiculaire à (e) et (e) parallèle à (f), alors (d) est aussi perpendiculaire à (f).';
+    return { family: 'par', p, prompt: '(d) ' + sym[g1] + ' (e) et (e) ' + sym[g2] + ' (f) : que dire de (d) et (f) ?', mode: 'choose', fig,
+      choices: perm.map(k => ({ id: ids[k], label: ids[k] === 'unknown' ? 'on ne peut pas savoir' : GEO_REL_NAME[ids[k]] })), answer: truth,
+      alt: geoRelAlt({ par: 'par', perp: 'perp', sec: 'sec', unknown: 'unknown' }, truth), explain, sol: { objs: [oid(d), oid(f)] } };
+  }
+  /* conc : trois droites concourantes ? */
+  const fig = geoParFig(L), I = geoIsect(L[0], L[1]), yes = !!I && I.int && geoOnLineR(L[2], I), truth = yes ? 'yes' : 'no';
+  return { family: 'par', p, prompt: 'Ces trois droites sont-elles concourantes ?', mode: 'choose', fig, choices: [{ id: 'yes', label: 'oui' }, { id: 'no', label: 'non' }], answer: truth,
+    alt: yes ? { 'no-for-yes': ['no'] } : { 'yes-for-no': ['yes'] },
+    explain: yes ? 'Les trois droites passent par le même point ' + geoPt(I.x, I.y) + ' : elles sont concourantes.' : 'Les droites (d) et (e) se coupent en un point, mais (f) ne passe pas par ce point : les trois droites ne sont pas concourantes.',
+    sol: yes ? { points: [{ x: I.x, y: I.y }] } : { objs: [oid(0), oid(1), oid(2)] } };
+}
+
+/* ---- tirages ---- */
+const geoInner = (rng, lo, hi) => ({ x: geoInt(rng, lo, hi), y: geoInt(rng, lo, hi) });
+/* n valeurs de [lo, hi] deux à deux distantes d'au moins `gap` (null si le tirage échoue) */
+function geoPickSpaced(rng, n, lo, hi, gap) {
+  const out = [];
+  geoShuffle(rng, geoRange(lo, hi)).forEach(v => { if (out.length < n && out.every(c => Math.abs(c - v) >= gap)) out.push(v); });
+  return out.length === n ? out : null;
+}
+/* deux points consécutifs P0 + m·w, P0 + (m+1)·w dans le repère et hors de `avoid`, dans un sens tiré au hasard ; null si aucun */
+function geoAnchors(P0, w, avoid, rng, tag) {
+  const c = [];
+  for (let m = -10; m <= 10; m++) {
+    const a = { x: P0.x + m * w.x, y: P0.y + m * w.y }, b = { x: a.x + w.x, y: a.y + w.y };
+    if (geoInGrid(GEO_PGRID, a.x, a.y) && geoInGrid(GEO_PGRID, b.x, b.y) && ![a, b].some(q => avoid.some(r => geoSamePt(q, r)))) c.push([a, b]);
+  }
+  if (!c.length) return null;
+  const [a, b] = geoPickOf(rng, c);
+  return geoCoin(rng) ? { a, b, tag: tag || '' } : { a: b, b: a, tag: tag || '' };
+}
+/* [{ P0, w, tag }] → [{ a, b, tag }] (null si une droite n'a pas d'ancrage) */
+function geoAnchorAll(defs, avoid, rng) {
+  const out = defs.map(d => geoAnchors(d.P0, d.w, avoid, rng, d.tag));
+  return out.every(Boolean) ? out : null;
+}
+/* parallèles trop proches ? (au moins 2 unités entre deux droites de même direction, à partir de leurs définitions) */
+const geoSpacedDefs = defs => defs.every((x, i) => defs.every((y, j) => { if (i >= j || geoVCross(x.w, y.w) !== 0) return true; const c = geoCross(x.P0, { x: x.P0.x + x.w.x, y: x.P0.y + x.w.y }, y.P0); return c * c >= 4 * geoVN(x.w); }));
+
+function geoSpecTouch(p, rng, rel) {
+  let defs;
+  if (p === 1) {
+    const hor = geoCoin(rng), dW = hor ? { x: 1, y: 0 } : { x: 0, y: 1 }, oW = hor ? { x: 0, y: 1 } : { x: 1, y: 0 }, nDec = geoInt(rng, 1, 2);
+    const nSame = rel === 'par' ? 1 : nDec, nOther = rel === 'par' ? nDec : 1;
+    const cs = geoPickSpaced(rng, 1 + nSame, 1, 9, 2), os = geoPickSpaced(rng, nOther, 1, 9, 2);
+    if (!cs || !os) return null;
+    const along = c => hor ? { x: geoInt(rng, 1, 9), y: c } : { x: c, y: geoInt(rng, 1, 9) }, across = c => hor ? { x: c, y: geoInt(rng, 1, 9) } : { x: geoInt(rng, 1, 9), y: c };
+    defs = cs.map((c, i) => ({ P0: along(c), w: dW, tag: i === 0 ? '(d)' : '' })).concat(os.map(c => ({ P0: across(c), w: oW, tag: '' })));
+  } else {
+    const v0 = geoPickOf(rng, GEO_DIR14), pw = geoPerpV(v0), partner = rel === 'par' ? pw : v0; // le leurre « de l'autre orientation »
+    const pool = GEO_DIR14.filter(w => { const c = geoVCross(v0, w), d = geoVDot(v0, w); return c !== 0 && d !== 0 && geoApart(v0, w) && geoApart(pw, w) && geoApart(partner, w); });
+    const near = pool.filter(w => rel === 'par' ? geoBand(geoVCross(v0, w), v0, w) : geoBand(geoVDot(v0, w), v0, w));
+    const third = geoPickOf(rng, near.length && geoCoin(rng) ? near : pool);
+    if (!third) return null;
+    defs = [{ P0: geoInner(rng, 2, 8), w: v0, tag: '(d)' }, { P0: geoInner(rng, 2, 8), w: rel === 'par' ? v0 : pw, tag: '' }, { P0: geoInner(rng, 2, 8), w: partner, tag: '' }, { P0: geoInner(rng, 2, 8), w: third, tag: '' }];
+  }
+  if (!geoSpacedDefs(defs)) return null;
+  const order = geoShuffle(rng, defs.map((d, i) => i)), lines = geoAnchorAll(order.map(i => defs[i]), [], rng);
+  return lines ? { p, sub: 'touch', rel, ref: order.indexOf(0), lines } : null;
+}
+
+/* triangle I, J, K : (I, u), (I, v), (J, K − J) ; les trois sommets sont entiers par construction */
+function geoTriDefs(rng) {
+  for (let k = 0; k < 20; k++) { const T = geoTriDefs1(rng); if (T) return T; } // tirages bon marché (aucune figure construite)
+  return null;
+}
+function geoTriDefs1(rng) {
+  const u = geoPickOf(rng, GEO_DIR14), v = geoPickOf(rng, GEO_DIR14.filter(w => geoVCross(u, w) !== 0)), I = geoInner(rng, 3, 7), nz = [-3, -2, -1, 1, 2, 3];
+  const s = geoPickOf(rng, nz), t = geoPickOf(rng, nz), J = { x: I.x + s * u.x, y: I.y + s * u.y }, K = { x: I.x + t * v.x, y: I.y + t * v.y };
+  if (![J, K].every(q => geoInGrid({ xmin: 1, xmax: 9, ymin: 1, ymax: 9 }, q.x, q.y)) || geoD2(I, J) < 4 || geoD2(I, K) < 4 || geoD2(J, K) < 4) return null;
+  const f = { x: K.x - J.x, y: K.y - J.y }, g = geoGcd(f.x, f.y), w = { x: f.x / g, y: f.y / g };
+  if (Math.abs(w.x) > 3 || Math.abs(w.y) > 3) return null; // des ancrages consécutifs, hors des sommets, doivent exister sur la troisième droite
+  if (![[u, v], [u, w], [v, w]].every(([a, b]) => geoVCross(a, b) !== 0 && geoApart(a, b))) return null;
+  return { I, J, K, defs: [{ P0: I, w: u }, { P0: I, w: v }, { P0: J, w }] };
+}
+
+function geoSpecPoint(rng) {
+  const T = geoTriDefs(rng); if (!T) return null;
+  const order = geoShuffle(rng, [0, 1, 2]), lines = geoAnchorAll(order.map(i => T.defs[i]), [T.I, T.J, T.K], rng);
+  if (!lines) return null;
+  lines.forEach((l, i) => { l.tag = GEO_TAGS[i]; });
+  const asked = geoPickOf(rng, [[0, 1], [0, 2], [1, 2]]);
+  return { p: 3, sub: 'point', asked, lines };
+}
+function geoSpecRel(rng, rel) {
+  let defs;
+  if (rel === 'par') {
+    const u = geoPickOf(rng, GEO_DIR14); defs = [{ P0: geoInner(rng, 2, 8), w: u }, { P0: geoInner(rng, 2, 8), w: u }];
+  } else {
+    const I = geoInner(rng, 3, 7), u = geoPickOf(rng, GEO_DIR14);
+    const cand = rel === 'perp' ? [geoPerpV(u)] : GEO_DIR14.filter(w => geoVDot(u, w) !== 0 && geoVCross(u, w) !== 0 && geoApart(u, w) && 100000 * geoVDot(u, w) * geoVDot(u, w) >= 3016 * geoVN(u) * geoVN(w));
+    if (!cand.length) return null;
+    defs = [{ P0: I, w: u }, { P0: I, w: geoPickOf(rng, cand) }];
+  }
+  if (!geoSpacedDefs(defs)) return null;
+  const lines = geoAnchorAll(defs, [], rng);
+  if (!lines) return null;
+  lines[0].tag = '(d)'; lines[1].tag = '(e)';
+  return { p: 3, sub: 'rel', lines, perm: geoShuffle(rng, [0, 1, 2]) };
+}
+function geoSpecWhich(rng) {
+  const T = geoTriDefs(rng); if (!T) return null;
+  const V = [T.I, T.J, T.K], A = geoPickOf(rng, V), order = geoShuffle(rng, [0, 1, 2]), lines = geoAnchorAll(order.map(i => T.defs[i]), V, rng);
+  if (!lines) return null;
+  lines.forEach((l, i) => { l.tag = GEO_TAGS[i]; });
+  return { p: 3, sub: 'which', A: { x: A.x, y: A.y }, lines, perm: geoShuffle(rng, [0, 1, 2]) };
+}
+
+const GEO_GIVEN = [['perp', 'perp'], ['par', 'perp'], ['perp', 'par'], ['par', 'par']];
+function geoSpecDeduce(rng, given) {
+  const b = geoPickOf(rng, GEO_DIR14), pb = geoPerpV(b), swap = geoCoin(rng), u = swap ? pb : b, v = swap ? b : pb;
+  const I = geoInner(rng, 3, 7), lam = geoPickOf(rng, [-3, -2, 2, 3]), at = k => ({ x: I.x + k * v.x, y: I.y + k * v.y });
+  let defs;
+  if (given[0] === 'perp' && given[1] === 'perp') defs = [{ P0: I, w: u, tag: '(d)' }, { P0: I, w: v, tag: '(e)' }, { P0: at(lam), w: u, tag: '(f)' }]; // d ∥ f, e transversale
+  else if (given[0] === 'par' && given[1] === 'perp') defs = [{ P0: I, w: u, tag: '(d)' }, { P0: at(lam), w: u, tag: '(e)' }, { P0: I, w: v, tag: '(f)' }]; // d ∥ e, f transversale
+  else if (given[0] === 'perp') defs = [{ P0: I, w: v, tag: '(d)' }, { P0: I, w: u, tag: '(e)' }, { P0: at(lam), w: u, tag: '(f)' }]; // d transversale, e ∥ f
+  else { const ls = geoPickSpaced(rng, 3, -3, 3, 2); if (!ls) return null; defs = ls.map((k, i) => ({ P0: at(k), w: u, tag: GEO_TAGS[i] })); }
+  if (!defs.every(d => geoInGrid({ xmin: 1, xmax: 9, ymin: 1, ymax: 9 }, d.P0.x, d.P0.y)) || !geoSpacedDefs(defs)) return null;
+  const order = geoShuffle(rng, [0, 1, 2]), lines = geoAnchorAll(order.map(i => defs[i]), [], rng);
+  return lines ? { p: 4, sub: 'deduce', given, lines, perm: geoShuffle(rng, [0, 1, 2, 3]) } : null;
+}
+function geoSpecConc(rng, yes) {
+  let defs, avoid;
+  if (yes) { // concourantes
+    const I = geoInner(rng, 3, 7), ws = geoShuffle(rng, GEO_DIR14).slice(0, 3);
+    if (!ws.every((a, i) => ws.every((c, j) => i >= j || (geoVCross(a, c) !== 0 && geoApart(a, c))))) return null;
+    defs = ws.map(w => ({ P0: I, w })); avoid = [I];
+  } else { // triangle : chaque sommet à au moins 1,5 unité de la droite opposée
+    const T = geoTriDefs(rng); if (!T) return null;
+    const V = [T.I, T.J, T.K], opp = [{ a: T.J, b: T.K }, { a: T.I, b: T.K }, { a: T.I, b: T.J }]; // I est sur (I,u) et (I,v) : la droite opposée est (JK), etc. — vérifié par géométrie
+    if (!(geoFarFrom(opp[0], V[0]) && geoFarFrom(opp[1], V[1]) && geoFarFrom(opp[2], V[2]))) return null;
+    defs = T.defs; avoid = V;
+  }
+  const lines = geoAnchorAll(geoShuffle(rng, defs), avoid, rng);
+  if (!lines) return null;
+  lines.forEach((l, i) => { l.tag = GEO_TAGS[i]; });
+  return { p: 4, sub: 'conc', lines };
+}
+/* la variante (et son paramètre : relation demandée, concourantes ou non, énoncé) est tirée UNE fois, puis ses tirages, bon marché, sont répétés jusqu'à 25 fois :
+   une variante plus difficile à réussir ne devient ni un repli, ni plus rare (la répartition des variantes reste celle du tirage initial) */
+function geoSpecPar(p, rng) {
+  let one;
+  if (p <= 2) { const rel = geoCoin(rng) ? 'par' : 'perp'; one = r => geoSpecTouch(p, r, rel); }
+  else if (p === 3) { const k = geoInt(rng, 0, 2), rel = geoPickOf(rng, ['par', 'perp', 'sec']); one = r => k === 0 ? geoSpecPoint(r) : k === 1 ? geoSpecRel(r, rel) : geoSpecWhich(r); }
+  else if (geoCoin(rng)) { const given = geoPickOf(rng, GEO_GIVEN); one = r => geoSpecDeduce(r, given); }
+  else { const yes = geoCoin(rng); one = r => geoSpecConc(r, yes); }
+  for (let i = 0; i < 25; i++) { const s = one(rng); if (s) return s; }
+  return null;
+}
+function geoGenPar(p, rng) {
+  for (let essai = 0; essai < 40; essai++) {
+    const spec = geoSpecPar(p, rng); if (!spec) continue;
+    const q = geoBuildPar(spec), ck = figCheck(q.fig);
+    if (ck.ok && geoOkPar(q)) return q;
+  }
+  return geoFallback('par', p);
+}
+
+/* filet de sécurité : la question respecte-t-elle son palier, avec une seule bonne réponse ? (tout est recalculé à partir de la figure, par produits en croix et scalaires entiers) */
+function geoOkPar(q) {
+  if (!q || q.family !== 'par' || !q.fig || !q.alt || !Array.isArray(q.fig.objs) || !Array.isArray(q.fig.points) || !Array.isArray(q.fig.marks)) return false;
+  const fig = q.fig, us = geoObjs(fig);
+  if (!fig.grid || fig.grid.labels !== false || ['xmin', 'xmax', 'ymin', 'ymax'].some(k => fig.grid[k] !== GEO_PGRID[k]) || us.length !== fig.objs.length || us.some(u => u.kind !== 'line')) return false;
+  const L = us.map(u => ({ id: u.o.id, tag: u.o.tag, a: u.A, b: u.B, d: geoVec({ a: u.A, b: u.B }) })), vis = fig.points.filter(x => !x.hidden), tagged = L.filter(l => l.tag);
+  if (L.some(l => typeof l.tag !== 'string') || fig.points.filter(x => x.hidden).length !== 2 * L.length) return false;
+  const prim = d => geoGcd(d.x, d.y) === 1;
+  let m;
+  if ((m = /^Touche la droite (parallèle|perpendiculaire) à \(d\)\.$/.exec(q.prompt))) {
+    const want = m[1] === 'parallèle' ? 'par' : 'perp', ref = L.find(l => l.tag === '(d)');
+    if (q.mode !== 'tap-object' || q.p > 2 || !ref || tagged.length !== 1 || vis.length || fig.marks.length || L.length < 3 || L.length > 4 || (q.p === 2 && L.length !== 4)) return false;
+    if (!L.every(l => prim(l.d) && (q.p === 1 ? (l.d.x === 0) !== (l.d.y === 0) : l.d.x !== 0 && l.d.y !== 0 && Math.abs(l.d.x) <= 3 && Math.abs(l.d.y) <= 3))) return false;
+    const hits = L.filter(l => l !== ref && geoParRel(ref.d, l.d) === want), opp = want === 'par' ? 'perp' : 'par';
+    return hits.length === 1 && q.answer === hits[0].id && L.some(l => l !== ref && geoParRel(ref.d, l.d) === opp) && !geoHasConcurrent(L);
+  }
+  if (q.p === 3 && /^Touche le point d’intersection de \((d|e|f)\) et \((d|e|f)\)\.$/.test(q.prompt)) {
+    m = /\((.)\) et \((.)\)/.exec(q.prompt);
+    const A = L.find(l => l.tag === '(' + m[1] + ')'), B = L.find(l => l.tag === '(' + m[2] + ')'), C = L.find(l => l !== A && l !== B), I = A && B && A !== B ? geoIsect(A, B) : null;
+    if (q.mode !== 'tap-point' || L.length !== 3 || tagged.length !== 3 || vis.length || fig.marks.length || !I || !I.int || !q.answer || q.answer.x !== I.x || q.answer.y !== I.y) return false;
+    const J = geoIsect(A, C), K = geoIsect(B, C);
+    if (![I, J, K].every(x => x && x.int) || [[I, J], [I, K], [J, K]].some(([a, b]) => a.x === b.x && a.y === b.y) || geoHasConcurrent(L)) return false;
+    return !L.some((l, i) => L.some((o, j) => i < j && geoVCross(l.d, o.d) === 0));
+  }
+  if (q.p === 3 && /^Les droites \(d\) et \(e\) sont…$/.test(q.prompt)) {
+    const A = L.find(l => l.tag === '(d)'), B = L.find(l => l.tag === '(e)'), ch = q.choices;
+    if (q.mode !== 'choose' || L.length !== 2 || !A || !B || vis.length || fig.marks.length || !Array.isArray(ch) || ch.length !== 3 || new Set(ch.map(c => c.id)).size !== 3) return false;
+    const truth = geoParRel(A.d, B.d);
+    if (truth === 'sec' && !(100000 * geoVDot(A.d, B.d) ** 2 >= 3016 * geoVN(A.d) * geoVN(B.d))) return false; // une sécante non perpendiculaire est à plus de 10° de la perpendiculaire
+    return ['par', 'perp', 'sec'].every(id => ch.filter(c => c.id === id && c.label === GEO_REL_NAME[id]).length === 1) && q.answer === truth;
+  }
+  if (q.p === 3 && q.prompt === 'A est le point d’intersection de deux de ces droites. Lesquelles ?') {
+    const A = vis[0], ch = q.choices;
+    if (q.mode !== 'choose' || L.length !== 3 || tagged.length !== 3 || vis.length !== 1 || !A || A.id !== 'A' || fig.marks.length || !Array.isArray(ch) || ch.length !== 3 || geoHasConcurrent(L)) return false;
+    const on = L.filter(l => geoOnLine(l, A));
+    if (on.length !== 2) return false;
+    const pid = (a, b) => a.tag[1] + b.tag[1], pairs = [[L.find(l => l.tag === '(d)'), L.find(l => l.tag === '(e)')], [L.find(l => l.tag === '(d)'), L.find(l => l.tag === '(f)')], [L.find(l => l.tag === '(e)'), L.find(l => l.tag === '(f)')]];
+    if (pairs.some(pr => !pr[0] || !pr[1])) return false;
+    const good = pairs.filter(pr => on.includes(pr[0]) && on.includes(pr[1]));
+    return good.length === 1 && q.answer === pid(good[0][0], good[0][1]) && pairs.every(pr => ch.filter(c => c.id === pid(pr[0], pr[1]) && c.label === pr[0].tag + ' et ' + pr[1].tag).length === 1);
+  }
+  if (q.p === 4 && /^\(d\) (∥|⊥) \(e\) et \(e\) (∥|⊥) \(f\) : que dire de \(d\) et \(f\) \?$/.test(q.prompt)) {
+    m = /^\(d\) (∥|⊥) \(e\) et \(e\) (∥|⊥) \(f\)/.exec(q.prompt);
+    const d = L.find(l => l.tag === '(d)'), e = L.find(l => l.tag === '(e)'), f = L.find(l => l.tag === '(f)'), ch = q.choices, rel = s => s === '∥' ? 'par' : 'perp';
+    if (q.mode !== 'choose' || L.length !== 3 || !d || !e || !f || vis.length || !Array.isArray(ch) || ch.length !== 4) return false;
+    if (geoParRel(d.d, e.d) !== rel(m[1]) || geoParRel(e.d, f.d) !== rel(m[2])) return false; // la figure est le cas vrai de l’énoncé
+    const truth = geoParRel(d.d, f.d), mk = fig.marks, id = { d: d.id, e: e.id, f: f.id };
+    if (truth === 'sec' || q.answer !== truth || fig.marks.length !== 2) return false;
+    const has = (kind, a, b) => mk.filter(x => kind === 'right' ? x.kind === 'right' && ((x.a === id[a] && x.b === id[b]) || (x.a === id[b] && x.b === id[a])) : x.kind === 'par' && x.objs.includes(id[a]) && x.objs.includes(id[b])).length === 1;
+    if (!has(m[1] === '⊥' ? 'right' : 'par', 'd', 'e') || !has(m[2] === '⊥' ? 'right' : 'par', 'e', 'f')) return false;
+    return ['par', 'perp', 'sec', 'unknown'].every(i => ch.filter(c => c.id === i).length === 1) && ch.find(c => c.id === 'unknown').label === 'on ne peut pas savoir' && q.answer !== 'unknown';
+  }
+  if (q.p === 4 && q.prompt === 'Ces trois droites sont-elles concourantes ?') {
+    if (q.mode !== 'choose' || L.length !== 3 || tagged.length !== 3 || vis.length || fig.marks.length) return false;
+    const I = geoIsect(L[0], L[1]), ch = q.choices;
+    if (!Array.isArray(ch) || ch.length !== 2 || !ch.every(c => (c.id === 'yes' && c.label === 'oui') || (c.id === 'no' && c.label === 'non'))) return false;
+    if (!I || !I.int) return false;
+    if (geoOnLineR(L[2], I)) return q.answer === 'yes' && L.every((l, i) => L.every((o, j) => i >= j || geoVCross(l.d, o.d) !== 0));
+    const J = geoIsect(L[0], L[2]), K = geoIsect(L[1], L[2]);
+    return q.answer === 'no' && !!J && !!K && J.int && K.int && geoFarFrom(L[2], { x: I.x, y: I.y }) && geoFarFrom(L[0], { x: K.x, y: K.y }) && geoFarFrom(L[1], { x: J.x, y: J.y });
+  }
+  return false;
+}
+
 /* ---------- Corrigé ---------- */
 function geoCheckPoint(q, resp) {
   const g = q.fig.grid;
@@ -493,9 +935,9 @@ function checkQ(q, resp) {
 }
 
 /* ---------- Génération ---------- */
-const GEO_GEN = { pts: geoGenPts, dds: geoGenDds };
-const GEO_OK = { pts: geoOkPts, dds: geoOkDds };
-const GEO_BUILD = { pts: geoBuildPts, dds: geoBuildDds };
+const GEO_GEN = { pts: geoGenPts, dds: geoGenDds, par: geoGenPar };
+const GEO_OK = { pts: geoOkPts, dds: geoOkDds, par: geoOkPar };
+const GEO_BUILD = { pts: geoBuildPts, dds: geoBuildDds, par: geoBuildPar };
 /* Replis déterministes (jamais tirés au hasard) si 50 essais n'ont rien donné : une spec par palier. */
 const GEO_FALLBACK = {
   pts: [
@@ -510,6 +952,12 @@ const GEO_FALLBACK = {
     { p: 3, sub: 'ray', pts: [{ l: 'B', x: 8, y: 4 }, { l: 'A', x: 3, y: 3 }, { l: 'C', x: 6, y: 6 }], perm: [2, 0, 3, 1] },
     { p: 4, sub: 'touch', pts: [{ l: 'A', x: 10, y: 5 }, { l: 'R', x: 1, y: 5 }, { l: 'E', x: 4, y: 7 }, { l: 'L', x: 11, y: 2 }, { l: 'K', x: 11, y: 7 }],
       objs: [{ kind: 'segment', a: 'E', b: 'R' }, { kind: 'ray', a: 'L', b: 'K' }, { kind: 'ray', a: 'E', b: 'K' }, { kind: 'ray', a: 'L', b: 'R' }], from: 'L', through: 'R' }
+  ],
+  par: [
+    { p: 1, sub: 'touch', rel: 'par', ref: 1, lines: [{ a: { x: 3, y: 5 }, b: { x: 4, y: 5 }, tag: '' }, { a: { x: 5, y: 3 }, b: { x: 6, y: 3 }, tag: '(d)' }, { a: { x: 1, y: 4 }, b: { x: 1, y: 3 }, tag: '' }] },
+    { p: 2, sub: 'touch', rel: 'perp', ref: 0, lines: [{ a: { x: 3, y: 5 }, b: { x: 5, y: 6 }, tag: '(d)' }, { a: { x: 2, y: 10 }, b: { x: 3, y: 8 }, tag: '' }, { a: { x: 6, y: 1 }, b: { x: 8, y: 2 }, tag: '' }, { a: { x: 5, y: 2 }, b: { x: 4, y: 3 }, tag: '' }] },
+    { p: 3, sub: 'point', asked: [0, 1], lines: [{ a: { x: 7, y: 2 }, b: { x: 8, y: 0 }, tag: '(d)' }, { a: { x: 1, y: 8 }, b: { x: 0, y: 8 }, tag: '(e)' }, { a: { x: 3, y: 2 }, b: { x: 2, y: 0 }, tag: '(f)' }] },
+    { p: 4, sub: 'deduce', given: ['perp', 'perp'], lines: [{ a: { x: 9, y: 8 }, b: { x: 8, y: 7 }, tag: '(e)' }, { a: { x: 6, y: 5 }, b: { x: 5, y: 6 }, tag: '(f)' }, { a: { x: 6, y: 1 }, b: { x: 5, y: 2 }, tag: '(d)' }], perm: [3, 1, 2, 0] }
   ]
 };
 function geoFallback(family, p) {
@@ -519,7 +967,7 @@ function geoFallback(family, p) {
 
 function genQ(family, p, rng = Math.random) {
   if (!GEO_FAMS.includes(family)) throw new RangeError('Famille inconnue : ' + family);
-  if (!GEO_LIVE.includes(family) || !GEO_GEN[family]) throw new RangeError('Famille non disponible : ' + family);
+  if (!GEO_GEN[family]) throw new RangeError('Famille non disponible : ' + family); // GEO_LIVE ne gouverne que l'affichage du hub : un moteur peut exister avant son écran
   if (!Number.isInteger(p) || p < 1 || p > GEO_PALIERS) throw new RangeError('Palier hors 1..' + GEO_PALIERS + ' : ' + p);
   for (let essai = 0; essai < 50; essai++) {
     const q = GEO_GEN[family](p, rng);

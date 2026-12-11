@@ -120,12 +120,12 @@ function suite(api) {
   }
 
   ok('GEO_MSG : out-of-range défini', typeof GEO_MSG['out-of-range'] === 'string');
-  ok('geoFallback : famille sans repli ou palier invalide → RangeError (pas TypeError)', rangeErr(() => geoFallback('par', 1)) && rangeErr(() => geoFallback('xyz', 1)) && rangeErr(() => geoFallback('pts', 0)) && rangeErr(() => geoFallback('pts', 5)));
+  ok('geoFallback : famille sans repli ou palier invalide → RangeError (pas TypeError)', rangeErr(() => geoFallback('bis', 1)) && rangeErr(() => geoFallback('xyz', 1)) && rangeErr(() => geoFallback('pts', 0)) && rangeErr(() => geoFallback('pts', 5)));
   ok('GEO_MSG : swap-xy, off-by-one-x/-y, sans aucun chiffre', ['swap-xy', 'off-by-one-x', 'off-by-one-y'].every(k => typeof GEO_MSG[k] === 'string') && Object.values(GEO_MSG).every(m => typeof m === 'string' && !/\d/.test(m)));
   ok('GEO_MSG : swap-xy parle d’abscisse et d’ordonnée', /invers/.test(GEO_MSG['swap-xy']) && /abscisse/.test(GEO_MSG['swap-xy']) && /ordonn/.test(GEO_MSG['swap-xy']));
 
   /* erreurs de contrat */
-  ok('genQ(par, 1) → RangeError (lot 2)', rangeErr(() => genQ('par', 1, lcg(1))) && rangeErr(() => genQ('bis', 1, lcg(1))));
+  ok('genQ(bis, 1) → RangeError (pas encore de moteur) ; par a son moteur depuis la tâche 1 du lot 2 (tests/t80.js)', rangeErr(() => genQ('bis', 1, lcg(1))) && genQ('par', 1, lcg(1)).family === 'par');
   ok('genQ(famille inconnue) → RangeError', rangeErr(() => genQ('xyz', 1, lcg(1))) && rangeErr(() => genQ(undefined, 1, lcg(1))) && rangeErr(() => genQ('', 1, lcg(1))));
   ok('genQ(pts, palier invalide) → RangeError', [0, 5, -1, 1.5, NaN, '1', null, undefined].every(p => rangeErr(() => genQ('pts', p, lcg(1)))));
 
