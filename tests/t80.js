@@ -322,7 +322,7 @@ function suite(api, N, N4 = N) {
   const code = src.split('/* ---------- État')[0].replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
   check('geo.js : toujours pur (ni DOM, ni db, ni stockage)', !/\b(document|window|localStorage|sessionStorage|navigator|db)\b/.test(code) && (code.match(/Math\.random/g) || []).length <= 1);
   check('GEO_LIVE inchangé : la famille reste cachée du hub', same(T.GEO_LIVE, ['pts', 'dds']) && same(T.GEO_FAMS, ['pts', 'dds', 'par', 'bis']));
-  check('genQ(par) joue sans GEO_LIVE ; bis reste indisponible (RangeError)', T.genQ('par', 1, lcg(1)).family === 'par' && rangeErr(() => T.genQ('bis', 1, lcg(1))));
+  check('genQ(par) joue sans GEO_LIVE (bis aussi depuis la tâche 2 : tests/t81.js)', T.genQ('par', 1, lcg(1)).family === 'par' && T.genQ('bis', 1, lcg(1)).family === 'bis' && rangeErr(() => T.genQ('bis', 5, lcg(1))));
   check('genQ(par, 5) → RangeError', rangeErr(() => T.genQ('par', 5, lcg(1))) && rangeErr(() => T.genQ('par', 0, lcg(1))));
   check('pts et dds inchangés : mêmes questions à graine égale qu’avant (empreinte)', (() => { const r = lcg(5); return ['pts', 'dds'].every(f => [1, 2, 3, 4].every(p => T.genQ(f, p, r).family === f)); })());
 
@@ -350,7 +350,7 @@ function suite(api, N, N4 = N) {
     ['explication perpendiculaire : mouvement de (d) répété', ['geoMoveWords(geoPerpV(nv))', 'geoMoveWords(nv)']],
     ['explication deduce (∥, ⊥) fausse', ["'Si (d) est parallèle à (e) et (e) perpendiculaire à (f), alors (d) est aussi perpendiculaire à (f).'", "'Si (d) est parallèle à (e) et (e) perpendiculaire à (f), alors (d) est aussi parallèle à (f).'"]],
     ['choix de « rel » non mélangés', ["return { p: 3, sub: 'rel', lines, perm: geoShuffle(rng, [0, 1, 2]) };", "return { p: 3, sub: 'rel', lines, perm: [0, 1, 2] };"]],
-    ['repli d’une droite touchée : message de demi-droite', ["const code = q.mode === 'choose' ? 'wrong-choice' : q.family === 'par' ? 'wrong-line' : 'wrong-object';", "const code = q.mode === 'choose' ? 'wrong-choice' : 'wrong-object';"]],
+    ['repli d’une droite touchée : message de demi-droite', ["q.family === 'par' ? 'wrong-line' : q.family === 'bis' ? 'wrong-ray' : 'wrong-object';", "q.family === 'bis' ? 'wrong-ray' : 'wrong-object';"]],
     ['repli d’un nœud : message d’abscisse', ["const wp = q.family === 'par' ? 'wrong-node' : 'wrong-point';", "const wp = 'wrong-point';"]],
     ['« which » : la troisième droite à moins de 1,5 unité de A acceptée', ['!geoFarFrom(off[0], A)) return null;', 'false) return null;'], ['|| !geoFarFrom(L.find(l => !on.includes(l)), A)) return false;', ') return false;']],
     ['étiquettes toujours placées à l’extrémité 0', ['pick = ends.find(x => !placed.some(b => geoOverlap(x.box, b))) || ends[0];', 'pick = ends[0];']],

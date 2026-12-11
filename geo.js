@@ -42,6 +42,17 @@ const GEO_MSG = {
   'wrong-through': 'Cette demi-droite commence bien au bon point, mais elle ne passe pas par le point demandé.',
   'wrong-object': 'Ce n’est pas la bonne demi-droite : relis la consigne, l’origine d’abord, puis le point par lequel elle passe.',
   'wrong-choice': 'Ce n’est pas la bonne réponse : relis la figure et la question.',
+  /* bis : ni chiffre, ni notation, ni opération nommée ; jamais la bonne valeur */
+  'ray-side': 'Cette demi-droite est un côté de l’angle : la bissectrice est à l’intérieur de l’angle, entre les deux côtés.',
+  'ray-outside': 'Cette demi-droite est en dehors de l’angle : la bissectrice est toujours à l’intérieur de l’angle.',
+  'ray-near': 'Presque : cette demi-droite est proche du milieu de l’angle, mais elle ne le partage pas en deux angles tout à fait égaux. Compare-les avec soin.',
+  'wrong-ray': 'Ce n’est pas la bissectrice : elle doit partager l’angle en deux angles égaux. Compare les deux angles que cette demi-droite forme avec les côtés.',
+  'num-same': 'Tu as recopié un nombre de l’énoncé : relis quel angle on te demande, et ce que fait la bissectrice.',
+  'num-inverse': 'Attention au sens du calcul : l’angle entier est plus grand que chacun des deux angles que la bissectrice forme avec ses côtés.',
+  'num-compl': 'Tu as cherché ce qui manque pour faire un angle droit : ce n’est pas ce que la question demande.',
+  'num-suppl': 'Tu as cherché ce qui manque pour faire un angle plat : ce n’est pas ce que la question demande.',
+  'wrong-number': 'Ce n’est pas la bonne mesure : relis l’énoncé et rappelle-toi que la bissectrice partage l’angle en deux angles égaux.',
+  'out-of-range-deg': 'Écris un nombre entier de degrés, sans virgule et sans signe moins : un angle ne dépasse pas un tour complet.',
   /* par : replis propres au repère sans nombres et aux droites (ni origine, ni abscisse) */
   'wrong-line': 'Ce n’est pas la bonne droite : compare sa direction à celle de la droite de référence, carreau par carreau.',
   'wrong-node': 'Ce n’est pas le point demandé : regarde où se croisent exactement les deux droites nommées.',
@@ -188,6 +199,7 @@ function figCheck(fig) {
     });
   }
   if (fig.objs.some(o => o && typeof o === 'object' && 'tag' in o)) geoParProblems(fig).forEach(s => problems.push(s)); // figure de droites étiquetables (atelier par)
+  if (fig.angles !== undefined) geoAngleProblems(fig).forEach(s => problems.push(s)); // figure d'angle (atelier bis)
   return { ok: problems.length === 0, problems };
 }
 
@@ -909,6 +921,164 @@ function geoOkPar(q) {
   return false;
 }
 
+/* ---------- Atelier « Bissectrice » (bis) ---------- */
+/* Un seul angle AOB de sommet O ; les rayons sont des demi-droites de O à angles ENTIERS en degrés : `deg` est la direction absolue (0 = vers la droite, 90 = vers le haut, sens trigonométrique),
+   toujours dans 0..180 (la figure reste au-dessus de O). Le dessin (cos/sin, arrondis) est l'affaire de geofig.js ; ce moteur ne décide jamais qu'avec des entiers.
+   fig = { grid: null, view: GEO_BIS.view, points: [O], objs: [], marks: [],
+           angles: [{ o: 'O', sides: [idA, idB], rays: [{ id, deg, label }], marks: [...] }] }
+   marks (dans angles[0].marks) : { kind: 'deg', a, b, deg } (mesure affichée de l'angle entre les rayons a et b), { kind: 'eq', arcs: [[a, b], [c, d]], n } (arcs de même mesure, n hachures),
+   { kind: 'right', a, b } (angle droit). Les ids de rayons sont neutres (r1…rn dans l'ordre de la liste, qui est mélangée) ; les étiquettes C, D, E sont attribuées au hasard.
+   Dessin : rayon de GEO_BIS.ray unités, étiquette à GEO_BIS.label unités de O (au moins 10° d'écart entre deux rayons : deux étiquettes ne se chevauchent jamais) ; l'étiquette de O est en dessous (lx 0, ly −1).
+   sol : { rays: [ids], marks?: [marques à ajouter] }. */
+const GEO_BIS = { o: { x: 6, y: 1 }, view: { xmin: 0, xmax: 12, ymin: 0, ymax: 6 }, ray: 4, label: 4.6, gap: 10, min: 8 };
+const GEO_BIS_LETTERS = ['C', 'D', 'E'];
+
+/* contrôles propres aux figures d'angle (la figure porte `angles`) */
+function geoAngleProblems(fig) {
+  const out = [], A = fig.angles;
+  if (!Array.isArray(A) || A.length !== 1 || !A[0] || typeof A[0] !== 'object') return ['angles : exactement un angle attendu'];
+  const an = A[0], rays = an.rays;
+  if (!Array.isArray(rays) || !Array.isArray(an.marks) || !Array.isArray(an.sides) || an.sides.length !== 2) return ['angle mal formé (rayons, marques ou côtés)'];
+  if (rays.length < 3) return ['angle : au moins trois rayons'];
+  const O = fig.points.find(p => p && p.id === an.o), v = geoViewOf(fig);
+  if (!O || O.hidden) out.push('sommet de l’angle absent ou caché');
+  else if (!v || O.x - 5 < v.xmin || O.x + 5 > v.xmax || O.y < v.ymin || O.y + 5 > v.ymax) out.push('rayons hors de la vue');
+  const byId = new Map(), labels = new Set(); let good = true;
+  rays.forEach((r, i) => {
+    if (!r || typeof r !== 'object' || typeof r.id !== 'string' || !r.id || typeof r.label !== 'string' || !r.label || !Number.isInteger(r.deg) || r.deg < 0 || r.deg > 180) { good = false; out.push('rayon ' + i + ' mal formé (degrés entiers de 0 à 180)'); return; }
+    if (byId.has(r.id)) out.push('identifiant de rayon en double : ' + r.id);
+    if (labels.has(r.label)) out.push('nom de rayon en double : ' + r.label);
+    byId.set(r.id, r); labels.add(r.label);
+  });
+  if (!good) return out;
+  rays.forEach((r, i) => rays.forEach((s, j) => { if (i < j && Math.abs(r.deg - s.deg) < GEO_BIS.min) out.push('rayons trop proches (moins de ' + GEO_BIS.min + ' degrés) : ' + r.id + ' et ' + s.id); }));
+  const M = (a, b) => Math.abs(byId.get(a).deg - byId.get(b).deg), two = (a, b) => typeof a === 'string' && typeof b === 'string' && a !== b && byId.has(a) && byId.has(b);
+  if (!two(an.sides[0], an.sides[1])) out.push('côtés de l’angle inconnus ou confondus');
+  else if (M(an.sides[0], an.sides[1]) <= 0 || M(an.sides[0], an.sides[1]) >= 180) out.push('angle des côtés : strictement entre 0 et 180 degrés');
+  an.marks.forEach((m, i) => {
+    if (m && m.kind === 'deg') { if (!two(m.a, m.b) || !Number.isInteger(m.deg) || m.deg !== M(m.a, m.b)) out.push('mesure affichée incohérente : repère ' + i); }
+    else if (m && m.kind === 'right') { if (!two(m.a, m.b) || M(m.a, m.b) !== 90) out.push('angle droit mal placé : repère ' + i); }
+    else if (m && m.kind === 'eq') {
+      const ar = m.arcs;
+      if (!Array.isArray(ar) || ar.length !== 2 || !ar.every(x => Array.isArray(x) && x.length === 2 && two(x[0], x[1])) || M(ar[0][0], ar[0][1]) !== M(ar[1][0], ar[1][1]) || [...ar[0]].sort().join() === [...ar[1]].sort().join() || !Number.isInteger(m.n) || m.n < 1 || m.n > 3) out.push('codage d’égalité mal placé : repère ' + i);
+    } else out.push('repère d’angle inconnu : ' + i);
+  });
+  return out;
+}
+
+/* ---- construction ---- */
+/* codes de diagnostic d'un mode `number` : x = nombre de l'énoncé, a = bonne réponse ; jamais a, sans doublon, entiers de 1 à 360 */
+function geoAltNum(x, a, recip) {
+  const alt = {}, seen = new Set([a]);
+  [['num-same', x], ['num-inverse', recip ? (x % 2 === 0 ? x / 2 : 0) : 2 * x], ['num-compl', 90 - x], ['num-suppl', 180 - x]].forEach(([code, v]) => {
+    if (Number.isInteger(v) && v >= 1 && v <= 360 && !seen.has(v)) { seen.add(v); alt[code] = [v]; }
+  });
+  return alt;
+}
+
+/* spec = { p, sub, T, base, sigma, rays: [{ l, r }], ask? } ; sub ∈ code (P1) | meas (P2) | half (P3) | recip, right, obtus (P4) ;
+   r = mesure de l'angle AOX (A : 0, B : T) ; deg = base + sigma·r ; `rays` dans l'ordre d'affichage (donc des ids) */
+function geoBuildBis(spec) {
+  const { p, sub, T } = spec, h = T / 2;
+  const rays = spec.rays.map((x, i) => ({ id: 'r' + (i + 1), deg: spec.base + spec.sigma * x.r, label: x.l }));
+  const idOf = l => rays.find(x => x.label === l).id, A = idOf('A'), B = idOf('B');
+  const an = { o: 'O', sides: [A, B], rays, marks: [] };
+  const fig = { grid: null, view: { ...GEO_BIS.view }, points: [{ id: 'O', x: GEO_BIS.o.x, y: GEO_BIS.o.y, label: 'O', lx: 0, ly: -1 }], objs: [], marks: [], angles: [an] };
+  const deg = (a, b, d) => ({ kind: 'deg', a, b, deg: d }), eq = c => ({ kind: 'eq', arcs: [[A, c], [c, B]], n: 1 });
+  if (sub === 'code' || sub === 'meas') {
+    const cands = spec.rays.filter(x => x.l !== 'A' && x.l !== 'B'), hits = cands.filter(x => x.r > 0 && x.r < T && 2 * x.r === T), alt = {};
+    const ans = hits.length === 1 ? idOf(hits[0].l) : undefined, lab = hits.length === 1 ? hits[0].l : '?';
+    spec.rays.forEach(x => {
+      const id = idOf(x.l); if (id === ans) return;
+      const code = x.l === 'A' || x.l === 'B' ? 'ray-side' : x.r > T ? 'ray-outside' : Math.abs(2 * x.r - T) <= 40 ? 'ray-near' : null;
+      if (code) (alt[code] = alt[code] || []).push(id);
+    });
+    if (sub === 'code') { if (ans) an.marks.push(eq(ans)); }
+    else spec.rays.forEach(x => { if (x.l === 'B') an.marks.push(deg(A, B, T)); else if (x.l !== 'A') an.marks.push(deg(A, idOf(x.l), x.r)); });
+    const explain = sub === 'code'
+      ? 'La bissectrice d’un angle le partage en deux angles égaux. Ici, la demi-droite [O' + lab + ') forme deux angles codés pareil avec les côtés de l’angle AOB : c’est la bissectrice.'
+      : 'L’angle AOB mesure ' + T + '°. Sa bissectrice le partage en deux angles égaux de ' + h + '° : c’est la demi-droite [O' + lab + '), car l’angle AO' + lab + ' mesure ' + h + '°.';
+    return { family: 'bis', p, prompt: 'Touche la bissectrice de l’angle AOB.', mode: 'tap-object', fig, answer: ans, alt, explain, sol: { rays: [ans] } };
+  }
+  const C = idOf('C'), recip = sub === 'recip', given = sub === 'half' || sub === 'obtus' ? T : sub === 'right' ? 90 : h, answer = recip ? T : h;
+  an.marks.push(eq(C));
+  if (sub === 'half' || sub === 'obtus') an.marks.push(deg(A, B, T)); else if (sub === 'right') an.marks.push({ kind: 'right', a: A, b: B }); else an.marks.push(spec.ask === 'A' ? deg(A, C, h) : deg(B, C, h));
+  const prompt = sub === 'half' ? 'OC est la bissectrice de l’angle AOB = ' + T + '°. Combien mesure l’angle AOC ?'
+    : sub === 'obtus' ? 'OC est la bissectrice de l’angle AOB = ' + T + '°. Combien mesure l’angle AOC ?'
+    : sub === 'right' ? 'OC est la bissectrice de l’angle droit AOB. Combien mesure l’angle AOC ?'
+    : 'OC est la bissectrice de l’angle AOB. L’angle ' + spec.ask + 'OC mesure ' + h + '°. Combien mesure l’angle AOB ?';
+  const explain = recip ? 'La bissectrice partage l’angle AOB en deux angles égaux. L’angle AOB est donc le double de l’angle ' + spec.ask + 'OC, soit le double de ' + h + '°, c’est-à-dire ' + T + '°.'
+    : sub === 'right' ? 'Un angle droit mesure 90°. La bissectrice le partage en deux angles égaux : l’angle AOC est la moitié de 90°, soit 45°.'
+    : 'La bissectrice partage l’angle AOB en deux angles égaux. L’angle AOC est donc la moitié de ' + T + '°, soit ' + h + '°.';
+  return { family: 'bis', p, prompt, mode: 'number', fig, answer, alt: geoAltNum(given, answer, recip), explain, sol: { rays: [C], marks: [recip ? deg(A, B, T) : deg(A, C, h)] } };
+}
+
+/* ---- tirages ---- */
+/* orientation : deg = base + sigma·r doit tenir dans 0..180 et éviter les valeurs de `avoid` (jamais la mesure cherchée) ; null si aucune */
+function geoBisOrient(rng, rs, avoid) {
+  const sigma = geoCoin(rng) ? 1 : -1, rmax = Math.max(...rs), lo = sigma > 0 ? 0 : rmax, hi = sigma > 0 ? 180 - rmax : 180;
+  const ok = geoRange(lo, hi).filter(b => rs.every(r => !avoid.includes(b + sigma * r)));
+  return ok.length ? { sigma, base: geoPickOf(rng, ok) } : null;
+}
+function geoSpecBisTouch(p, rng) {
+  const T = 2 * geoInt(rng, 20, p === 1 ? 80 : 70), h = T / 2, gap = GEO_BIS.gap, picks = [];
+  const allowed = geoRange(gap, 170).filter(r => Math.abs(r - T) >= gap && Math.abs(r - h) >= gap); // des leurres dedans (près ou loin du milieu) ou au-delà de B
+  geoShuffle(rng, allowed).forEach(r => { if (picks.length < 2 && picks.every(s => Math.abs(s - r) >= gap)) picks.push(r); });
+  if (picks.length < 2) return null;
+  const L = geoShuffle(rng, GEO_BIS_LETTERS), rays = geoShuffle(rng, [{ l: 'A', r: 0 }, { l: 'B', r: T }, { l: L[0], r: h }, { l: L[1], r: picks[0] }, { l: L[2], r: picks[1] }]);
+  const o = geoBisOrient(rng, rays.map(x => x.r), []);
+  return o ? { p, sub: p === 1 ? 'code' : 'meas', T, base: o.base, sigma: o.sigma, rays } : null;
+}
+function geoSpecBisNum(p, rng) {
+  let sub, T, ask = 'A';
+  if (p === 3) { sub = 'half'; T = 2 * geoPickOf(rng, geoRange(10, 85).filter(h => h !== 45)); } // 20..170, sauf l'angle droit (palier 4)
+  else {
+    const k = geoInt(rng, 0, 9);
+    if (k < 4) { sub = 'recip'; T = 2 * geoInt(rng, 10, 85); ask = geoCoin(rng) ? 'A' : 'B'; }
+    else if (k < 6) { sub = 'right'; T = 90; }
+    else { sub = 'obtus'; T = 2 * geoInt(rng, 50, 85); }
+  }
+  const h = T / 2, rays = geoShuffle(rng, [{ l: 'A', r: 0 }, { l: 'B', r: T }, { l: 'C', r: h }]), o = geoBisOrient(rng, rays.map(x => x.r), [sub === 'recip' ? T : h]);
+  return o ? { p, sub, T, base: o.base, sigma: o.sigma, rays, ask } : null;
+}
+function geoGenBis(p, rng) {
+  for (let essai = 0; essai < 40; essai++) {
+    const spec = p <= 2 ? geoSpecBisTouch(p, rng) : geoSpecBisNum(p, rng); if (!spec) continue;
+    const q = geoBuildBis(spec), ck = figCheck(q.fig);
+    if (ck.ok && geoOkBis(q)) return q;
+  }
+  return geoFallback('bis', p);
+}
+
+/* filet de sécurité : tout est recalculé à partir de la figure et de la consigne, en entiers */
+function geoOkBis(q) {
+  if (!q || q.family !== 'bis' || !q.fig || !q.alt || typeof q.alt !== 'object' || !Array.isArray(q.fig.angles) || q.fig.angles.length !== 1 || !Array.isArray(q.fig.points) || q.fig.points.length !== 1 || q.fig.objs.length || q.fig.marks.length) return false;
+  const an = q.fig.angles[0], rays = an.rays, by = l => rays.find(r => r.label === l), A = by('A'), B = by('B'), M = (a, b) => Math.abs(a.deg - b.deg);
+  if (!A || !B || !Array.isArray(an.sides) || an.sides[0] !== A.id || an.sides[1] !== B.id || rays.some((r, i) => rays.some((s, j) => i < j && M(r, s) < GEO_BIS.gap))) return false;
+  const T = M(A, B), side = r => (r.deg - A.deg) * (B.deg - A.deg) > 0, isBis = r => r !== A && r !== B && side(r) && 2 * M(r, A) === T, mk = an.marks;
+  if (T % 2 !== 0 || !Array.isArray(mk)) return false;
+  const eqOn = c => mk.filter(m => m.kind === 'eq' && m.n === 1 && m.arcs.length === 2 && m.arcs[0].join() === [A.id, c.id].join() && m.arcs[1].join() === [c.id, B.id].join()).length === 1;
+  const degOn = (a, b, d) => mk.filter(m => m.kind === 'deg' && m.deg === d && ((m.a === a.id && m.b === b.id) || (m.a === b.id && m.b === a.id))).length === 1;
+  if (q.mode === 'tap-object') {
+    const cands = rays.filter(r => r !== A && r !== B), hits = cands.filter(isBis);
+    if (q.prompt !== 'Touche la bissectrice de l’angle AOB.' || q.p > 2 || rays.length !== 5 || cands.length !== 3 || !cands.every(side) || T < 40 || T > (q.p === 1 ? 160 : 140) || hits.length !== 1 || q.answer !== hits[0].id) return false;
+    if (!cands.every(r => r === hits[0] || (Math.abs(M(r, A) - T / 2) >= GEO_BIS.gap && Math.abs(M(r, A) - T) >= GEO_BIS.gap))) return false;
+    if (q.p === 1) return mk.length === 1 && eqOn(hits[0]) && M(A, hits[0]) === M(hits[0], B);
+    return mk.length === 4 && degOn(A, B, T) && cands.every(r => degOn(A, r, M(A, r)));
+  }
+  if (q.mode !== 'number' || q.p < 3 || rays.length !== 3 || !Number.isInteger(q.answer)) return false;
+  const C = by('C'); if (!C || !isBis(C) || M(C, B) !== M(C, A) || !eqOn(C)) return false;
+  let m, a;
+  if ((m = /^OC est la bissectrice de l’angle AOB = (\d+)°\. Combien mesure l’angle AOC \?$/.exec(q.prompt))) {
+    a = T / 2; if (Number(m[1]) !== T || mk.length !== 2 || !degOn(A, B, T) || (q.p === 3 ? T < 20 || T > 170 || T === 90 : q.p !== 4 || T < 100 || T > 170)) return false;
+  } else if (q.p === 4 && q.prompt === 'OC est la bissectrice de l’angle droit AOB. Combien mesure l’angle AOC ?') {
+    a = 45; if (T !== 90 || mk.length !== 2 || mk.filter(x => x.kind === 'right' && x.a === A.id && x.b === B.id).length !== 1) return false;
+  } else if (q.p === 4 && (m = /^OC est la bissectrice de l’angle AOB\. L’angle (AOC|BOC) mesure (\d+)°\. Combien mesure l’angle AOB \?$/.exec(q.prompt))) {
+    a = T; const x = Number(m[2]); if (x !== M(m[1] === 'AOC' ? A : B, C) || x < 10 || x > 85 || mk.length !== 2 || !degOn(m[1] === 'AOC' ? A : B, C, x)) return false;
+  } else return false;
+  return q.answer === a && !mk.some(x => x.deg === a) && rays.every(r => r.deg !== a) && !(q.prompt.match(/\d+/g) || []).map(Number).includes(a);
+}
+
 /* ---------- Corrigé ---------- */
 function geoCheckPoint(q, resp) {
   const g = q.fig.grid;
@@ -924,14 +1094,22 @@ function geoCheckPoint(q, resp) {
 }
 /* choose / tap-object : la réponse est l'id d'un choix (choose) ou d'un objet (tap-object) ; un id inconnu est une erreur de programmation (RangeError) */
 function geoCheckPick(q, resp) {
-  const ids = q.mode === 'choose' ? q.choices.map(c => c.id) : q.fig.objs.map(o => o.id);
+  const ids = q.mode === 'choose' ? q.choices.map(c => c.id) : q.family === 'bis' ? q.fig.angles[0].rays.map(r => r.id) : q.fig.objs.map(o => o.id); // bis : les demi-droites d'un angle ne sont pas des objets de la figure
   if (typeof resp !== 'string' || !ids.includes(resp)) throw new RangeError('Réponse hors des choix');
   if (resp === q.answer) return { ok: true };
   for (const code of Object.keys(q.alt)) if (q.alt[code].includes(resp)) return { ok: false, code, msg: GEO_MSG[code] };
-  const code = q.mode === 'choose' ? 'wrong-choice' : q.family === 'par' ? 'wrong-line' : 'wrong-object';
+  const code = q.mode === 'choose' ? 'wrong-choice' : q.family === 'par' ? 'wrong-line' : q.family === 'bis' ? 'wrong-ray' : 'wrong-object';
   return { ok: false, code, msg: GEO_MSG[code] };
 }
-const GEO_CHECK = { 'tap-point': geoCheckPoint, pair: geoCheckPoint, choose: geoCheckPick, 'tap-object': geoCheckPick };
+/* number : un entier de degrés. Un nombre non entier ou hors 0..360 est une faute de saisie (out-of-range : ne consomme pas d'essai) ; autre chose qu'un nombre est une erreur de programmation (RangeError). */
+function geoCheckNumber(q, resp) {
+  if (typeof resp !== 'number') throw new RangeError('Réponse mal formée');
+  if (!Number.isInteger(resp) || resp < 0 || resp > 360) return { ok: false, code: 'out-of-range', msg: GEO_MSG['out-of-range-deg'] };
+  if (q.answer === resp) return { ok: true };
+  for (const code of Object.keys(q.alt)) if (q.alt[code].includes(resp)) return { ok: false, code, msg: GEO_MSG[code] };
+  return { ok: false, code: 'wrong-number', msg: GEO_MSG['wrong-number'] };
+}
+const GEO_CHECK = { 'tap-point': geoCheckPoint, pair: geoCheckPoint, choose: geoCheckPick, 'tap-object': geoCheckPick, number: geoCheckNumber };
 /* checkQ : RangeError pour une réponse mal formée (absente, non entière, mauvais type) et, en tap-point, pour un point hors repère.
    En pair (saisie au pavé), un entier hors repère renvoie { ok: false, code: 'out-of-range', msg } : c'est une faute de saisie que l'écran
    ne doit PAS compter comme un essai (ni transmettre à geoFinish) ; la question reste ouverte. */
@@ -941,9 +1119,9 @@ function checkQ(q, resp) {
 }
 
 /* ---------- Génération ---------- */
-const GEO_GEN = { pts: geoGenPts, dds: geoGenDds, par: geoGenPar };
-const GEO_OK = { pts: geoOkPts, dds: geoOkDds, par: geoOkPar };
-const GEO_BUILD = { pts: geoBuildPts, dds: geoBuildDds, par: geoBuildPar };
+const GEO_GEN = { pts: geoGenPts, dds: geoGenDds, par: geoGenPar, bis: geoGenBis };
+const GEO_OK = { pts: geoOkPts, dds: geoOkDds, par: geoOkPar, bis: geoOkBis };
+const GEO_BUILD = { pts: geoBuildPts, dds: geoBuildDds, par: geoBuildPar, bis: geoBuildBis };
 /* Replis déterministes (jamais tirés au hasard) si 50 essais n'ont rien donné : une spec par palier. */
 const GEO_FALLBACK = {
   pts: [
@@ -958,6 +1136,12 @@ const GEO_FALLBACK = {
     { p: 3, sub: 'ray', pts: [{ l: 'B', x: 8, y: 4 }, { l: 'A', x: 3, y: 3 }, { l: 'C', x: 6, y: 6 }], perm: [2, 0, 3, 1] },
     { p: 4, sub: 'touch', pts: [{ l: 'A', x: 10, y: 5 }, { l: 'R', x: 1, y: 5 }, { l: 'E', x: 4, y: 7 }, { l: 'L', x: 11, y: 2 }, { l: 'K', x: 11, y: 7 }],
       objs: [{ kind: 'segment', a: 'E', b: 'R' }, { kind: 'ray', a: 'L', b: 'K' }, { kind: 'ray', a: 'E', b: 'K' }, { kind: 'ray', a: 'L', b: 'R' }], from: 'L', through: 'R' }
+  ],
+  bis: [
+    { p: 1, sub: 'code', T: 80, base: 30, sigma: 1, rays: [{ l: 'B', r: 80 }, { l: 'D', r: 40 }, { l: 'A', r: 0 }, { l: 'E', r: 105 }, { l: 'C', r: 20 }] },
+    { p: 2, sub: 'meas', T: 100, base: 150, sigma: -1, rays: [{ l: 'A', r: 0 }, { l: 'C', r: 30 }, { l: 'E', r: 50 }, { l: 'D', r: 70 }, { l: 'B', r: 100 }] },
+    { p: 3, sub: 'half', T: 76, base: 25, sigma: 1, rays: [{ l: 'B', r: 76 }, { l: 'A', r: 0 }, { l: 'C', r: 38 }], ask: 'A' },
+    { p: 4, sub: 'recip', T: 70, base: 120, sigma: -1, rays: [{ l: 'C', r: 35 }, { l: 'A', r: 0 }, { l: 'B', r: 70 }], ask: 'A' }
   ],
   par: [
     { p: 1, sub: 'touch', rel: 'par', ref: 1, lines: [{ a: { x: 3, y: 5 }, b: { x: 4, y: 5 }, tag: '' }, { a: { x: 5, y: 3 }, b: { x: 6, y: 3 }, tag: '(d)' }, { a: { x: 1, y: 4 }, b: { x: 1, y: 3 }, tag: '' }] },
