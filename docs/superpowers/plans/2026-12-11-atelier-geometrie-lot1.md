@@ -26,6 +26,14 @@
 - `genQ(family, p, rng) → Question` ; lève `RangeError` si famille inconnue, non disponible ou palier hors 1..4 ; `GEO_FALLBACK` déterministe par famille et palier (repli si les tentatives bornées — au plus 50 — échouent).
 - `figCheck(fig) → { ok, problems: string[] }` : contrôles de lisibilité (voir spec : points distincts et à distance minimale des objets qui ne les portent pas, étiquettes sans chevauchement, deux objets de la figure jamais confondus).
 
+### Extensions du contrat décidées après la revue des tâches 1–2 (valables pour les tâches 4 et 5)
+- `fig.view = { xmin, xmax, ymin, ymax }` : zone visible quand `fig.grid` est `null` (dessiner avec `fig.grid || fig.view`). Étiquettes : constantes `GEO_L` du moteur partagées avec `figSvg`.
+- `objs[].name` est **vide** (`''`) : le moteur ne le remplit jamais pour ne pas donner la réponse ; l'écran n'affiche jamais de nom d'objet tiré de `fig`.
+- `sol` peut contenir `{ points:[...] }` sans repère (ex. `dds` P3 « appartient » : le point à montrer), `{ objs:[ids] }`, ou les deux.
+- `aria-label` de la figure : contexte seulement (nom du repère, noms des points) ; **jamais** le type d'un objet, sa notation, ni les coordonnées des leurres.
+- `checkQ` en saisie hors repère renvoie `code:'out-of-range'` : faute de saisie, **ne consomme pas d'essai**, n'appelle pas `geoFinish`.
+- `dds` P3/P4 (décisions de revue) : notation de demi-droite à **4 choix** ([OT), [TO), [OU), [UO) avec un point U hors de la droite) ; appartenance « Quel point appartient à [AB) ? » avec 3 candidats ; P4 avec **au moins 3 demi-droites** et deux demi-droites de même origine séparées d'au moins 15°.
+
 ## Review Focus
 - **Réponse unique** : demi-droite [AB) ≠ [BA) mais (AB) = (BA) ; une question dont deux objets/étiquettes sont équivalents est défectueuse (points alignés dans la même direction, notations équivalentes dans `choices`).
 - **Viseur** : jamais de réponse validée par erreur de doigt ; point hors repère impossible ; abscisse/ordonnée inversées détectées uniquement si x ≠ y.
