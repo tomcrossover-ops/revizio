@@ -1,6 +1,6 @@
 const { JSDOM, VirtualConsole } = require('jsdom'); const fs = require('fs');
 const dir = require('path').join(__dirname, '..') + '/';
-exports.make = function make({ store, fetchImpl, sw } = {}) {
+exports.make = function make({ store, fetchImpl, sw, forceEx } = {}) {
   const html = fs.readFileSync(dir + 'index.html', 'utf8').replace(/<script src="[^"]+"><\/script>/g, '');
   const errors = []; const vc = new VirtualConsole(); vc.on('jsdomError', e => errors.push(e.message));
   const dom = new JSDOM(html, { url: 'http://localhost/', runScripts: 'outside-only', pretendToBeVisual: true, virtualConsole: vc });
@@ -13,7 +13,8 @@ exports.make = function make({ store, fetchImpl, sw } = {}) {
   if (sw) Object.defineProperty(w.navigator, 'serviceWorker', { value: sw });
   const code = ['core.js', 'theme.js', 'speech.js', 'ai.js', 'catalog.js', 'learn.js', 'exercise.js', 'cards.js', 'session.js', 'pack.js', 'chapter.js', 'calc.js', 'atelier.js', 'app.js'].map(f => fs.readFileSync(dir + f, 'utf8')).join('\n') +
     '\n;window.__t={CARD_RULES,revNote,dirsOf,revAmbiguous,hintOf,methodHint,micErrMsg,micListen,pickWithMethod,capGuides,isMethodQ,uniqueQs,qKey,pickExercises,pickTrain,smartPlan,applyCorrections,applyBackup,backupData,sayBtnsLang,enrichAudio,exLabel,lexFind,qHtml,frontSay,sayText,speakable,speak,sayBtns,reserveCount,newAllowedKeys,importPack,courseFromPack,loadPackIndex,buildSession,sameAnswer,isNumAnswer,firstNumber,keywordFeedback,normQuestions,renderExercise,sfx,confetti,answerText,addXP,mascot,mascotLine,countUp,MASCOT_LINES,goalRingHtml,maybeShowChest,statusHtml,leagueCardHtml,collectionHtml,levelOf,rankOf,playerStats,questState,THEMES,applyTheme,tx,computeBadges,XP_GAIN,GOALS,dailyGoal,STICKERS,drawSticker,smartSizes,checkQuest,onQuizAnswered,nextInterval,gradeItem,dueItems,newCard,validateCard,importCSV,toCSV,parseCSV,cardLevel,streak,realStreak,applyJoker,icsReminder,reminderHour,reminderDue,remindNotify,remindNotifyWanted,homeBanner,LEAGUES,weekStart,rollWeek,leagueState,markActivity,migrate,addDays,today,stateOf,normCards,CATALOG,SUBJECTS,smartPlan,recordQuizResults,courseMastery,computeBadges,recommend,weakQuestions,cardsFromMistakes,skillLevel,prepDays,prepSubjects,suggestChapter,pathNext,pathState,cleanEmoji,cardEmoji,parseJSON,PROVIDERS,switchProvider,callClaude,pingProvider,toOpenAIContent,normQuestions,courseExtras,genOp,calcBuildDiv,calcOk,CALC_FALLBACK,solve,createRun,diagnose,CALC_MSG,calcFallback,calcStats,CALC_OPS,CALC_MAXP,CALC_SERIES,CALC_PASS,calcState,calcFinish,viewAtelier,viewAtelierRun,gridHtml,atelierCurrent,atlHintOn,normCalc,mergeCalc,get db(){return db}};';
-  w.eval(code);
+  /* forceEx : l'écran appelle `genOp(op, p)` dans la portée de l'eval ; ce crochet de test (jamais dans le produit) permet d'imposer l'exercice via window.__forceEx(op, p) */
+  w.eval(forceEx ? code.replace('function genOp(', 'function genOp(op0, p0, rng0) { const f = window.__forceEx; const r = f && f(op0, p0, rng0); return r || genOp0(op0, p0, rng0); }\nfunction genOp0(') : code);
   w.document.addEventListener('click', e => { // les tests anciens cliquaient un choix pour répondre : on valide aussitôt (sauf test dédié : w.REVIZIO_NOAUTOOK)
     if (w.REVIZIO_NOAUTOOK) return; const b = e.target.closest && e.target.closest('.choice[data-k]'), ok = b && w.document.getElementById('ok'); if (ok && !ok.disabled) ok.click();
   });

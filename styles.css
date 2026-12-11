@@ -648,4 +648,18 @@ html .cgrid button.cell.opt.bt, html .cgrid button.cell.opt.bt.ok, html .cgrid b
 /* touches du pavé : texte et fond du thème (contraste ≥ 4,5:1 dans les 4 thèmes, mesuré dans t67) ; prioritaire sur les boutons par thème */
 html .pad button.key { background: var(--card); color: var(--text); border: 2px solid var(--primary); text-shadow: none; }
 html .pad button.key:hover { background: color-mix(in srgb, var(--primary) 12%, var(--card)); }
+/* division posée (3.41) : la potence se dessine au fur et à mesure ; trait vertical après le dividende, trait horizontal sous le diviseur ; un seul nombre partiel surligné ;
+   zéro de liaison estompé une fois validé et suivi d'un chiffre abaissé (la colonne reste ≥ 30 px à 390 px : 9 colonnes au plus, toutes rétrécissables) */
+.cgrid.div { max-width: 100%; }
+.cgrid .cell.vbar { border-left: 3px solid var(--text); border-radius: 0; }
+.cgrid .cell.hbar { border-bottom: 3px solid var(--text); border-radius: 0; }
+.cgrid .cell.part { border-radius: 6px; background: color-mix(in srgb, var(--primary) 22%, var(--card)); box-shadow: inset 0 -3px 0 var(--primary); }
+.cgrid .cell.part.vbar, .cgrid .cell.part.hbar { border-radius: 0; }
+html .cgrid button.cell.link0 { color: var(--muted); }
+.cgrid.div .crow[data-line="quotient"] button.cell { border-width: 2px; }
+/* le quotient s'écrit à droite, sous le trait : la première ligne produit remonte à sa hauteur (à gauche, sous le dividende), comme sur le papier ; les cases vides ne captent aucun toucher */
+.cgrid.div .crow[data-line="quotient"]:not(:last-child) { margin-bottom: -44px; }
+.cgrid.div .crow[data-line="quotient"] + .crow { margin-top: -4px; }
+.cgrid.div .cell.empty { pointer-events: none; }
+.csum .deq { margin: 2px 0 8px; font-variant-numeric: tabular-nums; }
 /* fin Atelier de calcul */

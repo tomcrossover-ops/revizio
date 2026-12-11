@@ -19,11 +19,21 @@ const ATL_ORD = ['premier', 'deuxième', 'troisième', 'quatrième'];
 const ATL_ORDF = ['première', 'deuxième', 'troisième', 'quatrième', 'cinquième', 'sixième', 'septième', 'huitième', 'neuvième'];
 const ATL_COMMA_ASK = 'Où mettre la virgule dans le résultat ? Touche l’endroit.';
 const ATL_MARK = { ok: '✓', ko: '✗', rev: '!' };
+const ATL_QPLACE = ['unité', 'dizaine', 'centaine', 'millier', 'dizaine de milliers', 'centaine de milliers'];
 const atlCap = s => s.charAt(0).toUpperCase() + s.slice(1);
 const atlNum = t => { const [i, d] = String(t).split(','); return i.replace(/\B(?=(\d{3})+$)/g, ' ') + (d !== undefined ? ',' + d : ''); };
 
 /* ---------- Repères de la grille (noms de lignes et de colonnes, pour les libellés) : fonctions pures ---------- */
+/* Division : nom d'une case d'après son seul identifiant (q<k>, p<k>_<pos>, d<k>_<pos>) ; jamais de valeur ni d'indication sur la suite */
+function atlDivName(grid, id) {
+  let m = /^q(\d+)$/.exec(id);
+  if (m) return { row: 'Quotient', place: ATL_QPLACE[grid.div.nq - 1 - Number(m[1])] || 'rang supérieur' };
+  m = /^([pd])(\d+)_(\d+)$/.exec(id);
+  if (m) return { row: (m[1] === 'p' ? 'Produit' : 'Différence') + ' du ' + (ATL_ORD[Number(m[2])] || (Number(m[2]) + 1) + 'ᵉ') + ' chiffre', place: ATL_PLACE[Number(m[3])] || 'rang supérieur' };
+  return null;
+}
 function atlInfo(grid) {
+  if (grid.layout === 'div') return { n: grid.width, commaCol: -1, dec: 0, mdec: 0, isMul: false, colName: () => '', rowName: () => 'Ligne', where: id => { const d = atlDivName(grid, id); return d ? d.row.toLowerCase() + ', ' + d.place : ''; } };
   const n = grid.width; let commaCol = -1, isMul = false;
   grid.lines.forEach(l => l.cells.forEach((c, i) => { if (c && c.kind === 'given' && c.expected === ',') commaCol = i; if (c && c.id === 'op' && c.expected === '×') isMul = true; }));
   const dec = commaCol >= 0 ? n - 1 - commaCol : 0, mdec = grid.comma ? grid.comma.after : 0;
@@ -59,6 +69,7 @@ function atlInfo(grid) {
 /* ---------- Rendu de la grille (pure) ----------
    ui = { opt: id de la retenue sélectionnée, hidden: Set d'ids dont la saisie fausse a été effacée (⌫), flash: id de la case qui vient de changer } */
 function gridHtml(grid, run, ui) {
+  if (grid.layout === 'div') return atlDivHtml(grid, run, ui || {});
   ui = ui || {}; const hidden = ui.hidden || new Set(), sel = ui.opt || null;
   const I = atlInfo(grid), act = run.active(), first = grid.lines.findIndex(l => l.label === 'term');
   const cols = Array.from({ length: I.n }, (_, i) => i === 0 ? '22px' : i === I.commaCol ? '14px' : 'minmax(0,1fr)').join(' ');
@@ -92,6 +103,63 @@ function gridHtml(grid, run, ui) {
   };
   const rows = grid.lines.map((line, li) => line.label === 'borrow-ten' ? '' : `<div class="crow" role="group" data-line="${line.label}" aria-label="${esc(I.rowName(li))}">${line.cells.map((c, col) => cell(c, col, li)).join('')}</div>`).join('');
   return `<div class="cgrid${I.n >= 6 ? ' dense' : ''}${I.n >= 8 ? ' tight' : ''}${sel ? ' optmode' : ''}" data-n="${I.n}" style="--n:${I.n};--cols:${cols}">${rows}</div>`;
+}
+
+/* ---------- Rendu de la potence (pure) ----------
+   Dessin progressif : seules les cases dont `run.visible(id)` est vrai sont rendues (une ligne sans case visible n'est pas dessinée) ; la valeur attendue
+   n'est jamais lue pour une case à saisir (ni dans le texte, ni dans un attribut). `grid.answer` / `grid.rest` ne sont pas lus ici (réservés à l'écran de fin).
+   Les chiffres du dividende et du diviseur sont des cases données : seuls leurs chiffres servent à surligner le nombre partiel en cours. */
+function atlPartial(grid, run) {
+  const act = run.active(); if (!act || run.done()) return null;
+  const m = /^[qpd](\d+)/.exec(act.id); if (!m) return null;
+  const k = Number(m[1]), sep = grid.div.sep;
+  const dvd = grid.lines.find(l => l.label === 'dividend'); if (!dvd) return null;
+  const dig = c => (c && c.kind === 'given' ? Number(c.expected) : 0);
+  let b = 0; dvd.cells.forEach((c, i) => { if (i >= sep && c) b = b * 10 + dig(c); });
+  let s = 0, v = 0; while (s < sep && v < b) { v = v * 10 + dig(dvd.cells[s]); s++; } // premier nombre à diviser = plus petit préfixe ≥ diviseur
+  const e = s - 1 + k;
+  if (k === 0) return { from: 0, to: s - 1 };
+  for (let j = k - 1; j >= 0; j--) {
+    const ln = grid.lines.find(l => l.label === 'remainder' + j); if (!ln) continue;
+    const ds = []; ln.cells.forEach((c, i) => { if (c && c.kind === 'digit') ds.push([i, run.state(c.id).value]); });
+    if (ds.length && ds.some(x => x[1] !== '0')) return { from: ds[0][0], to: e };
+    for (let i = s - 1 + j + 1; i < e; i++) if (dvd.cells[i] && dvd.cells[i].expected !== '0') return { from: i, to: e };
+    return { from: e, to: e };
+  }
+  return { from: e, to: e };
+}
+function atlDivHtml(grid, run, ui) {
+  const hidden = ui.hidden || new Set(), act = run.active(), sep = grid.div.sep, n = grid.width, part = atlPartial(grid, run);
+  const lastRem = grid.lines.map(l => l.label).filter(x => /^remainder\d+$/.test(x)).pop();
+  const cols = Array.from({ length: n }, () => 'minmax(0,1fr)').join(' ');
+  const lineName = label => {
+    if (label === 'dividend') return 'Dividende et diviseur';
+    if (label === 'quotient') return 'Quotient';
+    const m = /^(product|remainder)(\d+)$/.exec(label); if (!m) return 'Ligne';
+    if (m[1] === 'remainder' && label === lastRem && run.done()) return 'Reste';
+    return (m[1] === 'product' ? 'Produit' : 'Différence') + ' du ' + (ATL_ORD[Number(m[2])] || (Number(m[2]) + 1) + 'ᵉ') + ' chiffre';
+  };
+  const rows = grid.lines.map(line => {
+    if (!line.cells.some(c => c && run.visible(c.id))) return ''; // ligne pas encore dessinée
+    const isDvd = line.label === 'dividend';
+    const dcells = line.cells.filter(c => c && c.kind === 'digit');
+    const lowered = line.cells.some(c => c && c.kind === 'given' && run.visible(c.id));
+    const link0 = lowered && dcells.length === 1 && ['ok', 'revealed'].includes(run.state(dcells[0].id).status) && run.state(dcells[0].id).value === '0';
+    const cells = line.cells.map((c, col) => {
+      const bar = isDvd ? (col === sep ? ' vbar hbar' : col > sep ? ' hbar' : '') : '';
+      if (!c || !run.visible(c.id)) return `<span class="cell empty${bar}" aria-hidden="true"></span>`;
+      if (c.kind === 'given') return `<span class="cell given${bar}${part && isDvd && col >= part.from && col <= part.to ? ' part' : ''}" data-id="${esc(c.id)}">${esc(c.expected)}</span>`;
+      const s = run.state(c.id), wasHidden = hidden.has(c.id) && s.status === 'wrong';
+      const status = wasHidden ? 'pending' : s.status, v = status === 'pending' ? '' : esc(s.value);
+      const cls = status === 'ok' ? 'ok' : status === 'wrong' ? 'ko' : status === 'revealed' ? 'rev' : '';
+      const active = !!act && act.id === c.id;
+      const nm = atlDivName(grid, c.id), name = nm ? nm.row + ', ' + nm.place : 'Case';
+      const state = status === 'ok' ? ', juste : ' + s.value : status === 'wrong' ? ', faux : ' + s.value : status === 'revealed' ? ', corrigé : ' + s.value : wasHidden ? ', effacée' : active ? ', à remplir' : '';
+      return `<button type="button" class="cell${active ? ' active' : ''}${cls ? ' ' + cls : ''}${link0 && c === dcells[0] ? ' link0' : ''}${ui.flash === c.id ? ' fresh' : ''}" data-id="${esc(c.id)}" data-kind="${esc(c.kind)}" data-st="${status}"${active ? ' aria-current="true"' : ''}${active ? '' : ' disabled'} aria-label="${esc(name + state)}"><span class="v">${v}</span>${cls ? `<span class="mk" aria-hidden="true">${ATL_MARK[cls]}</span>` : ''}</button>`;
+    }).join('');
+    return `<div class="crow" role="group" data-line="${esc(line.label)}" aria-label="${esc(lineName(line.label))}">${cells}</div>`;
+  }).join('');
+  return `<div class="cgrid div${n >= 6 ? ' dense' : ''}${n >= 8 ? ' tight' : ''}" data-n="${n}" style="--n:${n};--cols:${cols}">${rows}</div>`;
 }
 
 /* ---------- État de l'écran ---------- */
@@ -158,7 +226,10 @@ function atlStart(op, pinned, focus) {
     const mg = inst.root.querySelector('#cmsg'); if (mg) mg.textContent = inst.msg || (comma ? ATL_COMMA_ASK : ''); // étape virgule : la consigne tient lieu de message tant qu'il n'y a pas de diagnostic
     const hint = inst.root.querySelector('.atl-hint'); if (hint) hint.hidden = !atlHintOn(run.grid, comma); // la phrase sur les petites cases ne s'applique ni à l'étape virgule ni sans case facultative
     const a = inst.root.querySelector('.cell.active, .slot:not(:disabled)');
-    if (a && typeof a.scrollIntoView === 'function') { try { a.scrollIntoView({ block: 'nearest' }); } catch (e) { /* facultatif */ } }
+    if (a && typeof a.scrollIntoView === 'function') { // la potence grandit pendant la saisie : la case active reste dans la vue, sans animation si le mouvement est réduit
+      const calm = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+      try { a.scrollIntoView({ block: 'nearest', behavior: calm ? 'auto' : 'smooth' }); } catch (e) { /* facultatif */ }
+    }
   };
   const press = d => {
     if (atlCur !== inst || inst.finished || !/^\d$/.test(String(d))) return;
@@ -218,7 +289,8 @@ function atlStart(op, pinned, focus) {
     const sum = document.createElement('section');
     inst.series = series; sum.id = 'csum'; sum.className = 'card csum'; sum.setAttribute('role', 'region'); sum.setAttribute('aria-label', 'Récapitulatif de l’exercice'); sum.dataset.result = res.ok ? 'ok' : 'ko'; sum.tabIndex = -1;
     sum.innerHTML = `<div class="csum-head"><span aria-hidden="true">${mascot(res.ok ? 'fete' : 'content', 64, { decorative: true })}</span><div><h2>${res.ok ? 'Exercice réussi !' : 'Exercice terminé'}</h2><p class="muted">${res.ok ? esc(mascotLine('bravo')) : 'Chaque erreur repérée t’aide à progresser.'}</p></div></div>
-      <p>Résultat : <b>${esc(atlNum(run.grid.answer))}</b>${res.ok ? ` <span class="chip">+${XP_GAIN.quizOk} XP</span>` : ''}</p>
+      <p>Résultat : <b>${esc(atlNum(run.grid.answer))}</b>${run.grid.layout === 'div' ? `, reste <b>${esc(atlNum(run.grid.rest))}</b>` : ''}${res.ok ? ` <span class="chip">+${XP_GAIN.quizOk} XP</span>` : ''}</p>
+      ${run.grid.layout === 'div' ? `<p class="muted deq">${esc(atlNum(ex.terms[0]) + ' = ' + atlNum(ex.terms[1]) + ' × ' + atlNum(run.grid.answer) + ' + ' + atlNum(run.grid.rest))}</p>` : ''}
       ${errs ? `<h3>Ce qu’on a repéré</h3><ul class="errs">${errs}</ul>` : ''}
       <p class="series"><b>${esc(note)}</b></p>
       <div class="row"><button type="button" class="btn" id="cnext">Un autre</button><a class="btn ghost" href="#/calcul">Retour à l’Atelier</a></div>`;
