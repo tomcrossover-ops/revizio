@@ -51,7 +51,7 @@ function viewGeo() {
     const st = geoState(fam), n = Math.min(st.r.length, GEO_SERIES);
     const pals = [1, 2, 3, 4].map(i => {
       const valid = i < st.p || (i === GEO_PALIERS && st.mastered), free = i > st.p; // au-dessus du palier débloqué : essai libre (jouable, progression intacte)
-      const lab = free ? 'Essayer le palier ' + i + ' (pas encore débloqué : essai libre, ta progression n’est pas modifiée) : ' + GEO_PAL[fam][i - 1] : 'Rejouer le palier ' + i + (valid ? ', maîtrisé' : '') + ' : ' + GEO_PAL[fam][i - 1];
+      const lab = 'P' + i + (valid ? ' Maîtrisé ✔' : '') + ', ' + (free ? 'essayer le palier ' + i + ' (pas encore débloqué : essai libre, ta progression n’est pas modifiée) : ' : 'rejouer le palier ' + i + ' : ') + GEO_PAL[fam][i - 1]; // commence par le texte visible (WCAG 2.5.3)
       return `<li><a class="pl${valid ? ' done' : ''}${i === st.p ? ' now' : ''}${free ? ' free' : ''}" href="#/geo/${fam}/${i}" aria-label="${esc(lab)}">P${i}${valid ? ' <span class="md">Maîtrisé ✔</span>' : ''}</a></li>`;
     }).join('');
     return `<section class="card atelier-op geo-card" data-fam="${fam}" aria-label="${esc(GEO_NAMES[fam])}">
@@ -78,9 +78,9 @@ function viewGeoRun(fam, pArg) {
 
 function geoStart(fam, pinned, carry, focus) {
   geoStop();
-  const st0 = geoState(fam), p = pinned !== undefined ? pinned : st0.p, series = pinned === undefined || p === st0.p, free = p > st0.p;
+  const st0 = geoState(fam), p = pinned !== undefined ? pinned : st0.p, series = pinned === undefined || p === st0.p, free = p > st0.p; // free : seulement pour le libellé de la pastille
   const q = genQ(fam, p), mode = q.mode;
-  const inst = { fam, p, pinned, series, free, q, tries: 0, finished: false, cursor: null, sel: [], field: mode === 'number' ? 'n' : 'x', ent: { x: '', y: '', n: '' },
+  const inst = { fam, p, pinned, series, q, tries: 0, finished: false, cursor: null, sel: [], field: 'x', ent: { x: '', y: '' }, t0: Date.now(),
     tried: new Set(), wrong: new Set(), revealed: false, msg: '', root: null, n: carry.n, good: carry.good };
   const order = mode === 'choose' ? (window.REVIZIO_NOSHUFFLE ? q.choices.slice() : shuffle(q.choices)) : [];
   const objIds = q.fig.objs.map(o => o.id).sort(figCmp);
@@ -90,20 +90,20 @@ function geoStart(fam, pinned, carry, focus) {
   let ctl = '';
   if (mode === 'tap-point') {
     ctl = `<div class="gcur" id="gcur"></div><div class="gdpad" role="group" aria-label="Déplacer le viseur">${['left', 'down', 'up', 'right'].map(d => `<button type="button" class="garrow" data-d="${d}" aria-label="${GEO_ARROWS[d][1]}"><span aria-hidden="true">${GEO_ARROWS[d][0]}</span></button>`).join('')}</div>`;
-  } else if (mode === 'pair' || mode === 'number') {
+  } else if (mode === 'pair') {
     const keys = '123456789'.split('').map(d => key(d, d)).join('') + key('minus', '−', 'sign') + key('0', '0') + key('back', '⌫', 'back ghost');
-    ctl = `<div class="gflds" role="group" aria-label="${mode === 'pair' ? 'Coordonnées du point' : 'Ta réponse'}">${mode === 'pair' ? `<span class="gsep" aria-hidden="true">(</span>${fld('x', 'x', 'Abscisse')}<span class="gsep" aria-hidden="true">;</span>${fld('y', 'y', 'Ordonnée')}<span class="gsep" aria-hidden="true">)</span>` : fld('n', '=', 'Réponse')}</div>
+    ctl = `<div class="gflds" role="group" aria-label="Coordonnées du point"><span class="gsep" aria-hidden="true">(</span>${fld('x', 'x', 'Abscisse')}<span class="gsep" aria-hidden="true">;</span>${fld('y', 'y', 'Ordonnée')}<span class="gsep" aria-hidden="true">)</span></div>
       <div class="pad gpad" role="group" aria-label="Pavé numérique">${keys}</div>`;
   } else if (mode === 'choose') {
     ctl = `<div class="gchoices" role="group" aria-label="Réponses possibles">${order.map(c => `<button type="button" class="gchoice" data-id="${esc(c.id)}" aria-label="${esc(geoSpeak(c.label))}"><span class="gl">${esc(c.label)}</span><span class="mk" aria-hidden="true"></span></button>`).join('')}</div>`;
-  } else if (mode === 'tap-object' || mode === 'tap-objects') {
+  } else if (mode === 'tap-object') {
     ctl = `<div class="gobjs" role="group" aria-label="Choisir un trait"><button type="button" class="gobjnav gbtn ghost" data-d="-1" aria-label="Trait précédent">◀ Trait</button><button type="button" class="gobjnav gbtn ghost" data-d="1" aria-label="Trait suivant">Trait ▶</button></div>`;
   }
-  const ask = mode === 'tap-point' ? '' : mode === 'tap-object' ? 'Touche un trait de la figure, puis valide.' : mode === 'tap-objects' ? 'Touche les traits demandés (touche de nouveau pour enlever), puis valide.' : '';
   $app.innerHTML = `
     <div class="atelier-run geo-run" id="grun">
       <div class="qtop"><button type="button" class="ghost quit" aria-label="Quitter" data-quit="#/geo" data-msg="Quitter ? Cette question ne sera pas comptée.">✕</button><h1 class="atl-title">${esc(GEO_NAMES[fam])} · palier ${p}</h1><span class="chip atl-series">${esc(chip)}</span></div>
-      <p class="stmt" id="gprompt">${esc(q.prompt)}</p>
+      <div class="sr" id="glive" role="status" aria-live="polite"></div>
+      <p class="stmt" id="gprompt" tabindex="-1">${esc(q.prompt)}</p>
       <div class="gfigwrap" id="gfigwrap"></div>
       <div class="padwrap gpadwrap" id="gpadwrap"><div id="gmsg" class="cmsg" role="status" aria-live="polite"></div>${ctl}${mode === 'choose' ? '' : '<button type="button" class="btn gbtn" id="gok">Valider</button>'}</div>
     </div>`;
@@ -116,9 +116,7 @@ function geoStart(fam, pinned, carry, focus) {
   const respOf = () => {
     if (mode === 'tap-point') return inst.cursor ? { x: inst.cursor.x, y: inst.cursor.y } : null;
     if (mode === 'pair') { const x = geoParse(inst.ent.x), y = geoParse(inst.ent.y); return x === null || y === null ? null : { x, y }; }
-    if (mode === 'number') return geoParse(inst.ent.n);
     if (mode === 'tap-object') return inst.sel.length === 1 ? inst.sel[0] : null;
-    if (mode === 'tap-objects') return inst.sel.length ? inst.sel.slice().sort(figCmp) : null;
     return null;
   };
   const ready = () => respOf() !== null;
@@ -136,7 +134,7 @@ function geoStart(fam, pinned, carry, focus) {
     inst.root.querySelectorAll('.gfld').forEach(b => {
       const f = b.dataset.f, on = inst.field === f, v = inst.ent[f];
       b.querySelector('.v').textContent = v; b.setAttribute('aria-pressed', String(on)); b.classList.toggle('on', on);
-      b.setAttribute('aria-label', (f === 'x' ? 'Abscisse' : f === 'y' ? 'Ordonnée' : 'Réponse') + (v ? ' : ' + v : ', vide') + (on ? ', champ actif' : ''));
+      b.setAttribute('aria-label', (f === 'x' ? 'Abscisse' : 'Ordonnée') + (v ? ' : ' + v : ', vide') + (on ? ', champ actif' : ''));
     });
     inst.root.querySelectorAll('.gchoice').forEach(b => {
       const bad = inst.wrong.has(b.dataset.id), c = order.find(x => x.id === b.dataset.id);
@@ -170,16 +168,17 @@ function geoStart(fam, pinned, carry, focus) {
     const line = firstOk ? mascotLine('bravo') : second ? 'C’est juste, mais cette question compte comme une erreur dans la série.' : 'Voici la solution, dessinée sur la figure.';
     const sum = document.createElement('section');
     sum.id = recap ? 'grecap' : 'gsum'; sum.className = 'card csum'; sum.setAttribute('role', 'region'); sum.setAttribute('aria-label', recap ? 'Récapitulatif' : 'Résultat de la question'); sum.dataset.result = firstOk ? 'ok' : 'ko'; sum.tabIndex = -1;
-    sum.innerHTML = `<div class="csum-head"><span aria-hidden="true">${mascot(firstOk ? 'fete' : 'content', 64, { decorative: true })}</span><div><h2>${esc(verdict)}</h2><p id="gmsg" class="muted" role="status" aria-live="polite">${esc(line)}</p></div></div>
+    sum.innerHTML = `<div class="csum-head"><span aria-hidden="true">${mascot(firstOk ? 'fete' : 'content', 64, { decorative: true })}</span><div><h2>${esc(verdict)}</h2><p id="gmsg" class="muted">${esc(line)}</p></div></div>
       ${firstOk ? `<p><span class="chip">+${XP_GAIN.quizOk} XP</span></p>` : `<p class="gexp"><b>À retenir :</b> ${esc(q.explain)}</p>`}
       ${recap ? `<p class="series"><b>${esc(title)}</b></p>${isSeries ? '' : `<p class="series">${esc(note)}</p>`}` : `<p class="series"><b>${esc(note)}</b></p>`}
-      <div class="row">${recap ? '<button type="button" class="btn gbtn" id="gagain">Rejouer</button><a class="btn ghost gbtn" href="#/geo">Retour à l’Atelier</a>' : '<button type="button" class="btn gbtn" id="gnext">Question suivante</button><a class="btn ghost gbtn" href="#/geo">Retour à l’Atelier</a>'}</div>`;
+      <div class="row">${recap ? `<button type="button" class="btn gbtn" id="gagain">${isSeries && fin.series === 'passed' && after.p > p ? 'Continuer au palier ' + after.p : 'Rejouer'}</button><a class="btn ghost gbtn" href="#/geo">Retour à l’Atelier</a>` : '<button type="button" class="btn gbtn" id="gnext">Question suivante</button><a class="btn ghost gbtn" href="#/geo">Retour à l’Atelier</a>'}</div>`;
     inst.cursor = null; inst.msg = ''; sync();
     const pad = $('#gpadwrap'); if (pad) pad.replaceWith(sum);
     const quit = $('.quit'); if (quit) quit.hidden = true;
     inst.carry = { n: recap ? 0 : n, good: recap ? 0 : localGood }; inst.isSeries = isSeries;
     if (firstOk) sfx('good');
     if (recap && fin.series !== 'failed' && isSeries) confetti(inst.root);
+    const lv = $('#glive'); if (lv) lv.textContent = verdict + '. ' + line + (firstOk ? '' : ' ' + q.explain); // zone live permanente : annonce fiable du résultat
     if (sum.focus) sum.focus({ preventScroll: true });
     if (sum.scrollIntoView) { try { sum.scrollIntoView({ block: 'nearest' }); } catch (e) { /* facultatif */ } }
   };
@@ -188,6 +187,7 @@ function geoStart(fam, pinned, carry, focus) {
   const submit = resp => {
     if (!live() || resp === null || resp === undefined) return;
     const k = JSON.stringify(resp);
+    if (mode === 'choose' && !window.REVIZIO_NOGUARD && Date.now() - inst.t0 < 450) return; // anti double-tap : le toucher qui a lancé la question ne répond pas à la suivante
     if (inst.tried.has(k)) { inst.msg = 'Tu as déjà essayé cette réponse : change-la avant de valider.'; sync(); return; }
     let r;
     try { r = checkQ(q, resp); } catch (e) { inst.msg = 'Cette réponse ne peut pas être vérifiée ici.'; sync(); return; }
@@ -204,13 +204,13 @@ function geoStart(fam, pinned, carry, focus) {
   const move = d => {
     if (!live() || mode !== 'tap-point') return;
     const g = q.fig.grid;
-    if (!inst.cursor) { inst.cursor = { x: Math.round((g.xmin + g.xmax) / 2), y: Math.round((g.ymin + g.ymax) / 2) }; inst.msg = 'Viseur placé : ajuste-le avec les flèches.'; sync(); return; }
-    const nx = inst.cursor.x + GEO_MOVE[d][0], ny = inst.cursor.y + GEO_MOVE[d][1];
+    const from = inst.cursor || { x: Math.round((g.xmin + g.xmax) / 2), y: Math.round((g.ymin + g.ymax) / 2) }; // sans viseur : on part du centre du repère
+    const nx = from.x + GEO_MOVE[d][0], ny = from.y + GEO_MOVE[d][1];
     if (nx < g.xmin || nx > g.xmax || ny < g.ymin || ny > g.ymax) { inst.msg = 'Bord du repère : le viseur ne peut pas aller plus loin.'; sync(); return; }
     inst.cursor = { x: nx, y: ny }; inst.msg = ''; sync();
   };
   const typeKey = k => {
-    if (!live() || (mode !== 'pair' && mode !== 'number')) return;
+    if (!live() || mode !== 'pair') return;
     const f = inst.field; let s = inst.ent[f];
     if (/^\d$/.test(k)) { if (s.replace('−', '').length >= 2) return; s += k; }
     else if (k === 'minus') s = s.charAt(0) === '−' ? s.slice(1) : '−' + s;
@@ -220,20 +220,20 @@ function geoStart(fam, pinned, carry, focus) {
   };
   const setField = f => { if (!live() || mode !== 'pair') return; inst.field = f; inst.msg = ''; sync(); };
   const cycle = d => {
-    if (!live() || (mode !== 'tap-object' && mode !== 'tap-objects') || !objIds.length) return;
+    if (!live() || mode !== 'tap-object' || !objIds.length) return;
     const i = inst.sel.length ? objIds.indexOf(inst.sel[inst.sel.length - 1]) : (d > 0 ? -1 : 0);
     const id = objIds[(i + d + objIds.length) % objIds.length];
-    inst.sel = mode === 'tap-object' ? [id] : inst.sel.includes(id) ? inst.sel : inst.sel.concat(id); inst.msg = ''; sync();
+    inst.sel = [id]; inst.msg = ''; sync();
   };
   const validate = () => {
     if (!live()) return;
-    if (!ready()) { inst.msg = mode === 'pair' ? 'Écris l’abscisse et l’ordonnée avant de valider.' : mode === 'tap-point' ? 'Place d’abord le viseur.' : mode === 'number' ? 'Écris ta réponse avant de valider.' : 'Choisis d’abord un trait.'; sync(); return; }
+    if (!ready()) { inst.msg = mode === 'pair' ? 'Écris l’abscisse et l’ordonnée avant de valider.' : mode === 'tap-point' ? 'Place d’abord le viseur.' : 'Choisis d’abord un trait.'; sync(); return; }
     submit(respOf());
   };
 
   /* toucher sur la figure : jamais e.target, toujours figTouch */
   $('#gfigwrap').addEventListener('click', e => {
-    if (!live() || !['tap-point', 'tap-object', 'tap-objects'].includes(mode)) return;
+    if (!live() || !['tap-point', 'tap-object'].includes(mode)) return;
     const svg = $('#gfigwrap').querySelector('svg.gfig'); if (!svg) return;
     const r = svg.getBoundingClientRect(), t = figTouch(q.fig, r.width, r.height, e.clientX - r.left, e.clientY - r.top, FIG_W);
     if (mode === 'tap-point') {
@@ -241,7 +241,7 @@ function geoStart(fam, pinned, carry, focus) {
       inst.cursor = { x: t.gx, y: t.gy }; inst.msg = ''; sync(); return;
     }
     if (t.obj === undefined) { inst.msg = 'Rien n’est touché : touche un trait de la figure, au plus près de son tracé.'; sync(); return; }
-    inst.sel = mode === 'tap-object' ? [t.obj] : inst.sel.includes(t.obj) ? inst.sel.filter(x => x !== t.obj) : inst.sel.concat(t.obj);
+    inst.sel = [t.obj];
     inst.msg = ''; sync();
   });
   inst.root.addEventListener('click', e => {
@@ -261,17 +261,19 @@ function geoStart(fam, pinned, carry, focus) {
     if (geoCur !== inst || !inst.root.isConnected) { document.removeEventListener('keydown', onKey); return; }
     if (inst.finished || e.isComposing || e.ctrlKey || e.metaKey || e.altKey || document.body.classList.contains('chest-open')) return;
     const t = e.target; if (t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable)) return;
-    const onBtn = !!(t && /^(BUTTON|A)$/.test(t.tagName)), k = e.key;
+    /* Entrée : les boutons d'action (Valider, Question suivante, Rejouer, Quitter, choix, liens) gardent leur clic natif ; sur un champ, une touche du pavé,
+       une flèche ou un bouton de navigation, Entrée valide la réponse (preventDefault : pas de second clic natif) */
+    const native = !!(t && t.closest && t.closest('a, #gok, #gnext, #gagain, .quit, .gchoice')), k = e.key;
     if (mode === 'tap-point' && GEO_KEYMOVE[k]) { e.preventDefault(); move(GEO_KEYMOVE[k]); return; }
-    if ((mode === 'tap-object' || mode === 'tap-objects') && (k === 'ArrowRight' || k === 'ArrowDown' || k === 'ArrowLeft' || k === 'ArrowUp')) { e.preventDefault(); cycle(k === 'ArrowRight' || k === 'ArrowDown' ? 1 : -1); return; }
-    if (mode === 'pair' || mode === 'number') {
+    if (mode === 'tap-object' && GEO_KEYMOVE[k]) { e.preventDefault(); cycle(k === 'ArrowRight' || k === 'ArrowDown' ? 1 : -1); return; }
+    if (mode === 'pair') {
       if (e.repeat && k !== 'Backspace') return;
       if (/^\d$/.test(k)) { e.preventDefault(); typeKey(k); return; }
       if (k === '-' || k === '−') { e.preventDefault(); typeKey('minus'); return; }
       if (k === 'Backspace') { e.preventDefault(); typeKey('back'); return; }
-      if ((k === ';' || k === ',') && mode === 'pair') { e.preventDefault(); setField('y'); return; }
+      if (k === ';' || k === ',') { e.preventDefault(); setField('y'); return; }
     }
-    if (k === 'Enter' && !onBtn && mode !== 'choose') {
+    if (k === 'Enter' && !native && mode !== 'choose') {
       e.preventDefault();
       if (mode === 'pair' && inst.field === 'x' && geoParse(inst.ent.x) !== null && inst.ent.y === '') { setField('y'); return; }
       validate();
@@ -280,5 +282,5 @@ function geoStart(fam, pinned, carry, focus) {
   document.addEventListener('keydown', onKey);
   geoOff = () => document.removeEventListener('keydown', onKey);
   sync();
-  if (focus) { const f = $('.gchoice, .garrow, .gfld, #gfigwrap'); if (f && f.focus && f.tagName === 'BUTTON') f.focus({ preventScroll: true }); }
+  if (focus) { const f = $('#gprompt'); if (f && f.focus) f.focus({ preventScroll: true }); } // nouvelle question : la consigne est lue, puis Tab mène aux contrôles
 }

@@ -85,7 +85,8 @@ const css = rd('styles.css');
   check('hub : palier courant et barre r.length / 6', /Palier 2 sur 4/.test(cards[0].textContent) && /2 \/ 6/.test(cards[0].textContent) && cards[0].querySelector('[role=progressbar]').getAttribute('aria-valuenow') === '2' && cards[0].querySelector('[role=progressbar]').getAttribute('aria-valuemax') === '6' && /33(\.\d+)?%/.test(cards[0].querySelector('.qbar > i').style.width), cards[0].textContent);
   { const a = n => cards[0].querySelector('a[href="#/geo/pts/' + n + '"]'), lab = n => a(n).getAttribute('aria-label');
     check('hub : « Maîtrisé ✔ » pour chaque palier validé (1 pour p 2)', (cards[0].textContent.match(/Maîtrisé ✔/g) || []).length === 1, cards[0].textContent);
-    check('hub : paliers 3 et 4 = « essai libre » (liens, aria-label explicite) ; 1 = rejeu', [3, 4].every(n => a(n).classList.contains('free') && /^Essayer le palier \d \(pas encore débloqué : essai libre, ta progression n’est pas modifiée\)/.test(lab(n))) && !a(2).classList.contains('free') && /^Rejouer le palier 1/.test(lab(1)), lab(3)); }
+    check('hub : paliers 3 et 4 = « essai libre » (liens, aria-label explicite) ; 1 = rejeu', [3, 4].every(n => a(n).classList.contains('free') && new RegExp('^P' + n + ', essayer le palier ' + n + ' \\(pas encore débloqué : essai libre, ta progression n’est pas modifiée\\)').test(lab(n))) && !a(2).classList.contains('free') && /^P1 Maîtrisé ✔, rejouer le palier 1/.test(lab(1)), lab(3));
+    check('hub : le nom accessible d\'un palier commence par son texte visible (WCAG 2.5.3)', [1, 2, 3, 4].every(n => lab(n).indexOf(a(n).textContent.replace(/\s+/g, ' ').trim()) === 0), lab(1) + ' / ' + a(1).textContent); }
   check('hub : atelier maîtrisé', /Maîtrisé/.test(cards[1].querySelector('.chip').textContent) && (cards[1].textContent.match(/Maîtrisé ✔/g) || []).length >= 4, cards[1].textContent);
   check('hub : la progression de par (lot 2) n\'est ni affichée ni modifiée', !/Palier 3/.test(h.$('#app').textContent) && T.geoState('par').p === 3);
   for (const hash of ['#/geo/par', '#/geo/bis', '#/geo/par/2', '#/geo/bis/1']) {
@@ -183,10 +184,10 @@ const css = rd('styles.css');
   for (let i = 0; i < 5; i++) { playQ(h, 'first'); check('série pts P1 : question ' + (i + 1) + ' → « Question suivante », pas de récap', !!h.$('#gnext') && !h.$('#grecap') && T.geoState('pts').done === i + 1 && T.geoState('pts').r.length === i + 1); click(h, '#gnext'); }
   playQ(h, 'fail');
   check('série pts P1 : 6e question → récapitulatif, palier 2 débloqué (5 sur 6)', !!h.$('#grecap') && /Palier 2 débloqué/.test(h.$('#grecap').textContent) && T.geoState('pts').p === 2 && T.geoState('pts').r.length === 0 && T.geoState('pts').done === 6, h.$('#grecap') && h.$('#grecap').textContent);
-  check('récap : « Rejouer » et « Retour à l\'Atelier »', !!h.$('#gagain') && /Rejouer/.test(h.$('#gagain').textContent) && !!h.$('#grecap a[href="#/geo"]') && /Retour à l’Atelier/.test(h.$('#grecap a[href="#/geo"]').textContent) && !h.$('#gnext'));
+  check('récap : « Continuer au palier 2 » (palier débloqué) et « Retour à l\'Atelier »', !!h.$('#gagain') && /Continuer au palier 2/.test(h.$('#gagain').textContent) && !!h.$('#grecap a[href="#/geo"]') && /Retour à l’Atelier/.test(h.$('#grecap a[href="#/geo"]').textContent) && !h.$('#gnext'));
   check('récap : 5 sur 6 annoncé, XP', /5 sur 6/.test(h.$('#grecap').textContent));
   click(h, '#gagain');
-  check('« Rejouer » : nouvelle série au palier débloqué (2)', cur(h) && cur(h).p === 2 && !cur(h).finished && /palier 2/.test(h.$('#app .atl-title').textContent) && /Question 1 \/ 6/.test(h.$('#app .atl-series').textContent), h.$('#app .atl-title').textContent);
+  check('« Continuer » : nouvelle série au palier débloqué (2)', cur(h) && cur(h).p === 2 && !cur(h).finished && /palier 2/.test(h.$('#app .atl-title').textContent) && /Question 1 \/ 6/.test(h.$('#app .atl-series').textContent), h.$('#app .atl-title').textContent);
   noErr(h, 'série pts P1');
 
   /* ---------- pavé et clavier : pts palier 2 (pair) et 3/4 (négatifs) ---------- */
@@ -269,6 +270,35 @@ const css = rd('styles.css');
     check('tap-object : bonne réponse au 2e essai → terminée, fausse', cur(h).finished && J(T.geoState('dds').r) === '[0]' && T.geoState('dds').done === 1, J(T.geoState('dds'))); }
   noErr(h, 'tap-object');
 
+  /* ---------- clavier : Entrée depuis l'élément focalisé, première flèche, focus, double-tap ---------- */
+  const keyOn = (h, el, k) => el.dispatchEvent(new h.w.KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+  h = await mk(); T = h.t; await h.go('#/geo/pts');
+  { const g = cur(h).q.fig.grid, mid = { x: Math.round((g.xmin + g.xmax) / 2), y: Math.round((g.ymin + g.ymax) / 2) };
+    click(h, '.garrow[data-d="right"]');
+    check('1re flèche sans viseur : déplace réellement depuis le centre du repère (un cran)', J(cur(h).cursor) === J({ x: mid.x + 1, y: mid.y }), J(cur(h).cursor) + J(mid));
+    const a = cur(h).q.answer; tapGrid(h, a.x, a.y);
+    const arrow = h.$('.garrow[data-d="left"]'); arrow.focus(); keyOn(h, arrow, 'ArrowLeft'); keyOn(h, arrow, 'ArrowRight');
+    keyOn(h, h.$('.garrow[data-d="up"]'), 'Enter');
+    check('Entrée depuis une flèche focalisée valide la réponse (une seule fois)', cur(h).finished && T.geoState('pts').done === 1, J(T.geoState('pts'))); }
+  for (const via of ['champ', 'pavé']) {
+    h = await mk(base({ activity: { days: [], geo: { pts: { p: 2, r: [], done: 0 } } } })); T = h.t;
+    check('tirage pair pour le test Entrée (' + via + ')', await playMode(h, 'pts', 2, 'pair'));
+    const a = cur(h).q.answer, src = via === 'champ' ? h.$('.gfld[data-f="x"]') : h.$('.gkey[data-k="0"]'); src.focus();
+    keyOn(h, src, String(a.x)[0]); if (String(a.x).length > 1) keyOn(h, src, String(a.x)[1]); keyOn(h, src, ';'); keyOn(h, src, String(a.y)[0]); if (String(a.y).length > 1) keyOn(h, src, String(a.y)[1]);
+    check('clavier depuis l\'élément focalisé (' + via + ') : chiffres et « ; »', h.$('.gfld[data-f="x"] .v').textContent === String(a.x) && h.$('.gfld[data-f="y"] .v').textContent === String(a.y), h.$('.gfld[data-f="x"] .v').textContent + '|' + h.$('.gfld[data-f="y"] .v').textContent);
+    keyOn(h, src, 'Enter');
+    check('Entrée depuis l\'élément focalisé (' + via + ', pas depuis document) valide : juste du 1er coup, une seule fois', cur(h).finished && J(T.geoState('pts').r) === '[1]' && T.geoState('pts').done === 1, J(T.geoState('pts')));
+  }
+  { const hn = await mk(); await hn.go('#/geo/dds/1'); playQ(hn, 'first'); const lv = hn.$('#glive');
+    check('zone live permanente hors du bloc remplacé, annonce le résultat', !!lv && lv.getAttribute('role') === 'status' && /Bien joué/.test(lv.textContent) && !hn.$('#gsum').contains(lv), lv && lv.textContent);
+    hn.w.REVIZIO_NOGUARD = false; click(hn, '#gnext');
+    check('après « Question suivante » : focus sur la consigne (annoncée)', hn.w.document.activeElement === hn.$('#gprompt'), hn.w.document.activeElement.tagName);
+    const ch = hn.$$('.gchoice'); if (ch.length) ch[0].click();
+    check('double-tap : le toucher suivant immédiat ne répond pas à la question suivante', cur(hn).tries === 0 && !cur(hn).finished);
+    await hn.wait(520); hn.$$('.gchoice')[0].click();
+    check('après 450 ms : la réponse est prise', cur(hn).tries === 1 || cur(hn).finished);
+    noErr(hn, 'clavier / focus'); }
+
   /* ---------- séries de 6 pour chaque atelier et palier (clavier, pavé, choix, objets) ---------- */
   for (const [fam, p] of [['pts', 1], ['pts', 2], ['pts', 3], ['pts', 4], ['dds', 1], ['dds', 2], ['dds', 3], ['dds', 4]]) {
     h = await mk(base({ activity: { days: [], geo: { [fam]: { p, r: [], done: 0 } } } })); T = h.t; await h.go('#/geo/' + fam);
@@ -283,6 +313,7 @@ const css = rd('styles.css');
   h = await mk(); T = h.t; await h.go('#/geo/dds');
   for (let i = 0; i < 6; i++) { playQ(h, i < 3 ? 'fail' : 'first'); if (i < 5) click(h, '#gnext'); }
   check('série ratée (3 sur 6) : « à recommencer », palier inchangé, r []', !!h.$('#grecap') && /3 sur 6/.test(h.$('#grecap').textContent) && /recommenc/i.test(h.$('#grecap').textContent) && T.geoState('dds').p === 1 && T.geoState('dds').r.length === 0, h.$('#grecap') && h.$('#grecap').textContent);
+  check('série ratée : le bouton dit « Rejouer »', /^Rejouer$/.test(h.$('#gagain').textContent));
   click(h, '#gagain');
   check('série ratée : « Rejouer » relance le même palier', cur(h).p === 1 && /Question 1 \/ 6/.test(h.$('#app .atl-series').textContent));
 
@@ -330,41 +361,49 @@ const css = rd('styles.css');
   check('relancer écrase la question précédente (une seule question vivante)', cur(h).p === 2 && h.kd.size === 1, h.kd.size);
   noErr(h, 'quitter');
 
-  /* ---------- aucune fuite de la réponse avant la fin (tous les modes, 40 tirages) ---------- */
-  let leak = 0, seen = new Set();
+  /* ---------- aucune fuite de la réponse avant la fin : HTML complet, tous attributs data-* / aria-* / title ---------- */
+  const leaks = (h, q, fresh = true) => {
+    const out = [], root = h.$('#app'), html = root.innerHTML, esc = x => String(x).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    if (html.indexOf(q.explain) >= 0) out.push('explication');
+    if (/gfig-sol|gfig-solp/.test(html)) out.push('solution dessinée');
+    const sig = n => n < 0 ? '(?:−|-)' + (-n) : String(n);
+    const attrs = [...root.querySelectorAll('*')].flatMap(el => [...el.attributes].filter(a => /^(data-|aria-|title$)/.test(a.name)).map(a => ({ el, n: a.name, v: a.value })));
+    const allowed = a => ['data-id', 'data-oid', 'data-obj', 'data-gx', 'data-gy', 'data-u', 'data-f', 'data-k', 'data-d', 'data-fam', 'data-quit', 'data-msg', 'data-result', 'data-nav', 'data-ai'].includes(a.n);
+    const blob = attrs.map(a => a.v).join('\n') + '\n' + root.textContent.replace(q.prompt, '');
+    if (q.mode === 'tap-point' || q.mode === 'pair') {
+      const a = q.answer, re = new RegExp(sig(a.x) + '\\s*[;,]\\s*' + sig(a.y));
+      if (re.test(blob)) out.push('couple de la réponse dans le texte ou un attribut');
+      if (attrs.some(t => !allowed(t) && !t.el.classList.contains('gfld') && !(t.el.tagName.toLowerCase() === 'svg' && t.n === 'aria-label') && new RegExp('(^|\\D)' + sig(a.x) + '(\\D|$)').test(t.v) && new RegExp('(^|\\D)' + sig(a.y) + '(\\D|$)').test(t.v))) out.push('abscisse et ordonnée dans un attribut : ' + attrs.filter(t => !allowed(t) && !(t.el.tagName.toLowerCase() === 'svg' && t.n === 'aria-label') && new RegExp('(^|\\D)' + sig(a.x) + '(\\D|$)').test(t.v) && new RegExp('(^|\\D)' + sig(a.y) + '(\\D|$)').test(t.v)).map(t => t.n + '=' + t.v + ' @' + t.el.tagName + '.' + t.el.className).join(' ; ').slice(0, 300) + ' ans ' + J(a));
+      if (fresh && q.mode === 'tap-point' && (h.$('#gfigwrap .gfig-cur') || !h.$('#gok').disabled)) out.push('viseur déjà posé');
+    } else {
+      const ans = String(q.answer);
+      if (attrs.some(t => !allowed(t) && !(t.n === 'aria-label' && (t.el.classList.contains('gchoice') || t.el.tagName.toLowerCase() === 'svg')) && t.v.split(/[\s,]+/).includes(ans))) out.push('identifiant de la réponse dans un attribut de signalement');
+      if (attrs.some(t => /^(data-)?(ok|answer|correct|good|right|solution)/i.test(t.n))) out.push('attribut de correction');
+      if (/\b(correct|bonne réponse|good|right)\b/i.test(attrs.filter(t => t.n.startsWith('aria-')).map(t => t.v).join(' '))) out.push('aria de correction');
+      if (q.mode === 'choose' && h.$$('.gchoice').filter(b => b.classList.contains('ok') || b.classList.contains('on') || b.getAttribute('aria-pressed')).length) out.push('un choix est marqué');
+      if (fresh && q.mode === 'tap-object' && h.$$('#gfigwrap .gfig-o.sel').length) out.push('un objet est déjà sélectionné');
+    }
+    return out;
+  };
+  let leak = [], seen = new Set();
   for (const [fam, p] of [['pts', 1], ['pts', 2], ['pts', 3], ['pts', 4], ['dds', 1], ['dds', 2], ['dds', 3], ['dds', 4]]) {
     h = await mk(base({ activity: { days: [], geo: { [fam]: { p, r: [], done: 0 } } } })); T = h.t;
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < 8; i++) {
       await h.go('#/geo'); await h.go('#/geo/' + fam + '/' + p); const q = cur(h).q; seen.add(q.mode);
-      const html = h.$('#app').innerHTML, text = h.$('#app').textContent;
-      if (html.indexOf(q.explain) >= 0 || /gfig-sol/.test(html) || /data-(ok|answer|correct)/.test(html)) leak++;
-      if (q.mode === 'pair' && (text.indexOf(q.answer.x + ' ; ' + q.answer.y) >= 0 || text.indexOf('(' + (q.answer.x < 0 ? '−' + (-q.answer.x) : q.answer.x) + ' ; ' + (q.answer.y < 0 ? '−' + (-q.answer.y) : q.answer.y) + ')') >= 0)) leak++;
-      if (q.mode === 'tap-point' && !h.$('#gok').disabled) leak++; // aucun viseur ni coordonnée avant le premier toucher
-      answer(h, false);
-      const m = msgTxt(h), html2 = h.$('#app').innerHTML;
-      if (html2.indexOf(q.explain) >= 0 || /gfig-sol/.test(html2)) leak++;
-      if (q.mode === 'choose' && m.indexOf(String(q.answer)) >= 0 && String(q.answer).length > 2) leak++;
+      leak.push(...leaks(h, q).map(x => fam + p + ' avant : ' + x));
+      answer(h, false, 0);
+      if (!cur(h).finished) leak.push(...leaks(h, q, false).map(x => fam + p + ' après 1re erreur : ' + x));
+      if (q.mode === 'choose' && String(q.answer).length > 2 && msgTxt(h).indexOf(String(q.answer)) >= 0) leak.push('message nommant la réponse');
     }
   }
-  check('aucune bonne réponse ni explication dans le DOM avant la fin (8 ateliers/paliers × 6 tirages, 1re erreur comprise)', leak === 0 && seen.has('tap-point') && seen.has('pair') && seen.has('choose') && seen.has('tap-object'), 'fuites ' + leak + ' modes ' + [...seen]);
-
-  /* ---------- modes non produits au lot 1 (number, tap-objects) : l'écran les accepte sans casser ---------- */
-  h = await mk(null, { forceQ: true }); T = h.t;
-  h.w.__forceQ = (fam, p) => {
-    if (!h.w.__mode || h.w.__busy) return null;
-    h.w.__busy = true; // genQ est lui-même enveloppé : pas de récursion
-    try { const q = JSON.parse(J(h.t.genQ('dds', 4, () => .3))); q.mode = h.w.__mode; q.answer = h.w.__mode === 'number' ? 40 : q.fig.objs.slice(0, 2).map(o => o.id); delete q.choices; return q; } finally { h.w.__busy = false; }
-  };
-  h.w.__mode = 'tap-objects'; await h.go('#/geo/dds/4');
-  { const q = cur(h).q;
-    check('tap-objects : plusieurs objets sélectionnables (bascule), Valider requis', q.mode === 'tap-objects' && h.$('#gok').disabled && tapObj(h, q.fig.objs[0].id) && tapObj(h, q.fig.objs[1].id) && cur(h).sel.length === 2 && !h.$('#gok').disabled && h.$$('#gfigwrap .gfig-o.sel').length === 2);
-    tapObj(h, q.fig.objs[0].id); check('tap-objects : un second toucher désélectionne', cur(h).sel.length === 1);
-    click(h, '#gok');
-    check('tap-objects : réponse non vérifiable par le moteur → message, rien d\'enregistré, pas de plantage', cur(h).tries === 0 && !cur(h).finished && T.geoState('dds').done === 0 && h.errors.length === 0, h.errors.join('|')); }
-  h.w.__mode = 'number'; await h.go('#/geo/dds/3');
-  check('number : un seul champ et le pavé', cur(h).q.mode === 'number' && !!h.$('.gfld[data-f="n"]') && !h.$('.gfld[data-f="y"]') && !!h.$('.gkey[data-k="minus"]'));
-  typeStr(h, '4'); typeStr(h, '0'); check('number : saisie au pavé', h.$('.gfld[data-f="n"] .v').textContent === '40');
-  noErr(h, 'modes number / tap-objects');
+  check('aucune bonne réponse dans le HTML complet (texte, data-*, aria-*, title) avant la fin ni après une 1re erreur : 8 ateliers/paliers × 8 tirages', leak.length === 0 && ['tap-point', 'pair', 'choose', 'tap-object'].every(m => seen.has(m)), leak.slice(0, 3).join(' | ') + ' modes ' + [...seen]);
+  { /* le détecteur détecte : une fuite injectée est vue */
+    h = await mk(); await h.go('#/geo/pts/2'); await h.go('#/geo'); await h.go('#/geo/pts/2'); let q = cur(h).q;
+    for (let i = 0; i < 30 && q.mode !== 'pair'; i++) { await h.go('#/geo'); await h.go('#/geo/pts/2'); q = cur(h).q; }
+    h.$('#gprompt').setAttribute('aria-label', 'Point A (' + q.answer.x + ' ; ' + q.answer.y + ')'); h.$('#gfigwrap').setAttribute('data-x', String(q.answer.x));
+    check('détecteur de fuite : un aria-label contenant la réponse est vu', leaks(h, q).length > 0, J(leaks(h, q)));
+    h.$('#gprompt').removeAttribute('aria-label'); h.$('#gfigwrap').removeAttribute('data-x'); h.$('#gfigwrap').setAttribute('title', 'x = ' + q.answer.x + ', y = ' + q.answer.y);
+    check('détecteur de fuite : un title avec les deux valeurs est vu', leaks(h, q).length > 0, J(leaks(h, q))); }
 
   /* ---------- styles : accessibilité ---------- */
   const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(m => ({ sel: m[1].trim(), body: m[2] }));
