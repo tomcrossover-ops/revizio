@@ -1,0 +1,378 @@
+/* Atelier de géométrie : l'écran (geoscreen.js) — hub, routes, accès, questions (viseur, pavé, choix, objets), deux essais,
+   comptabilité (une question = un geoFinish), essais libres, aucune fuite de la réponse, nettoyage à la sortie.
+   jsdom : structure du DOM, états, libellés, écouteurs, données ; la mise en page réelle (390 px) est vérifiée sur le texte de styles.css. */
+const { make, check, done } = require('./harness');
+const fs = require('fs'), path = require('path');
+const rd = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+const css = rd('styles.css');
+(async () => {
+  const base = over => Object.assign({ v: 2, settings: { name: 'Léo', level: '6e', profileDone: true, lastBackup: Date.now() }, courses: [], cards: [], decks: [], activity: { days: [] } }, over || {});
+  const J = x => JSON.stringify(x);
+  const geoOf = fam => h => h.t.geoState(fam);
+  /* un écran neuf ; on suit les écouteurs « keydown » posés sur document ET window ; getBoundingClientRect du SVG : taille de son viewBox (échelle 1) */
+  const mk = async (store, opts) => {
+    const h = make(Object.assign({ store: store || base() }, opts || {})); await h.wait(60);
+    h.kd = new Set();
+    for (const tgt of [h.w.document, h.w]) {
+      const add = tgt.addEventListener.bind(tgt), rem = tgt.removeEventListener.bind(tgt);
+      tgt.addEventListener = (t, f, o) => { if (t === 'keydown') h.kd.add(f); return add(t, f, o); };
+      tgt.removeEventListener = (t, f, o) => { if (t === 'keydown') h.kd.delete(f); return rem(t, f, o); };
+    }
+    const E = h.w.Element.prototype, orig = E.getBoundingClientRect;
+    E.getBoundingClientRect = function () {
+      if (this.classList && this.classList.contains('gfig')) { const v = this.getAttribute('viewBox').split(' ').map(Number); return { left: 0, top: 0, width: v[2], height: v[3], right: v[2], bottom: v[3] }; }
+      return orig.call(this);
+    };
+    return h;
+  };
+  const cur = h => h.t.geoCurrent();
+  const FIGW = 358;
+  const click = (h, sel) => { const b = h.$(sel); if (b) b.click(); return !!b; };
+  const key = (h, k, o) => h.w.document.dispatchEvent(new h.w.KeyboardEvent('keydown', Object.assign({ key: k, bubbles: true, cancelable: true }, o || {})));
+  const touchPx = (h, px, py) => { const s = h.$('#gfigwrap svg.gfig'); s.dispatchEvent(new h.w.MouseEvent('click', { bubbles: true, clientX: px, clientY: py })); };
+  const tapGrid = (h, x, y) => { const lay = h.t.figLayout(cur(h).q.fig, FIGW); touchPx(h, lay.X(x), lay.Y(y)); };
+  /* un point du trait de l'objet `id`, désigné sans ambiguïté par figHit */
+  const tapObj = (h, id) => {
+    const q = cur(h).q, lay = h.t.figLayout(q.fig, FIGW), o = q.fig.objs.find(x => x.id === id), A = q.fig.points.find(p => p.id === o.a), B = q.fig.points.find(p => p.id === o.b);
+    for (const t of [.5, .35, .65, .25, .75, .2, .8]) {
+      const x = A.x + t * (B.x - A.x), y = A.y + t * (B.y - A.y), r = h.t.figHit(q.fig, x, y, lay.u);
+      if (r.obj === id) { touchPx(h, lay.X(x), lay.Y(y)); return true; }
+    }
+    return false;
+  };
+  const typeStr = (h, s) => { for (const ch of s) { if (ch === '-') click(h, '.gkey[data-k="minus"]'); else click(h, '.gkey[data-k="' + ch + '"]'); } };
+  const setPair = (h, x, y) => { click(h, '.gfld[data-f="x"]'); typeStr(h, String(x)); click(h, '.gfld[data-f="y"]'); typeStr(h, String(y)); };
+  const shifts = (v, lo, hi) => [v + 1, v - 1, v + 2, v - 2].filter(w => w >= lo && w <= hi); // valeurs fausses possibles dans le repère
+  /* réponse (bonne ou fausse) donnée par l'interface, selon le mode */
+  const clearFld = (h, f) => { click(h, '.gfld[data-f="' + f + '"]'); for (let i = 0; i < 4; i++) click(h, '.gkey[data-k="back"]'); };
+  const answer = (h, good, k = 0) => { // k : rang de la mauvaise réponse (deux mauvaises réponses de suite doivent différer)
+    const c = cur(h), q = c.q, a = q.answer;
+    if (q.mode === 'tap-point') { const g = q.fig.grid; tapGrid(h, good ? a.x : shifts(a.x, g.xmin, g.xmax)[k], a.y); click(h, '#gok'); }
+    else if (q.mode === 'pair') { const g = q.fig.grid; clearFld(h, 'x'); clearFld(h, 'y'); setPair(h, good ? a.x : shifts(a.x, g.xmin, g.xmax)[k], a.y); click(h, '#gok'); }
+    else if (q.mode === 'choose') { const id = good ? a : q.choices.map(x => x.id).filter(i => i !== a)[k]; click(h, '.gchoice[data-id="' + id.replace(/"/g, '\\"') + '"]'); }
+    else if (q.mode === 'tap-object') { const id = good ? a : q.fig.objs.map(o => o.id).filter(i => i !== a)[k]; tapObj(h, id); click(h, '#gok'); }
+  };
+  /* une question jusqu'au bout : 'first' (juste du premier coup), 'second' (faux puis juste), 'fail' (faux deux fois) */
+  const playQ = (h, how) => {
+    if (how === 'first') answer(h, true);
+    else if (how === 'second') { answer(h, false); answer(h, true); }
+    else { answer(h, false, 0); answer(h, false, 1); }
+  };
+  const noErr = (h, name) => check('aucune erreur jsdom : ' + name, h.errors.length === 0, h.errors.join('|'));
+  const msgTxt = h => (h.$('#gmsg') || { textContent: '' }).textContent;
+
+  /* ---------- API, fichiers déclarés ---------- */
+  let h = await mk(); let T = h.t;
+  check('API exposée', ['viewGeo', 'viewGeoRun', 'geoCurrent', 'geoTileSub'].every(k => typeof T[k] === 'function'));
+  { const ix = rd('index.html'), sw = rd('sw.js');
+    check('index.html : geoscreen.js après geofig.js, avant app.js', ix.indexOf('src="geoscreen.js"') > ix.indexOf('src="geofig.js"') && ix.indexOf('src="app.js"') > ix.indexOf('src="geoscreen.js"'));
+    check('sw.js : ASSETS contient geoscreen.js après geofig.js', sw.indexOf("'geoscreen.js'") > sw.indexOf("'geofig.js'") && sw.indexOf("'geoscreen.js'") < sw.indexOf("'app.js'"));
+    check('version intacte (3.41.1)', /APP_VERSION = '3\.41\.1'/.test(rd('core.js')) && /VERSION = '3\.41\.1'/.test(sw)); }
+
+  /* ---------- hub et routes ---------- */
+  await h.go('#/geo');
+  let cards = h.$$('#app .geo-card');
+  check('hub : deux cartes seulement (pts, dds), dans l\'ordre', J(cards.map(c => c.dataset.fam)) === '["pts","dds"]', J(cards.map(c => c.dataset.fam)));
+  check('hub : noms français et titre', /Placer un point/.test(cards[0].textContent) && /Droite, demi-droite, segment/.test(cards[1].textContent) && /Atelier de géométrie/.test(h.$('#app h1').textContent));
+  check('hub : palier 1 sur 4, série 0 / 6', cards.every(c => /Palier 1 sur 4/.test(c.textContent) && /0 \/ 6/.test(c.textContent)), cards[0].textContent);
+  check('hub : lien Commencer vers chaque atelier', cards.every(c => { const a = c.querySelector('a[href="#/geo/' + c.dataset.fam + '"]'); return a && /Commencer/.test(a.textContent); }));
+  check('hub : tous les paliers 1..4 sont des liens, rien de verrouillé', cards.every(c => [1, 2, 3, 4].every(i => !!c.querySelector('a[href="#/geo/' + c.dataset.fam + '/' + i + '"]')) && !c.querySelector('.lock') && !/verrouill/i.test(c.textContent)));
+  check('hub : par et bis jamais affichés', !/par\b|bis\b/.test(h.$$('#app [data-fam]').map(c => c.dataset.fam).join(' ')) && !h.$('#app a[href^="#/geo/par"]') && !h.$('#app a[href^="#/geo/bis"]'));
+  check('hub : pas de mode concentré (menu visible)', !h.w.document.body.classList.contains('focus'));
+  check('hub : zone Réviser active dans la barre', h.$('nav a.active') && h.$('nav a.active').dataset.nav === 'revise');
+  T.db.activity.geo = { pts: { p: 2, r: [1, 0], done: 7 }, dds: { p: 4, m: true, r: [], done: 40 }, par: { p: 3, r: [], done: 5 } };
+  T.viewGeo(); cards = h.$$('#app .geo-card');
+  check('hub : palier courant et barre r.length / 6', /Palier 2 sur 4/.test(cards[0].textContent) && /2 \/ 6/.test(cards[0].textContent) && cards[0].querySelector('[role=progressbar]').getAttribute('aria-valuenow') === '2' && cards[0].querySelector('[role=progressbar]').getAttribute('aria-valuemax') === '6' && /33(\.\d+)?%/.test(cards[0].querySelector('.qbar > i').style.width), cards[0].textContent);
+  { const a = n => cards[0].querySelector('a[href="#/geo/pts/' + n + '"]'), lab = n => a(n).getAttribute('aria-label');
+    check('hub : « Maîtrisé ✔ » pour chaque palier validé (1 pour p 2)', (cards[0].textContent.match(/Maîtrisé ✔/g) || []).length === 1, cards[0].textContent);
+    check('hub : paliers 3 et 4 = « essai libre » (liens, aria-label explicite) ; 1 = rejeu', [3, 4].every(n => a(n).classList.contains('free') && /^Essayer le palier \d \(pas encore débloqué : essai libre, ta progression n’est pas modifiée\)/.test(lab(n))) && !a(2).classList.contains('free') && /^Rejouer le palier 1/.test(lab(1)), lab(3)); }
+  check('hub : atelier maîtrisé', /Maîtrisé/.test(cards[1].querySelector('.chip').textContent) && (cards[1].textContent.match(/Maîtrisé ✔/g) || []).length >= 4, cards[1].textContent);
+  check('hub : la progression de par (lot 2) n\'est ni affichée ni modifiée', !/Palier 3/.test(h.$('#app').textContent) && T.geoState('par').p === 3);
+  for (const hash of ['#/geo/par', '#/geo/bis', '#/geo/par/2', '#/geo/bis/1']) {
+    await h.go(hash); await h.wait(40);
+    check('route ' + hash + ' → hub', h.w.location.hash === '#/geo' && h.$$('#app .geo-card').length === 2 && !cur(h), h.w.location.hash);
+  }
+  await h.go('#/geo/pts/9'); await h.wait(40);
+  check('route palier hors 1..4 → hub', h.w.location.hash === '#/geo' && h.$$('#app .geo-card').length === 2, h.w.location.hash);
+  await h.go('#/geo/pts/0'); await h.wait(40);
+  check('route palier 0 → hub', h.w.location.hash === '#/geo');
+  noErr(h, 'hub');
+
+  /* ---------- accès : tuile d'accueil, Réviser, mode concentré ---------- */
+  const tile = hh => hh.$('#app a.atelier-tile[href="#/geo"]');
+  h = await mk(); await h.go('#/');
+  check('accueil : tuile « 📐 Atelier de géométrie » vers #/geo', !!tile(h) && /📐/.test(tile(h).textContent) && /Atelier de géométrie/.test(tile(h).textContent), h.$('#app').textContent.slice(0, 200));
+  check('accueil : sous-titre « Commence ici » sans activité', /Commence ici/.test(tile(h).textContent) && h.$('#app a[href="#/calcul"]'));
+  check('accueil : la tuile du calcul reste en place', !!h.$('#app a.atelier-tile[href="#/calcul"]'));
+  h = await mk(base({ activity: { days: [], geo: { par: { p: 3, r: [], done: 4 }, bis: { p: 2, r: [1], done: 2 }, pts: { p: 2, r: [], done: 6 } } } })); await h.go('#/');
+  check('accueil : sous-titre = ateliers disponibles seulement (P2 de pts, rien de par/bis)', /P2/.test(tile(h).textContent) && !/P3/.test(tile(h).textContent) && h.t.geoTileSub().indexOf('P3') < 0 && h.t.geoTileSub().indexOf('Droite') < 0, h.t.geoTileSub());
+  h = await mk(base({ activity: { days: [], geo: { par: { p: 3, r: [1], done: 4 }, bis: { p: 4, m: true, r: [], done: 40 } } } })); await h.go('#/');
+  check('accueil : seuls par/bis commencés → « Commence ici »', /Commence ici/.test(tile(h).textContent), h.t.geoTileSub());
+  h = await mk(base({ activity: { days: [], geo: [] } })); await h.go('#/');
+  check('accueil : geo mal formé → « Commence ici », sans erreur', /Commence ici/.test(tile(h).textContent) && h.errors.length === 0, h.errors.join('|'));
+  h = await mk(); await h.go('#/revise');
+  { const a = h.$$('#app a[href="#/geo"]');
+    check('Réviser : bouton vers #/geo (📐 Atelier de géométrie), de la taille d\'un btn', a.length === 1 && /Atelier de géométrie/.test(a[0].textContent) && /📐/.test(a[0].textContent) && a[0].classList.contains('btn')); }
+  await h.go('#/geo/pts');
+  check('mode concentré actif sur #/geo/pts', h.w.document.body.classList.contains('focus'));
+  await h.go('#/geo/dds/3');
+  check('mode concentré actif sur #/geo/dds/3', h.w.document.body.classList.contains('focus'));
+  await h.go('#/geo');
+  check('mode concentré retiré au retour au hub', !h.w.document.body.classList.contains('focus'));
+  noErr(h, 'accès');
+
+  /* ---------- structure d'une question ---------- */
+  h = await mk(); T = h.t; await h.go('#/geo/pts');
+  let c = cur(h);
+  check('question : pts palier 1, tap-point, figure SVG', c && c.fam === 'pts' && c.p === 1 && c.q.mode === 'tap-point' && !!h.$('#gfigwrap svg.gfig'));
+  check('question : consigne affichée, chip « Question 1 / 6 »', h.$('#gprompt').textContent === c.q.prompt && /Question 1 \/ 6/.test(h.$('#app .atl-series').textContent), h.$('#app .atl-series').textContent);
+  check('aucun champ éditable (le clavier du téléphone ne s\'ouvre jamais)', h.$$('#app input, #app textarea, #app select, #app [contenteditable]').length === 0);
+  check('zone de message role=status (aria-live polite)', h.$('#gmsg').getAttribute('role') === 'status' && h.$('#gmsg').getAttribute('aria-live') === 'polite');
+  check('bouton Quitter confirmé, vers le hub', h.$('#app .quit').dataset.quit === '#/geo' && /ne sera pas compt/.test(h.$('#app .quit').dataset.msg));
+  check('écouteur clavier posé', h.kd.size >= 1);
+
+  /* ---------- viseur (tap-point) ---------- */
+  { const g = c.q.fig.grid, a = c.q.answer;
+    check('viseur : aucun au départ, Valider désactivé, rien dans le SVG', c.cursor === null && h.$('#gok').disabled && !h.$('#gfigwrap .gfig-cur'));
+    check('viseur : flèches (4 boutons ≥ 44 px par le CSS), lisibles', ['left', 'right', 'up', 'down'].every(d => /Flèche|Déplacer|vers/i.test(h.$('.garrow[data-d="' + d + '"]').getAttribute('aria-label'))));
+    tapGrid(h, 2, 3);
+    check('viseur : un toucher le place sur l\'intersection la plus proche', J(cur(h).cursor) === J({ x: 2, y: 3 }) && !!h.$('#gfigwrap .gfig-cur'), J(cur(h).cursor));
+    check('viseur : coordonnées affichées (texte et SVG)', /2 ; 3/.test(h.$('#gcur').textContent) && /2 ; 3/.test(h.$('#gfigwrap .gfig-pillt').textContent), h.$('#gcur').textContent);
+    check('viseur : rien n\'est validé par le toucher seul (aucun essai, aucun résultat)', cur(h).tries === 0 && T.geoState('pts').done === 0 && !h.$('#gok').disabled);
+    const lay = T.figLayout(c.q.fig, FIGW);
+    touchPx(h, lay.X(2.4), lay.Y(3.4)); // pas pile sur l'intersection : la plus proche
+    check('viseur : toucher décalé → intersection la plus proche', J(cur(h).cursor) === J({ x: 2, y: 3 }));
+    click(h, '.garrow[data-d="right"]'); click(h, '.garrow[data-d="up"]');
+    check('viseur : flèches ± un cran', J(cur(h).cursor) === J({ x: 3, y: 4 }), J(cur(h).cursor));
+    click(h, '.garrow[data-d="left"]'); click(h, '.garrow[data-d="down"]'); click(h, '.garrow[data-d="down"]');
+    check('viseur : flèches gauche / bas', J(cur(h).cursor) === J({ x: 2, y: 2 }), J(cur(h).cursor));
+    key(h, 'ArrowRight'); key(h, 'ArrowUp');
+    check('viseur : clavier physique (flèches)', J(cur(h).cursor) === J({ x: 3, y: 3 }), J(cur(h).cursor));
+    for (let i = 0; i < 20; i++) { click(h, '.garrow[data-d="right"]'); click(h, '.garrow[data-d="up"]'); }
+    check('viseur : impossible de sortir du repère (haut / droite)', J(cur(h).cursor) === J({ x: g.xmax, y: g.ymax }) && /bord/i.test(msgTxt(h)), J(cur(h).cursor) + msgTxt(h));
+    for (let i = 0; i < 20; i++) { key(h, 'ArrowLeft'); key(h, 'ArrowDown'); }
+    check('viseur : impossible de sortir du repère (bas / gauche)', J(cur(h).cursor) === J({ x: g.xmin, y: g.ymin }), J(cur(h).cursor));
+    touchPx(h, 2, 2); // dans la marge, hors repère : rien de touché
+    check('toucher hors repère : retour visible, viseur et essai inchangés', J(cur(h).cursor) === J({ x: g.xmin, y: g.ymin }) && cur(h).tries === 0 && /repère/i.test(msgTxt(h)), msgTxt(h));
+    /* 1re erreur */
+    answer(h, false, 0);
+    c = cur(h);
+    check('1re erreur : message nommé (jamais le code), on peut réessayer', c.tries === 1 && !c.finished && msgTxt(h).length > 10 && !/wrong-point|swap-xy|off-by-one|sign-/.test(msgTxt(h)) && /Essaie encore/.test(msgTxt(h)) && !h.$('#gnext'), msgTxt(h));
+    check('1re erreur : ni solution ni explication dans le DOM, rien d\'enregistré', !h.$('#gfigwrap .gfig-sol') && h.$('#app').innerHTML.indexOf(c.q.explain) < 0 && T.geoState('pts').done === 0);
+    check('1re erreur : le message ne nomme pas la bonne valeur', msgTxt(h).indexOf('(' + a.x + ' ; ' + a.y + ')') < 0);
+    answer(h, false, 1);
+    c = cur(h);
+    check('2e erreur : solution dessinée sur la figure, explication affichée, question terminée', c.finished && !!h.$('#gfigwrap .gfig-sol') && h.$('#app').textContent.indexOf(c.q.explain) >= 0 && !!h.$('#gnext'));
+    check('2e erreur : comptée fausse, une seule fois (done 1, r [0])', T.geoState('pts').done === 1 && J(T.geoState('pts').r) === '[0]', J(T.geoState('pts')));
+    click(h, '#gok'); click(h, '.garrow[data-d="left"]'); key(h, 'Enter'); key(h, 'ArrowLeft');
+    check('question terminée : plus aucune action ne compte (done reste 1)', T.geoState('pts').done === 1 && J(T.geoState('pts').r) === '[0]');
+    check('question terminée : écouteur clavier retiré', h.kd.size === 0, h.kd.size);
+    check('question terminée : bouton Quitter masqué, focus sur le résumé', h.$('#app .quit').hidden && h.w.document.activeElement === h.$('#gsum'));
+    click(h, '#gnext'); c = cur(h);
+    check('« Question suivante » : nouvelle question, chip 2 / 6, clavier réarmé', !c.finished && c.tries === 0 && /Question 2 \/ 6/.test(h.$('#app .atl-series').textContent) && h.kd.size >= 1 && !h.$('#gfigwrap .gfig-sol'), h.$('#app .atl-series').textContent);
+    answer(h, false, 0); answer(h, true); c = cur(h);
+    check('bonne réponse au 2e essai : comptée fausse mais on avance (done 2, r [0,0])', c.finished && T.geoState('pts').done === 2 && J(T.geoState('pts').r) === '[0,0]' && !!h.$('#gnext'), J(T.geoState('pts')));
+    check('bonne au 2e essai : pas de solution dessinée (juste, on avance)', !h.$('#gfigwrap .gfig-sol'));
+    click(h, '#gnext'); playQ(h, 'first');
+    check('bonne réponse du 1er coup : r [0,0,1], XP', J(T.geoState('pts').r) === '[0,0,1]' && T.db.activity.xp >= T.XP_GAIN.quizOk && !!h.$('#gsum') && h.$('#gsum').dataset.result === 'ok', J(T.geoState('pts')));
+  }
+  noErr(h, 'tap-point');
+
+  /* ---------- série complète de 6, pts palier 1 : récapitulatif « palier validé » ---------- */
+  h = await mk(); T = h.t; await h.go('#/geo/pts');
+  for (let i = 0; i < 5; i++) { playQ(h, 'first'); check('série pts P1 : question ' + (i + 1) + ' → « Question suivante », pas de récap', !!h.$('#gnext') && !h.$('#grecap') && T.geoState('pts').done === i + 1 && T.geoState('pts').r.length === i + 1); click(h, '#gnext'); }
+  playQ(h, 'fail');
+  check('série pts P1 : 6e question → récapitulatif, palier 2 débloqué (5 sur 6)', !!h.$('#grecap') && /Palier 2 débloqué/.test(h.$('#grecap').textContent) && T.geoState('pts').p === 2 && T.geoState('pts').r.length === 0 && T.geoState('pts').done === 6, h.$('#grecap') && h.$('#grecap').textContent);
+  check('récap : « Rejouer » et « Retour à l\'Atelier »', !!h.$('#gagain') && /Rejouer/.test(h.$('#gagain').textContent) && !!h.$('#grecap a[href="#/geo"]') && /Retour à l’Atelier/.test(h.$('#grecap a[href="#/geo"]').textContent) && !h.$('#gnext'));
+  check('récap : 5 sur 6 annoncé, XP', /5 sur 6/.test(h.$('#grecap').textContent));
+  click(h, '#gagain');
+  check('« Rejouer » : nouvelle série au palier débloqué (2)', cur(h) && cur(h).p === 2 && !cur(h).finished && /palier 2/.test(h.$('#app .atl-title').textContent) && /Question 1 \/ 6/.test(h.$('#app .atl-series').textContent), h.$('#app .atl-title').textContent);
+  noErr(h, 'série pts P1');
+
+  /* ---------- pavé et clavier : pts palier 2 (pair) et 3/4 (négatifs) ---------- */
+  const playMode = async (hh, fam, p, mode, how) => { // joue jusqu'à tomber sur une question du mode demandé (au plus 40 essais de tirage)
+    for (let i = 0; i < 40; i++) { await hh.go('#/geo'); await hh.go('#/geo/' + fam + '/' + p); if (cur(hh).q.mode === mode) return true; }
+    return false;
+  };
+  h = await mk(base({ activity: { days: [], geo: { pts: { p: 2, r: [], done: 0 } } } })); T = h.t;
+  check('tirage : une question « pair » au palier 2', await playMode(h, 'pts', 2, 'pair'));
+  { const q = cur(h).q, a = q.answer;
+    check('pair : deux champs (abscisse, ordonnée) et pavé 0-9, −, ⌫', !!h.$('.gfld[data-f="x"]') && !!h.$('.gfld[data-f="y"]') && '0123456789'.split('').every(d => !!h.$('.gkey[data-k="' + d + '"]')) && !!h.$('.gkey[data-k="minus"]') && !!h.$('.gkey[data-k="back"]') && h.$('.gkey[data-k="minus"]').textContent === '−');
+    check('pair : figure sans viseur, Valider désactivé tant que les champs sont vides', !h.$('#gfigwrap .gfig-cur') && h.$('#gok').disabled);
+    setPair(h, 99, 3);
+    check('pair : saisie hors repère (99) → message « en dehors du repère », aucun essai', !h.$('#gok').disabled && (click(h, '#gok'), cur(h).tries === 0 && /en dehors du repère/.test(msgTxt(h)) && !cur(h).finished && T.geoState('pts').done === 0), msgTxt(h));
+    clearFld(h, 'y'); clearFld(h, 'x');
+    check('pair : ⌫ efface le champ actif, jusqu\'au vide', h.$('.gfld[data-f="x"] .v').textContent === '' && h.$('.gfld[data-f="y"] .v').textContent === '' && h.$('#gok').disabled);
+    click(h, '.gfld[data-f="x"]'); key(h, '7'); key(h, ';'); key(h, '2'); key(h, '3'); key(h, '4');
+    check('pair : clavier physique (chiffres ; « ; » passe à l\'ordonnée ; 2 chiffres au plus)', h.$('.gfld[data-f="x"] .v').textContent === '7' && h.$('.gfld[data-f="y"] .v').textContent === '23', h.$('.gfld[data-f="x"] .v').textContent + '|' + h.$('.gfld[data-f="y"] .v').textContent);
+    key(h, 'Backspace'); key(h, 'Backspace'); key(h, 'Backspace');
+    check('pair : Backspace efface', h.$('.gfld[data-f="y"] .v').textContent === '');
+    clearFld(h, 'x'); clearFld(h, 'y');
+    const bad = { x: shifts(a.x, 0, 10)[0], y: a.y };
+    setPair(h, bad.x, bad.y); click(h, '#gok');
+    check('pair : mauvaise réponse → message nommé, 1 essai, on réessaie', cur(h).tries === 1 && !cur(h).finished && msgTxt(h).length > 10 && !/wrong-point|swap-xy|off-by-one|sign-/.test(msgTxt(h)), msgTxt(h));
+    check('pair : la bonne réponse n\'est pas dans le message', msgTxt(h).indexOf(a.x + ' ; ' + a.y) < 0);
+    check('pair : après une erreur les champs restent modifiables', !h.$('.gfld[data-f="x"]').disabled);
+    click(h, '#gok');
+    check('pair : même réponse revalidée → refusée sans consommer d\'essai', cur(h).tries === 1 && /déjà essayé/.test(msgTxt(h)), msgTxt(h));
+    clearFld(h, 'x'); typeStr(h, String(a.x)); click(h, '#gok');
+    check('pair : bonne réponse au 2e essai → terminée, fausse pour la série', cur(h).finished && J(T.geoState('pts').r) === '[0]', J(T.geoState('pts')));
+  }
+  h = await mk(base({ activity: { days: [], geo: { pts: { p: 3, r: [], done: 0 } } } })); T = h.t;
+  check('tirage : une question « pair » au palier 3', await playMode(h, 'pts', 3, 'pair'));
+  { const a = cur(h).q.answer;
+    setPair(h, a.x, a.y); click(h, '#gok');
+    check('pair P3 : négatifs saisis avec la touche « − » (et clavier « - »), juste du 1er coup', cur(h).finished && J(T.geoState('pts').r) === '[1]', J(a) + J(T.geoState('pts')));
+    await h.go('#/geo'); await h.go('#/geo/pts/3'); const q = cur(h).q;
+    if (q.mode === 'pair') { const aa = q.answer; click(h, '.gfld[data-f="x"]'); if (aa.x < 0) key(h, '-'); typeStr(h, String(Math.abs(aa.x))); key(h, ';'); click(h, '.gfld[data-f="y"]'); if (aa.y < 0) key(h, '-'); typeStr(h, String(Math.abs(aa.y)));
+      check('pair P3 : clavier physique « - » = signe moins', h.$('.gfld[data-f="x"] .v').textContent === (aa.x < 0 ? '−' : '') + Math.abs(aa.x), h.$('.gfld[data-f="x"] .v').textContent); } }
+  noErr(h, 'pair');
+
+  /* ---------- choose : dds P1..P3 ---------- */
+  h = await mk(); T = h.t; await h.go('#/geo/dds/1');
+  { const q = cur(h).q;
+    check('choose : une question de choix, boutons dans l\'ordre du moteur (REVIZIO_NOSHUFFLE)', q.mode === 'choose' && J(h.$$('.gchoice').map(b => b.dataset.id)) === J(q.choices.map(x => x.id)), J(h.$$('.gchoice').map(b => b.dataset.id)));
+    check('choose : un bouton par choix, texte = étiquette', h.$$('.gchoice').every((b, i) => b.textContent.indexOf(q.choices[i].label) >= 0));
+    const html = h.$('#app').innerHTML;
+    check('choose : aucune bonne réponse signalée (data-*, classes, aria), pas d\'explication', !/data-(ok|answer|correct|good)|aria-label="[^"]*(bonne réponse|correct)/i.test(html) && html.indexOf(q.explain) < 0 && !h.$('#gfigwrap .gfig-sol'));
+    check('choose : aria-label du SVG sans type ni notation d\'objet', !/droite|segment|\[|\(/.test(h.$('#gfigwrap svg').getAttribute('aria-label').replace(/\(abscisses\)/g, '')), h.$('#gfigwrap svg').getAttribute('aria-label'));
+    answer(h, false, 0);
+    check('choose : 1re erreur → message nommé, bouton choisi marqué et désactivé, on réessaie', cur(h).tries === 1 && !cur(h).finished && msgTxt(h).length > 10 && h.$$('.gchoice[aria-disabled="true"]').length === 1 && /essayé|faux/i.test(h.$$('.gchoice[aria-disabled="true"]')[0].getAttribute('aria-label')) && h.$$('.gchoice.ko .mk')[0].textContent === '✗', msgTxt(h));
+    check('choose : 1re erreur : pas de solution', !h.$('#gfigwrap .gfig-sol') && h.$('#app').innerHTML.indexOf(q.explain) < 0);
+    answer(h, false, 1);
+    check('choose : 2e erreur → solution sur la figure + explication + Question suivante', cur(h).finished && !!h.$('#gfigwrap .gfig-sol') && h.$('#app').textContent.indexOf(q.explain) >= 0 && !!h.$('#gnext') && T.geoState('dds').done === 1 && J(T.geoState('dds').r) === '[0]', J(T.geoState('dds')));
+    check('choose : après la fin, les boutons ne répondent plus', (h.$$('.gchoice').forEach(b => b.click()), T.geoState('dds').done === 1)); }
+  { const hc = await mk(); await hc.go('#/geo/dds/2'); const chs = hc.$$('.gchoice');
+    check('choose : P2 – 3 boutons de notation, étiquettes distinctes', chs.length === 3 && new Set(chs.map(b => b.textContent)).size === 3);
+    check('choose : aria-label lit la notation (demi-droite d\'origine…)', chs.every(b => /droite|segment|demi/.test(b.getAttribute('aria-label'))), chs.map(b => b.getAttribute('aria-label')).join('|')); }
+  /* ordre mélangé quand REVIZIO_NOSHUFFLE est levé */
+  { const hs = await mk(); hs.w.REVIZIO_NOSHUFFLE = false; let differ = false;
+    for (let i = 0; i < 30 && !differ; i++) { await hs.go('#/geo/dds/1'); const q = cur(hs).q; differ = J(hs.$$('.gchoice').map(b => b.dataset.id)) !== J(q.choices.map(x => x.id)); await hs.go('#/geo'); }
+    check('choose : ordre mélangé à l\'affichage sans REVIZIO_NOSHUFFLE', differ); }
+
+  /* ---------- tap-object : dds P4 ---------- */
+  h = await mk(base({ activity: { days: [], geo: { dds: { p: 4, r: [], done: 0 } } } })); T = h.t; await h.go('#/geo/dds/4');
+  { const q = cur(h).q;
+    check('tap-object : mode, Valider désactivé, aucun objet sélectionné', q.mode === 'tap-object' && h.$('#gok').disabled && cur(h).sel.length === 0);
+    const wrongId = q.fig.objs.map(o => o.id).find(i => i !== q.answer);
+    touchPx(h, -5, -5);
+    check('tap-object : toucher dans le vide → retour visible, aucun essai', cur(h).tries === 0 && cur(h).sel.length === 0 && /rien|trait/i.test(msgTxt(h)), msgTxt(h));
+    check('tap-object : toucher le trait d\'un objet', tapObj(h, wrongId) && J(cur(h).sel) === J([wrongId]));
+    check('tap-object : sélection visible (halo) et Valider requis (aucun essai consommé)', !!h.$('#gfigwrap .gfig-o.sel') && h.$('#gfigwrap .gfig-o.sel').dataset.oid === wrongId && cur(h).tries === 0 && !h.$('#gok').disabled);
+    tapObj(h, q.answer);
+    check('tap-object : toucher un autre objet déplace la sélection', J(cur(h).sel) === J([q.answer]) && h.$$('#gfigwrap .gfig-o.sel').length === 1);
+    check('tap-object : navigation au clavier (suivant / précédent) parmi les traits', (() => { const n0 = J(cur(h).sel); click(h, '.gobjnav[data-d="1"]'); const n1 = J(cur(h).sel); click(h, '.gobjnav[data-d="-1"]'); return n1 !== n0 && J(cur(h).sel) === n0; })());
+    tapObj(h, wrongId); click(h, '#gok');
+    check('tap-object : mauvais objet validé → message nommé, objet fautif toujours signalé, on réessaie', cur(h).tries === 1 && !cur(h).finished && msgTxt(h).length > 10 && !!h.$('#gfigwrap .gfig-o.sel') && !/wrong-object|line-for-ray|wrong-origin/.test(msgTxt(h)), msgTxt(h));
+    check('tap-object : le message ne cite ni lettre ni notation de la bonne réponse', msgTxt(h).indexOf(q.explain) < 0);
+    tapObj(h, q.answer); click(h, '#gok');
+    check('tap-object : bonne réponse au 2e essai → terminée, fausse', cur(h).finished && J(T.geoState('dds').r) === '[0]' && T.geoState('dds').done === 1, J(T.geoState('dds'))); }
+  noErr(h, 'tap-object');
+
+  /* ---------- séries de 6 pour chaque atelier et palier (clavier, pavé, choix, objets) ---------- */
+  for (const [fam, p] of [['pts', 1], ['pts', 2], ['pts', 3], ['pts', 4], ['dds', 1], ['dds', 2], ['dds', 3], ['dds', 4]]) {
+    h = await mk(base({ activity: { days: [], geo: { [fam]: { p, r: [], done: 0 } } } })); T = h.t; await h.go('#/geo/' + fam);
+    const modes = new Set(); let okSeries = true;
+    for (let i = 0; i < 6; i++) { modes.add(cur(h).q.mode); const d0 = T.geoState(fam).done; playQ(h, 'first'); if (T.geoState(fam).done !== d0 + 1 && i < 5) okSeries = false; if (i < 5) click(h, '#gnext'); }
+    const st = T.geoState(fam);
+    check('série ' + fam + ' P' + p + ' (' + [...modes].join('/') + ') : 6 questions, une comptée à la fois, récap', okSeries && !!h.$('#grecap') && (p < 4 ? st.p === p + 1 && /débloqué/.test(h.$('#grecap').textContent) : st.mastered && /ma[iî]tris/i.test(h.$('#grecap').textContent)) && st.done === 6, J(st) + (h.$('#grecap') ? h.$('#grecap').textContent : 'pas de récap'));
+    noErr(h, 'série ' + fam + p);
+  }
+
+  /* ---------- série ratée : « à recommencer » ---------- */
+  h = await mk(); T = h.t; await h.go('#/geo/dds');
+  for (let i = 0; i < 6; i++) { playQ(h, i < 3 ? 'fail' : 'first'); if (i < 5) click(h, '#gnext'); }
+  check('série ratée (3 sur 6) : « à recommencer », palier inchangé, r []', !!h.$('#grecap') && /3 sur 6/.test(h.$('#grecap').textContent) && /recommenc/i.test(h.$('#grecap').textContent) && T.geoState('dds').p === 1 && T.geoState('dds').r.length === 0, h.$('#grecap') && h.$('#grecap').textContent);
+  click(h, '#gagain');
+  check('série ratée : « Rejouer » relance le même palier', cur(h).p === 1 && /Question 1 \/ 6/.test(h.$('#app .atl-series').textContent));
+
+  /* ---------- maîtrise ---------- */
+  h = await mk(base({ activity: { days: [], geo: { pts: { p: 4, r: [1, 1, 1, 1, 1], done: 23 } } } })); T = h.t; await h.go('#/geo/pts');
+  check('reprise d\'une série en cours : chip « Question 6 / 6 »', /Question 6 \/ 6/.test(h.$('#app .atl-series').textContent), h.$('#app .atl-series').textContent);
+  playQ(h, 'first');
+  check('palier 4 validé : « maîtrisé » annoncé, hub « Maîtrisé ✔ »', !!h.$('#grecap') && /maîtris/i.test(h.$('#grecap').textContent) && T.geoState('pts').mastered, h.$('#grecap') && h.$('#grecap').textContent);
+  await h.go('#/geo'); check('hub après maîtrise', /Maîtrisé ✔/.test(h.$('.geo-card[data-fam="pts"] .chip').textContent));
+
+  /* ---------- rejeu et essai libre ---------- */
+  h = await mk(base({ activity: { days: [], geo: { pts: { p: 2, r: [1, 0], done: 8 } } } })); T = h.t;
+  await h.go('#/geo/pts/4');
+  check('essai libre : chip « Essai libre », titre au palier 4', /Essai libre/.test(h.$('#app .atl-series').textContent) && /palier 4/.test(h.$('#app .atl-title').textContent) && cur(h).p === 4 && cur(h).series === false, h.$('#app .atl-series').textContent);
+  const xp0 = T.db.activity.xp, qs0 = T.questState().qs;
+  playQ(h, 'first');
+  { const st = T.geoState('pts');
+    check('essai libre : p, r, m intacts ; done +1 ; XP et objectif du jour comme un rejeu', st.p === 2 && J(st.r) === '[1,0]' && !st.mastered && st.done === 9 && T.questState().qs === qs0 + 1 && T.db.activity.xp >= xp0 + T.XP_GAIN.quizOk && !T.db.activity.geo.pts.m, J(st));
+    check('essai libre : écran de fin « Essai libre du palier 4 : ta progression n’est pas modifiée. »', h.$('#gsum').textContent.indexOf('Essai libre du palier 4 : ta progression n’est pas modifiée.') >= 0, h.$('#gsum').textContent); }
+  click(h, '#gnext'); check('essai libre : on enchaîne sur le même palier 4, compteur local 2 / 6', cur(h).p === 4 && /2 \/ 6/.test(h.$('#app .atl-series').textContent), h.$('#app .atl-series').textContent);
+  for (let i = 0; i < 5; i++) { playQ(h, i % 2 ? 'fail' : 'first'); if (i < 4) click(h, '#gnext'); }
+  check('essai libre : 6 questions → récap sans changer la progression, « Rejouer » garde le palier', !!h.$('#grecap') && /Essai libre du palier 4 : ta progression n’est pas modifiée\./.test(h.$('#grecap').textContent) && T.geoState('pts').p === 2 && J(T.geoState('pts').r) === '[1,0]' && T.geoState('pts').done === 14, h.$('#grecap') && h.$('#grecap').textContent);
+  click(h, '#gagain'); check('essai libre : Rejouer reste au palier 4', cur(h).p === 4 && cur(h).series === false && /1 \/ 6/.test(h.$('#app .atl-series').textContent));
+  await h.go('#/geo/pts/1');
+  check('rejeu d\'un palier inférieur : chip « Rejeu »', /Rejeu/.test(h.$('#app .atl-series').textContent) && cur(h).p === 1 && cur(h).series === false);
+  playQ(h, 'first');
+  check('rejeu : série en cours intacte, done +1, message « Rejeu du palier 1 »', J(T.geoState('pts').r) === '[1,0]' && T.geoState('pts').done === 15 && /Rejeu du palier 1 : ta série en cours n’est pas modifiée\./.test(h.$('#gsum').textContent), h.$('#gsum').textContent);
+  await h.go('#/geo/pts/2');
+  check('palier courant ouvert depuis le hub : c\'est la série (pas un rejeu)', cur(h).series === true && /Question 3 \/ 6/.test(h.$('#app .atl-series').textContent), h.$('#app .atl-series').textContent);
+  noErr(h, 'rejeu / essai libre');
+
+  /* ---------- quitter : rien n'est compté, écouteur retiré ---------- */
+  h = await mk(); T = h.t; await h.go('#/geo/pts');
+  const before = J(T.db.activity.geo), xpB = T.db.activity.xp, qsB = T.questState().qs;
+  answer(h, false); // un essai raté, puis on s'en va
+  check('quitter : écouteur clavier présent pendant la question', h.kd.size >= 1);
+  await h.go('#/geo');
+  check('quitter en cours de question : db.activity.geo, XP et objectif inchangés', J(T.db.activity.geo) === before && T.db.activity.xp === xpB && T.questState().qs === qsB, J(T.db.activity.geo));
+  check('quitter : écouteur clavier retiré, plus de question courante', h.kd.size === 0 && !cur(h), h.kd.size);
+  key(h, 'ArrowRight'); key(h, 'Enter'); key(h, '1');
+  check('après la sortie : les touches ne font rien', J(T.db.activity.geo) === before);
+  await h.go('#/geo/dds/3'); await h.go('#/calcul');
+  check('quitter vers un autre écran : question abandonnée, rien de compté', !cur(h) && J(T.db.activity.geo) === before && h.kd.size === 0);
+  await h.go('#/geo/pts'); await h.go('#/geo/pts/2');
+  check('relancer écrase la question précédente (une seule question vivante)', cur(h).p === 2 && h.kd.size === 1, h.kd.size);
+  noErr(h, 'quitter');
+
+  /* ---------- aucune fuite de la réponse avant la fin (tous les modes, 40 tirages) ---------- */
+  let leak = 0, seen = new Set();
+  for (const [fam, p] of [['pts', 1], ['pts', 2], ['pts', 3], ['pts', 4], ['dds', 1], ['dds', 2], ['dds', 3], ['dds', 4]]) {
+    h = await mk(base({ activity: { days: [], geo: { [fam]: { p, r: [], done: 0 } } } })); T = h.t;
+    for (let i = 0; i < 6; i++) {
+      await h.go('#/geo'); await h.go('#/geo/' + fam + '/' + p); const q = cur(h).q; seen.add(q.mode);
+      const html = h.$('#app').innerHTML, text = h.$('#app').textContent;
+      if (html.indexOf(q.explain) >= 0 || /gfig-sol/.test(html) || /data-(ok|answer|correct)/.test(html)) leak++;
+      if (q.mode === 'pair' && (text.indexOf(q.answer.x + ' ; ' + q.answer.y) >= 0 || text.indexOf('(' + (q.answer.x < 0 ? '−' + (-q.answer.x) : q.answer.x) + ' ; ' + (q.answer.y < 0 ? '−' + (-q.answer.y) : q.answer.y) + ')') >= 0)) leak++;
+      if (q.mode === 'tap-point' && !h.$('#gok').disabled) leak++; // aucun viseur ni coordonnée avant le premier toucher
+      answer(h, false);
+      const m = msgTxt(h), html2 = h.$('#app').innerHTML;
+      if (html2.indexOf(q.explain) >= 0 || /gfig-sol/.test(html2)) leak++;
+      if (q.mode === 'choose' && m.indexOf(String(q.answer)) >= 0 && String(q.answer).length > 2) leak++;
+    }
+  }
+  check('aucune bonne réponse ni explication dans le DOM avant la fin (8 ateliers/paliers × 6 tirages, 1re erreur comprise)', leak === 0 && seen.has('tap-point') && seen.has('pair') && seen.has('choose') && seen.has('tap-object'), 'fuites ' + leak + ' modes ' + [...seen]);
+
+  /* ---------- modes non produits au lot 1 (number, tap-objects) : l'écran les accepte sans casser ---------- */
+  h = await mk(null, { forceQ: true }); T = h.t;
+  h.w.__forceQ = (fam, p) => {
+    if (!h.w.__mode || h.w.__busy) return null;
+    h.w.__busy = true; // genQ est lui-même enveloppé : pas de récursion
+    try { const q = JSON.parse(J(h.t.genQ('dds', 4, () => .3))); q.mode = h.w.__mode; q.answer = h.w.__mode === 'number' ? 40 : q.fig.objs.slice(0, 2).map(o => o.id); delete q.choices; return q; } finally { h.w.__busy = false; }
+  };
+  h.w.__mode = 'tap-objects'; await h.go('#/geo/dds/4');
+  { const q = cur(h).q;
+    check('tap-objects : plusieurs objets sélectionnables (bascule), Valider requis', q.mode === 'tap-objects' && h.$('#gok').disabled && tapObj(h, q.fig.objs[0].id) && tapObj(h, q.fig.objs[1].id) && cur(h).sel.length === 2 && !h.$('#gok').disabled && h.$$('#gfigwrap .gfig-o.sel').length === 2);
+    tapObj(h, q.fig.objs[0].id); check('tap-objects : un second toucher désélectionne', cur(h).sel.length === 1);
+    click(h, '#gok');
+    check('tap-objects : réponse non vérifiable par le moteur → message, rien d\'enregistré, pas de plantage', cur(h).tries === 0 && !cur(h).finished && T.geoState('dds').done === 0 && h.errors.length === 0, h.errors.join('|')); }
+  h.w.__mode = 'number'; await h.go('#/geo/dds/3');
+  check('number : un seul champ et le pavé', cur(h).q.mode === 'number' && !!h.$('.gfld[data-f="n"]') && !h.$('.gfld[data-f="y"]') && !!h.$('.gkey[data-k="minus"]'));
+  typeStr(h, '4'); typeStr(h, '0'); check('number : saisie au pavé', h.$('.gfld[data-f="n"] .v').textContent === '40');
+  noErr(h, 'modes number / tap-objects');
+
+  /* ---------- styles : accessibilité ---------- */
+  const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(m => ({ sel: m[1].trim(), body: m[2] }));
+  const minH = cls => Math.max(0, ...rules.filter(r => r.sel.split(',').some(s => s.trim().endsWith(cls) && /geo-run/.test(s))).map(r => { const m = /min-height:\s*(\d+)px/.exec(r.body); return m ? +m[1] : 0; }));
+  for (const cls of ['.gchoice', '.garrow', '.gkey', '.gfld', '.gbtn']) check('styles : ' + cls + ' ≥ 44 px de haut', minH(cls) >= 44, minH(cls));
+  check('styles : focus visible conservé (aucun outline:none sur l\'écran)', !/\.geo-run[^{]*\{[^}]*outline:\s*none/.test(css) && /button:focus-visible/.test(css));
+  check('styles : prefers-reduced-motion pour les animations de l\'écran', /@media \(prefers-reduced-motion: no-preference\)\s*\{[^@]*\.geo-run/.test(css) || !/\.geo-run[^{]*\{[^}]*animation/.test(css));
+  check('styles : l\'état n\'est pas porté par la couleur seule (marque ✗/✓ ou trait)', /\.gchoice\.ko[^{]*\{[^}]*(border-style|text-decoration|outline)/.test(css) && rd('geoscreen.js').indexOf('✗') >= 0);
+  check('styles : pas de défilement horizontal (largeur max 100 %)', /\.geo-run[^{]*\{[^}]*(max-width:\s*100%|min-width:\s*0)/.test(css));
+  done();
+})();

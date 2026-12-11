@@ -19,7 +19,7 @@ const { make, check, done } = require('./harness');
   check('geoState : famille inconnue lève RangeError', threw);
   threw = false; try { T.geoFinish('xyz', 1, true); } catch (e) { threw = e.name === 'RangeError'; }
   check('geoFinish : famille inconnue lève RangeError', threw);
-  for (const bad of [2, 0, 5, 1.5, '1', NaN]) { threw = false; try { T.geoFinish('pts', bad, true); } catch (e) { threw = e.name === 'RangeError'; } check('geoFinish : palier ' + J(bad) + ' non débloqué lève RangeError', threw); }
+  for (const bad of [0, 5, 1.5, '1', NaN, -1, null]) { threw = false; try { T.geoFinish('pts', bad, true); } catch (e) { threw = e.name === 'RangeError'; } check('geoFinish : palier ' + J(bad) + ' hors 1..4 ou non entier lève RangeError', threw); }
   check('rien touché après les erreurs', J(T.db.activity.geo) === '{}' && T.db.activity.xp === 0);
 
   /* séries de 6, passage à 5 */
@@ -72,6 +72,20 @@ const { make, check, done } = require('./harness');
   check('rejeu raté : r intact, done +1', J(T.geoState('pts').r) === '[1,0]' && T.geoState('pts').done === before.done + 2);
   for (let i = 0; i < 8; i++) T.geoFinish('pts', 1, i % 2 === 0);
   check('rejeu répété ne fait jamais avancer ni échouer la série', J(T.geoState('pts').r) === '[1,0]' && T.geoState('pts').p === 3);
+
+  /* essai libre : un palier au-dessus du palier débloqué est jouable, la progression ne bouge pas */
+  h = mk(); await h.wait(80); T = h.t;
+  play(T, 'dds', [P, P, P, P, P, P]); T.geoFinish('dds', 2, true); T.geoFinish('dds', 2, false); // p 2, r [1,0], done 8
+  { const b = T.geoState('dds'), qsB = T.questState().qs, xpB = T.db.activity.xp;
+    r = T.geoFinish('dds', 4, true); const aft = T.geoState('dds');
+    check('essai libre (p 4 au-dessus de p 2) : pas de RangeError, series continue, p/r/m intacts', r.series === 'continue' && r.p === 2 && J(r.r) === '[1,0]' && aft.p === 2 && J(aft.r) === '[1,0]' && !aft.mastered && T.db.activity.geo.dds.m === undefined, J(r) + J(aft));
+    check('essai libre : done +1, objectif du jour +1, XP si juste', aft.done === b.done + 1 && T.questState().qs === qsB + 1 && T.db.activity.xp >= xpB + T.XP_GAIN.quizOk);
+    T.geoFinish('dds', 3, false);
+    check('essai libre raté : rien d\'autre que done +1', J(T.geoState('dds').r) === '[1,0]' && T.geoState('dds').p === 2 && T.geoState('dds').done === b.done + 2);
+    for (let i = 0; i < 12; i++) T.geoFinish('dds', 4, true);
+    check('essai libre répété : jamais de passage de palier ni de maîtrise, série intacte', T.geoState('dds').p === 2 && !T.geoState('dds').mastered && J(T.geoState('dds').r) === '[1,0]');
+    T.db.activity.geo.dds = { p: 4, r: [], done: 30, m: true }; T.geoFinish('dds', 4, false); T.geoFinish('dds', 1, true);
+    check('déjà maîtrisé : rejeu/essai n\'enlèvent pas m', T.geoState('dds').mastered && T.db.activity.geo.dds.m === true); }
 
   /* comptabilité : une question = un onQuizAnswered */
   h = mk(); await h.wait(80); T = h.t;

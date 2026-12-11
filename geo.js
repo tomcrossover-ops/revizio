@@ -540,12 +540,12 @@ function geoState(fam) {
   const p = Number.isInteger(c.p) ? Math.min(GEO_PALIERS, Math.max(1, c.p)) : 1;
   return { p, r: Array.isArray(c.r) ? c.r.filter(x => x === 0 || x === 1).slice(0, GEO_MAXR) : [], done: Number.isInteger(c.done) && c.done > 0 ? c.done : 0, mastered: p === GEO_PALIERS && c.m === true };
 }
-/* Une question terminée au palier `p` (ok = juste du premier essai). Retourne { series, p, r } avec p/r après coup ;
+/* Une question terminée au palier `p` (ok = juste du premier essai). Tout palier 1..GEO_PALIERS est jouable (au-dessus du palier débloqué : essai libre). Retourne { series, p, r } avec p/r après coup ;
    series : 'continue' | 'passed' (palier suivant débloqué) | 'failed' | 'mastered' (dernier palier validé pour la première fois ; si déjà maîtrisé : 'passed', comme calcFinish). */
 function geoFinish(fam, p, ok) {
   geoCheckFam(fam);
   const cur = geoState(fam);
-  if (!Number.isInteger(p) || p < 1 || p > cur.p) throw new RangeError('Palier non débloqué : ' + p);
+  if (!Number.isInteger(p) || p < 1 || p > GEO_PALIERS) throw new RangeError('Palier hors 1..' + GEO_PALIERS + ' : ' + p); // tout palier 1..4 est jouable : au-dessus du palier débloqué, c'est un « essai libre »
   ok = !!ok;
   onQuizAnswered(ok); markActivity(); // XP quizOk si juste ; l'effort compte pour l'objectif du jour et la série
   if (!db.activity.geo || typeof db.activity.geo !== 'object' || Array.isArray(db.activity.geo)) db.activity.geo = {};
@@ -559,7 +559,7 @@ function geoFinish(fam, p, ok) {
       next.r = [];
       if (good >= GEO_PASS) { if (cur.p >= GEO_PALIERS) { series = cur.mastered ? 'passed' : 'mastered'; next.m = true; } else { series = 'passed'; next.p = cur.p + 1; } } else series = 'failed';
     }
-  } // palier plus bas déjà débloqué : la série n'est pas touchée, seul `done` avance
+  } // palier plus bas (rejeu) ou plus haut (essai libre, p > cur.p) : la série, le palier et `m` ne bougent pas, seul `done` avance
   db.activity.geo[fam] = next;
   save();
   return { series, p: next.p, r: next.r.slice() };
