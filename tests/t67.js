@@ -396,7 +396,7 @@ const css = fs.readFileSync(require('path').join(__dirname, '..', 'styles.css'),
     gb(bn.id).click(); press(hs, bn.expected);
     check('nouvelle valeur juste : le chiffre du haut de la colonne est barré (classe + « barré » pour le lecteur d\'écran), case verte avec ✓', top().classList.contains('struck') && /barré/.test(top().textContent) && top().textContent.replace(/\s*barré/, '').trim() !== '' && gb(bn.id).classList.contains('ok') && gb(bn.id).querySelector('.mk').textContent === '✓');
     check('un seul chiffre barré', q('.cell.given.struck').length === 1);
-    const bt = bts[0]; gb(bt.dataset.id).click(); press(hs, '1');
+    const allCells = g.lines.flatMap(l => l.cells.filter(Boolean)), bt = bts.find(x => { const c = allCells.find(k => k.id === x.dataset.id); return c && c.expected === '1'; }) || bts[0]; gb(bt.dataset.id).click(); press(hs, '1');
     check('« 1 à côté » juste : verte (✓), sans barrer quoi que ce soit', gb(bt.dataset.id).classList.contains('ok') && q('.cell.given.struck').length === 1 && hs.$('#app .cell.active') !== null);
     const html0 = hs.t.gridHtml(run.grid, run, {});
     check('gridHtml pure : déterministe et chiffre barré présent', html0 === hs.t.gridHtml(run.grid, run, {}) && /given[^"]*struck/.test(html0));
