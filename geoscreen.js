@@ -125,12 +125,12 @@ function geoStart(fam, pinned, carry, focus) {
   const sync = () => {
     if (geoCur !== inst) return;
     const ui = { width: FIG_W, sel: inst.sel };
-    if (mode === 'tap-point' && !inst.finished) ui.cursor = inst.cursor;
+    if (mode === 'tap-point' && !inst.finished) { ui.cursor = inst.cursor; ui.cursorLabel = p === 1; } // palier 1 : coordonnées du viseur affichées (aide d'apprentissage) ; paliers 2 à 4 : à lire sur les axes
     if (inst.finished && inst.revealed) { ui.reveal = q.sol; ui.sel = []; }
     $('#gfigwrap').innerHTML = figSvg(q.fig, ui);
     const mg = $('#gmsg'); if (mg && !inst.finished) mg.textContent = inst.msg;
     const ok = $('#gok'); if (ok) ok.disabled = !ready();
-    const cu = $('#gcur'); if (cu) cu.textContent = inst.cursor ? 'Viseur en ' + geoPt(inst.cursor.x, inst.cursor.y) + '. Ajuste, puis valide.' : 'Touche la figure pour placer le viseur.';
+    const cu = $('#gcur'); if (cu) cu.textContent = inst.cursor ? (p === 1 ? 'Viseur en ' + geoPt(inst.cursor.x, inst.cursor.y) + '. Ajuste, puis valide.' : 'Viseur placé. Lis ses coordonnées sur les axes, puis valide.') : 'Touche la figure pour placer le viseur.';
     inst.root.querySelectorAll('.gfld').forEach(b => {
       const f = b.dataset.f, on = inst.field === f, v = inst.ent[f];
       b.querySelector('.v').textContent = v; b.setAttribute('aria-pressed', String(on)); b.classList.toggle('on', on);
@@ -198,7 +198,7 @@ function geoStart(fam, pinned, carry, focus) {
     if (r.ok) { end(inst.tries === 1); return; }
     if (inst.tries >= 2) { inst.revealed = true; end(false); return; }
     if (mode === 'choose') inst.wrong.add(resp);
-    inst.msg = r.msg + ' Essaie encore.';
+    inst.msg = (mode === 'tap-point' && p > 1 ? 'Tu as validé ' + geoPt(resp.x, resp.y) + '. ' : '') + r.msg + ' Essaie encore.'; // palier 2+ : ses coordonnées n'apparaissent qu'après la validation
     sync();
   };
 

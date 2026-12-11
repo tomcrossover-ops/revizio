@@ -1,6 +1,6 @@
 /* Révizio — Atelier de géométrie : rendu SVG des figures (fonctions pures, aucune dépendance à l'état ni au DOM).
    Dépend de core.js (esc), de geo.js (GEO_L, geoNum, geoViewOf, geoObjs).
-   figSvg(fig, ui) → chaîne SVG ; ui = { sel?: id[], cursor?: {x,y}|null, reveal?: sol|null, width?: nombre }.
+   figSvg(fig, ui) → chaîne SVG ; ui = { sel?: id[], cursor?: {x,y}|null, cursorLabel?: boolean (étiquette « (x ; y) » du viseur, fausse par défaut), reveal?: sol|null, width?: nombre }.
    figTouch(fig, svgW, svgH, relX, relY, vbWidth) → { obj?, gx?, gy?, miss } : point d'entrée de l'écran (pixels relatifs au SVG → figHit).
    figLayout(fig, width) / figFromPx(lay, px, py) : passage entre l'espace du SVG (unités du viewBox) et celui de la figure.
    figHit(fig, x, y, pxPerUnit) → { obj?, gx?, gy? } : ce qu'un toucher désigne (x, y en unités de la figure, pxPerUnit = pixels réels par unité).
@@ -147,18 +147,18 @@ function figPillPos(lay, fig, cx, cy, w, h, gap) {
   return { x: best[0], y: best[1] };
 }
 
-/* le viseur : anneau + croix, repères en pointillés jusqu'aux axes, étiquette « (x ; y) » */
-function figCursorSvg(lay, c, fig) {
+/* le viseur : anneau + croix, repères en pointillés jusqu'aux axes, étiquette « (x ; y) » (ui.cursorLabel) */
+function figCursorSvg(lay, c, fig, label) { // label : étiquette « (x ; y) » seulement si demandée (palier 1) : ailleurs, les coordonnées se lisent sur les axes
   const x = Math.min(lay.xmax, Math.max(lay.xmin, Number(c.x))), y = Math.min(lay.ymax, Math.max(lay.ymin, Number(c.y)));
   if (!Number.isFinite(x) || !Number.isFinite(y)) return '';
   const cx = lay.X(x), cy = lay.Y(y), axX = lay.xmin <= 0 && lay.xmax >= 0 ? 0 : lay.xmin, axY = lay.ymin <= 0 && lay.ymax >= 0 ? 0 : lay.ymin;
   const txt = '(' + geoNum(x) + ' ; ' + geoNum(y) + ')', bw = Math.round(txt.length * 8.6 + 18), bh = 26;
-  const pos = figPillPos(lay, fig || {}, cx, cy, bw, bh, 20), bx = pos.x, by = pos.y;
+  const pos = label ? figPillPos(lay, fig || {}, cx, cy, bw, bh, 20) : { x: 0, y: 0 }, bx = pos.x, by = pos.y;
   return `<g class="gfig-cur"><line class="gfig-curg" x1="${figN(cx)}" y1="${figN(cy)}" x2="${figN(cx)}" y2="${figN(lay.Y(axY))}" stroke-width="2" stroke-dasharray="4 4"/>` +
     `<line class="gfig-curg" x1="${figN(cx)}" y1="${figN(cy)}" x2="${figN(lay.X(axX))}" y2="${figN(cy)}" stroke-width="2" stroke-dasharray="4 4"/>` +
     `<circle class="gfig-curr" cx="${figN(cx)}" cy="${figN(cy)}" r="11" stroke-width="3.5"/>` +
     `<line class="gfig-curx" x1="${figN(cx - 16)}" y1="${figN(cy)}" x2="${figN(cx + 16)}" y2="${figN(cy)}" stroke-width="2.5"/><line class="gfig-curx" x1="${figN(cx)}" y1="${figN(cy - 16)}" x2="${figN(cx)}" y2="${figN(cy + 16)}" stroke-width="2.5"/>` +
-    `<rect class="gfig-pill" x="${figN(bx)}" y="${figN(by)}" width="${bw}" height="${bh}" rx="8" stroke-width="2"/><text class="gfig-pillt" x="${figN(bx + bw / 2)}" y="${figN(by + 18)}" text-anchor="middle">${txt}</text></g>`;
+    (label ? `<rect class="gfig-pill" x="${figN(bx)}" y="${figN(by)}" width="${bw}" height="${bh}" rx="8" stroke-width="2"/><text class="gfig-pillt" x="${figN(bx + bw / 2)}" y="${figN(by + 18)}" text-anchor="middle">${txt}</text>` : '') + '</g>';
 }
 
 /* la solution (après le second échec) : tout ce qui est ajouté porte la classe `gfig-sol` ; rien d'autre ne change dans le SVG */
@@ -201,7 +201,7 @@ function figSvg(fig, ui) {
   const objs = us.filter(u => !sel.has(u.o.id)).concat(us.filter(u => sel.has(u.o.id))).map(u => figObjSvg(lay, u, sel.has(u.o.id))).join(''); // les sélectionnés par-dessus
   const marks = pts.map(p => `<circle class="gfig-pt" cx="${figN(lay.X(p.x))}" cy="${figN(lay.Y(p.y))}" r="4.5"/>`).join('');
   const labels = pts.filter(geoDirOk).map(p => `<text class="gfig-lbl" x="${figN(lay.X(p.x + p.lx * GEO_L.off / 100))}" y="${figN(lay.Y(p.y + p.ly * GEO_L.off / 100))}" font-size="${fs}" text-anchor="middle" dominant-baseline="central">${esc(p.label)}</text>`).join('');
-  const cur = ui.cursor && lay.grid ? figCursorSvg(lay, ui.cursor, fig) : '';
+  const cur = ui.cursor && lay.grid ? figCursorSvg(lay, ui.cursor, fig, ui.cursorLabel === true) : '';
   const hitO = us.map(u => { const e = figEnds(lay, u); return figLine('gfig-hito', e.p, e.q, FIG_HIT.width, ` data-obj="${esc(u.o.id)}" stroke-linecap="round"`); }).join('');
   let hitG = '';
   if (lay.grid) for (let i = lay.xmin; i <= lay.xmax; i++) for (let j = lay.ymin; j <= lay.ymax; j++) {

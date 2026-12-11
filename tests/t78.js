@@ -42,6 +42,7 @@ const css = rd('styles.css');
   };
   const typeStr = (h, s) => { for (const ch of s) { if (ch === '-') click(h, '.gkey[data-k="minus"]'); else click(h, '.gkey[data-k="' + ch + '"]'); } };
   const setPair = (h, x, y) => { click(h, '.gfld[data-f="x"]'); typeStr(h, String(x)); click(h, '.gfld[data-f="y"]'); typeStr(h, String(y)); };
+  const other0 = (a, g) => a.y < g.ymax ? a.y + 1 : a.y - 1;
   const shifts = (v, lo, hi) => [v + 1, v - 1, v + 2, v - 2].filter(w => w >= lo && w <= hi); // valeurs fausses possibles dans le repère
   /* réponse (bonne ou fausse) donnée par l'interface, selon le mode */
   const clearFld = (h, f) => { click(h, '.gfld[data-f="' + f + '"]'); for (let i = 0; i < 4; i++) click(h, '.gkey[data-k="back"]'); };
@@ -67,7 +68,7 @@ const css = rd('styles.css');
   { const ix = rd('index.html'), sw = rd('sw.js');
     check('index.html : geoscreen.js après geofig.js, avant app.js', ix.indexOf('src="geoscreen.js"') > ix.indexOf('src="geofig.js"') && ix.indexOf('src="app.js"') > ix.indexOf('src="geoscreen.js"'));
     check('sw.js : ASSETS contient geoscreen.js après geofig.js', sw.indexOf("'geoscreen.js'") > sw.indexOf("'geofig.js'") && sw.indexOf("'geoscreen.js'") < sw.indexOf("'app.js'"));
-    check('version intacte (3.42)', /APP_VERSION = '3\.42'/.test(rd('core.js')) && /VERSION = '3\.42'/.test(sw)); }
+    check('version 3.42.1', /APP_VERSION = '3\.42\.1'/.test(rd('core.js')) && /VERSION = '3\.42\.1'/.test(sw)); }
 
   /* ---------- hub et routes ---------- */
   await h.go('#/geo');
@@ -269,6 +270,39 @@ const css = rd('styles.css');
     tapObj(h, q.answer); click(h, '#gok');
     check('tap-object : bonne réponse au 2e essai → terminée, fausse', cur(h).finished && J(T.geoState('dds').r) === '[0]' && T.geoState('dds').done === 1, J(T.geoState('dds'))); }
   noErr(h, 'tap-object');
+
+  /* ---------- viseur : coordonnées affichées au palier 1 seulement ---------- */
+  for (const pal of [1, 2, 3, 4]) {
+    h = await mk(base({ activity: { days: [], geo: { pts: { p: pal, r: [], done: 0 } } } })); T = h.t;
+    check('tirage tap-point au palier ' + pal, await playMode(h, 'pts', pal, 'tap-point'));
+    const g = cur(h).q.fig.grid, sg = n => (n < 0 ? '(?:−|-)' : '') + Math.abs(n), numRe = (x, y) => new RegExp('\\(\\s*' + sg(x) + '\\s*;\\s*' + sg(y) + '\\s*\\)');
+    const coordsAnywhere = (x, y) => { const root = h.$('#app'), attrs = [...root.querySelectorAll('*')].flatMap(el => [...el.attributes].filter(a => /^(aria-|title$)/.test(a.name)).map(a => a.value)); return numRe(x, y).test(root.innerHTML.replace(cur(h).q.prompt, '')) || attrs.some(v => numRe(x, y).test(v)); };
+    const seq = [['touch', 2, 3], ['right'], ['up'], ['left'], ['down'], ['key', 'ArrowRight'], ['touch', g.xmax, g.ymin], ['touch', g.xmin, g.ymax]];
+    let shown = 0, hidden = 0, bad = [];
+    for (const st of seq) {
+      if (st[0] === 'touch') tapGrid(h, Math.min(st[1], g.xmax), Math.min(st[2], g.ymax)); else if (st[0] === 'key') key(h, st[1]); else click(h, '.garrow[data-d="' + st[0] + '"]');
+      const c = cur(h).cursor; if (!c) { bad.push('pas de viseur'); continue; }
+      const inSvg = !!h.$('#gfigwrap .gfig-pillt'), inTxt = numRe(c.x, c.y).test(h.$('#gcur').textContent), any = coordsAnywhere(c.x, c.y);
+      if (pal === 1) { if (inSvg && inTxt && any) shown++; else bad.push('P1 : coordonnées absentes ' + J(c)); }
+      else { if (!inSvg && !inTxt && !any) hidden++; else bad.push('P' + pal + ' : coordonnées visibles ' + J(c) + (inSvg ? ' svg' : '') + (inTxt ? ' texte' : '') + (any ? ' html' : '')); }
+      if (!h.$('#gfigwrap .gfig-curr') || !h.$('#gfigwrap .gfig-curx') || !h.$('#gfigwrap .gfig-curg')) bad.push('anneau/croix/pointillés manquants');
+    }
+    check('P' + pal + ' : coordonnées du viseur ' + (pal === 1 ? 'affichées (texte + pastille)' : 'jamais affichées (SVG, texte, aria, title, HTML complet) après chaque déplacement'), bad.length === 0 && (pal === 1 ? shown : hidden) === seq.length, bad.slice(0, 3).join(' | '));
+    if (pal > 1) {
+      check('P' + pal + ' : texte neutre sous le viseur', h.$('#gcur').textContent === 'Viseur placé. Lis ses coordonnées sur les axes, puis valide.', h.$('#gcur').textContent);
+      check('P' + pal + ' : #gcur et #glive sans annonce live ni coordonnées ; flèches et zone de message sans chiffres', !h.$('#gcur').hasAttribute('aria-live') && !h.$('#gcur').getAttribute('role') && !/\d/.test(h.$('#glive').textContent) && h.$$('.garrow').every(b => !/\d/.test(b.getAttribute('aria-label')) && !b.title) && !/\d/.test(h.$('#gmsg').textContent), h.$('#gmsg').textContent);
+      /* les erreurs nommées se déclenchent toujours, et les coordonnées validées n'apparaissent qu'après la validation */
+      const a = cur(h).q.answer, sw = { x: a.y, y: a.x };
+      if (a.x !== a.y && sw.x >= g.xmin && sw.x <= g.xmax && sw.y >= g.ymin && sw.y <= g.ymax) {
+        tapGrid(h, sw.x, sw.y);
+        check('P' + pal + ' : avant validation, les coordonnées du viseur ne sont nulle part', !coordsAnywhere(sw.x, sw.y) && !numRe(sw.x, sw.y).test(msgTxt(h)));
+        click(h, '#gok');
+        check('P' + pal + ' : erreur nommée « abscisse/ordonnée inversées » toujours déclenchée, coordonnées validées rappelées après validation', cur(h).tries === 1 && msgTxt(h).indexOf(h.t.GEO_MSG['swap-xy']) >= 0 && numRe(sw.x, sw.y).test(msgTxt(h)) && /Tu as validé/.test(msgTxt(h)), msgTxt(h));
+        check('P' + pal + ' : le retour ne donne pas la bonne réponse', !numRe(a.x, a.y).test(msgTxt(h)));
+      } else { tapGrid(h, a.x, other0(a, g)); click(h, '#gok'); check('P' + pal + ' : erreur nommée après validation', cur(h).tries === 1 && /Tu as validé/.test(msgTxt(h)) && msgTxt(h).length > 40, msgTxt(h)); }
+    }
+    noErr(h, 'viseur P' + pal);
+  }
 
   /* ---------- clavier : Entrée depuis l'élément focalisé, première flèche, focus, double-tap ---------- */
   const keyOn = (h, el, k) => el.dispatchEvent(new h.w.KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
