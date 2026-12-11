@@ -1,6 +1,7 @@
 /* Révizio — Atelier de géométrie : rendu SVG des figures (fonctions pures, aucune dépendance à l'état ni au DOM).
    Dépend de core.js (esc), de geo.js (GEO_L, geoNum, geoViewOf, geoObjs).
    figSvg(fig, ui) → chaîne SVG ; ui = { sel?: id[], cursor?: {x,y}|null, reveal?: sol|null, width?: nombre }.
+   figTouch(fig, svgW, svgH, relX, relY, vbWidth) → { obj?, gx?, gy?, miss } : point d'entrée de l'écran (pixels relatifs au SVG → figHit).
    figLayout(fig, width) / figFromPx(lay, px, py) : passage entre l'espace du SVG (unités du viewBox) et celui de la figure.
    figHit(fig, x, y, pxPerUnit) → { obj?, gx?, gy? } : ce qu'un toucher désigne (x, y en unités de la figure, pxPerUnit = pixels réels par unité).
 
@@ -10,8 +11,8 @@
    - Un toucher est résolu par la DISTANCE EXACTE au trait (figHit), jamais par l'ordre du DOM. Les zones `data-obj` (≥ 44 unités de large) déclarent
      ce qui est touchable mais sont en `pointer-events: none` (styles.css) : l'écran écoute le SVG, convertit le toucher (figFromPx) et appelle figHit.
      Un toucher sur le marqueur d'un point partagé par plusieurs objets, ou à égale distance de deux traits, ne désigne aucun objet.
-   - Les zones `data-gx`/`data-gy` partagent le repère en cases centrées sur les intersections : le toucher désigne toujours l'intersection la plus proche
-     (donc des cases de la taille d'une unité, non de 44 px : le viseur et ses flèches garantissent la précision). */
+   - Les zones `data-gx`/`data-gy` partagent le repère en cases entières centrées sur les intersections (le pourtour déborde d'une demi-case dans les marges, comme figHit) :
+     le toucher désigne toujours l'intersection la plus proche (donc des cases de la taille d'une unité, non de 44 px : le viseur et ses flèches garantissent la précision). */
 'use strict';
 
 const FIG_W = 358, FIG_WMIN = 240, FIG_WMAX = 390; // 358 = 390 − 2 × 16 px de marge de la page
@@ -19,6 +20,8 @@ const FIG_UMAX = 48; // pixels maxi par unité (repère 0–6)
 const FIG_HIT = { zone: 22, shared: 14, tie: 1.5, width: 48 }; // px : demi-largeur de la zone tactile d'un trait ; rayon du marqueur partagé ; écart d'ambiguïté ; largeur déclarée (≥ 44 même réduite de 8 % sur un petit écran)
 const FIG_MARGIN = { grid: { l: 30, r: 26, t: 24, b: 28 }, view: { l: 8, r: 8, t: 8, b: 8 } };
 
+/* Aucun ordre d'entrée ne doit sortir dans le SVG (le moteur range les points [origine, passage, leurre…]) : points triés par nom, objets par identifiant */
+const figCmp = (a, b) => { a = String(a); b = String(b); return a.localeCompare(b, 'fr', { numeric: true }) || (a < b ? -1 : a > b ? 1 : 0); };
 const figN = v => { const s = Math.round(v * 100) / 100; return String(s === 0 ? 0 : s); }; // jamais « -0 »
 const figClampW = w => { const n = Number(w); return Number.isFinite(n) ? Math.min(FIG_WMAX, Math.max(FIG_WMIN, n)) : FIG_W; };
 
@@ -65,6 +68,17 @@ function figHit(fig, x, y, pxPerUnit) {
   const near = us.map(u => ({ id: u.o.id, d: figDist(u, P) * ppu })).filter(c => c.d <= FIG_HIT.zone).sort((a, b) => a.d - b.d || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   if (near.length && (near.length === 1 || near[1].d - near[0].d >= FIG_HIT.tie)) out.obj = near[0].id; // deux traits à égale distance : aucun
   return out;
+}
+
+/* toucher en pixels RELATIFS AU SVG (clientX − rect.left, clientY − rect.top) ; svgW × svgH = taille affichée du SVG ; vbWidth = largeur du viewBox demandée à figSvg
+   (ui.width, 358 par défaut). L'échelle est celle de preserveAspectRatio « meet » (le plus petit rapport, contenu centré). → { obj?, gx?, gy?, miss } ; miss = rien de touché. */
+function figTouch(fig, svgW, svgH, relX, relY, vbWidth) {
+  const miss = { miss: true };
+  if (!fig || ![svgW, svgH, relX, relY].every(Number.isFinite) || svgW <= 0 || svgH <= 0) return miss;
+  const lay = figLayout(fig, vbWidth), s = Math.min(svgW / lay.W, svgH / lay.H), px = (relX - (svgW - lay.W * s) / 2) / s, py = (relY - (svgH - lay.H * s) / 2) / s;
+  if (px < 0 || py < 0 || px > lay.W || py > lay.H) return miss;
+  const f = figFromPx(lay, px, py), hit = figHit(fig, f.x, f.y, lay.u * s);
+  return Object.assign({}, hit, { miss: hit.obj === undefined && hit.gx === undefined });
 }
 
 /* ---------- Dessin ---------- */
@@ -129,12 +143,13 @@ function figCursorSvg(lay, c) {
 /* la solution (après le second échec) : tout ce qui est ajouté porte la classe `gfig-sol` ; rien d'autre ne change dans le SVG */
 function figRevealSvg(lay, fig, rev) {
   const under = [], over = [], us = geoObjs(fig);
-  (Array.isArray(rev.objs) ? rev.objs : []).forEach(id => {
+  (Array.isArray(rev.objs) ? [...rev.objs].sort(figCmp) : []).forEach(id => {
     const u = us.find(v => v.o.id === id); if (!u) return;
     const e = figEnds(lay, u);
-    under.push(figLine('gfig-sol gfig-solh', e.p, e.q, 17), figLine('gfig-sol gfig-sold', e.p, e.q, 3, ' stroke-dasharray="1 7"'));
+    under.push(figLine('gfig-sol gfig-solh', e.p, e.q, 17));
+    over.push(figLine('gfig-sol gfig-sold', e.p, e.q, 5, ' stroke-dasharray="0.1 9"')); // pointillés ronds PAR-DESSUS le trait (couleur de la carte)
   });
-  (Array.isArray(rev.points) ? rev.points : []).forEach(p => {
+  (Array.isArray(rev.points) ? [...rev.points].sort((a, b) => (a && b ? a.x - b.x || a.y - b.y : 0)) : []).forEach(p => {
     if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.y)) return;
     const cx = lay.X(p.x), cy = lay.Y(p.y), axX = lay.xmin <= 0 && lay.xmax >= 0 ? 0 : lay.xmin, axY = lay.ymin <= 0 && lay.ymax >= 0 ? 0 : lay.ymin;
     if (lay.grid) over.push(`<line class="gfig-sol gfig-solg" x1="${figN(cx)}" y1="${figN(cy)}" x2="${figN(cx)}" y2="${figN(lay.Y(axY))}" stroke-width="2" stroke-dasharray="2 5"/>`,
@@ -149,7 +164,7 @@ function figRevealSvg(lay, fig, rev) {
 }
 
 function figAria(fig, lay) {
-  const names = (Array.isArray(fig.points) ? fig.points : []).map(p => p && p.label).filter(Boolean);
+  const names = (Array.isArray(fig.points) ? fig.points : []).map(p => p && p.label).filter(Boolean).map(String).sort(figCmp); // triés : l'ordre du moteur trahirait l'origine d'une demi-droite
   const ctx = lay.grid ? 'Repère gradué : l’axe horizontal, celui des abscisses, va de ' + geoNum(lay.xmin) + ' à ' + geoNum(lay.xmax) + ', l’axe vertical, celui des ordonnées, va de ' + geoNum(lay.ymin) + ' à ' + geoNum(lay.ymax) + '.' : 'Figure sans repère.';
   return ctx + (names.length ? ' Points : ' + names.join(', ') + '.' : '');
 }
@@ -157,8 +172,8 @@ function figAria(fig, lay) {
 function figSvg(fig, ui) {
   ui = ui || {};
   if (!fig || typeof fig !== 'object') return '';
-  const lay = figLayout(fig, ui.width), us = geoObjs(fig), sel = new Set(Array.isArray(ui.sel) ? ui.sel : []);
-  const pts = (Array.isArray(fig.points) ? fig.points : []).filter(p => p && Number.isFinite(p.x) && Number.isFinite(p.y));
+  const lay = figLayout(fig, ui.width), us = geoObjs(fig).sort((a, b) => figCmp(a.o.id, b.o.id)), sel = new Set(Array.isArray(ui.sel) ? ui.sel : []);
+  const pts = (Array.isArray(fig.points) ? fig.points : []).filter(p => p && Number.isFinite(p.x) && Number.isFinite(p.y)).sort((a, b) => figCmp(a.label, b.label) || figCmp(a.id, b.id));
   const fs = Math.max(13, Math.min(20, Math.floor(lay.u * .5)));
   const rev = ui.reveal && typeof ui.reveal === 'object' ? figRevealSvg(lay, fig, ui.reveal) : null;
   const frame = lay.grid ? '' : `<rect class="gfig-frame" x="${figN(lay.ox)}" y="${figN(lay.oy)}" width="${figN(lay.pw)}" height="${figN(lay.ph)}" rx="6"/>`;
@@ -169,7 +184,7 @@ function figSvg(fig, ui) {
   const hitO = us.map(u => { const e = figEnds(lay, u); return figLine('gfig-hito', e.p, e.q, FIG_HIT.width, ` data-obj="${esc(u.o.id)}" stroke-linecap="round"`); }).join('');
   let hitG = '';
   if (lay.grid) for (let i = lay.xmin; i <= lay.xmax; i++) for (let j = lay.ymin; j <= lay.ymax; j++) {
-    const x0 = Math.max(lay.ox, lay.X(i) - lay.u / 2), x1 = Math.min(lay.ox + lay.pw, lay.X(i) + lay.u / 2), y0 = Math.max(lay.oy, lay.Y(j) - lay.u / 2), y1 = Math.min(lay.oy + lay.ph, lay.Y(j) + lay.u / 2);
+    const x0 = lay.X(i) - lay.u / 2, x1 = lay.X(i) + lay.u / 2, y0 = lay.Y(j) - lay.u / 2, y1 = lay.Y(j) + lay.u / 2; // cases entières, y compris sur le pourtour (dans les marges) : même règle que figHit (demi-case au-delà du repère)
     hitG += `<rect class="gfig-hitg" data-gx="${i}" data-gy="${j}" x="${figN(x0)}" y="${figN(y0)}" width="${figN(x1 - x0)}" height="${figN(y1 - y0)}"/>`;
   }
   return `<svg xmlns="http://www.w3.org/2000/svg" class="gfig" role="img" aria-label="${esc(figAria(fig, lay))}" viewBox="0 0 ${figN(lay.W)} ${figN(lay.H)}" data-u="${figN(lay.u)}">` +

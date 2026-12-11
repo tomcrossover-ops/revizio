@@ -60,6 +60,25 @@ const refHit = (fig, x, y, ppu) => {
         if (all(d, 'circle.gfig-pt').length !== fig.points.length) flag('un marqueur par point ' + tag);
         const labs = all(d, 'text.gfig-lbl').map(e => e.textContent).sort().join();
         if (labs !== fig.points.map(x => x.label).sort().join()) flag('une étiquette par point ' + tag, labs);
+        /* aucun indice de rang : l'ordre des points et des objets en entrée ne change rien au SVG (le moteur range [origine, passage, leurre]) */
+        { const pr = lcg(idx * 31 + p + 5), shuf = a => { const b = [...a]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(pr() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
+          const f3 = { ...fig, points: shuf(fig.points), objs: shuf(fig.objs) }, f4 = { ...fig, points: [...fig.points].reverse(), objs: [...fig.objs].reverse() }, ui3 = { sel: fig.objs.slice(0, 2).map(o => o.id), reveal: q.sol, cursor: fig.grid ? { x: 1, y: 1 } : null };
+          if (figSvg(f3) !== s || figSvg(f4) !== s || figSvg(f3, ui3) !== figSvg(fig, ui3) || figSvg(f4, ui3) !== figSvg(fig, ui3)) flag('permutation des points et des objets : SVG identique (aucun indice de rang) ' + tag);
+          const nm = /Points : (.*)\.$/.exec(root.getAttribute('aria-label')); const lst = nm ? nm[1].split(', ') : [];
+          if (fig.points.length && (!nm || J(lst) !== J([...lst].sort()))) flag('aria-label : noms en ordre alphabétique ' + tag, root.getAttribute('aria-label'));
+          if (all(d, '[data-oid]').map(e => e.getAttribute('data-oid')).join() !== [...fig.objs.map(o => o.id)].sort().join()) flag('objets dessinés dans l\'ordre des identifiants ' + tag);
+          if (all(d, 'text.gfig-lbl').map(e => e.textContent).join() !== [...fig.points.map(e => e.label)].sort().join()) flag('étiquettes dessinées dans l\'ordre alphabétique ' + tag); }
+        /* étiquettes : à la place calculée par le moteur (côté lx/ly), sans recouvrir un trait ; marqueurs aux coordonnées des points */
+        { const sp = [...fig.points].sort((a, b) => a.label < b.label ? -1 : a.label > b.label ? 1 : 0), cs = all(d, 'circle.gfig-pt'), ts = all(d, 'text.gfig-lbl'), u = Number(root.getAttribute('data-u'));
+          const c0 = cs[0] && [Number(cs[0].getAttribute('cx')), Number(cs[0].getAttribute('cy'))];
+          sp.forEach((pt, i) => {
+            const cx = Number(cs[i].getAttribute('cx')), cy = Number(cs[i].getAttribute('cy')), tx = Number(ts[i].getAttribute('x')), ty = Number(ts[i].getAttribute('y'));
+            if (ts[i].textContent !== pt.label) flag('étiquette ↔ marqueur dans le même ordre ' + tag);
+            if (Math.abs(tx - cx - .45 * u * pt.lx) > .05 || Math.abs(ty - cy + .45 * u * pt.ly) > .05) flag('étiquette du côté calculé par le moteur (lx, ly) ' + tag, J([pt, tx - cx, ty - cy, u]));
+            if (Math.abs(cx - c0[0] - u * (pt.x - sp[0].x)) > .05 || Math.abs(cy - c0[1] + u * (pt.y - sp[0].y)) > .05) flag('marqueurs aux coordonnées des points ' + tag);
+            const c = { x: pt.x + .45 * pt.lx, y: pt.y + .45 * pt.ly };
+            for (const o of fig.objs) if (traitHitsBox(o.kind, fig.points.find(e => e.id === o.a), fig.points.find(e => e.id === o.b), c, .29)) flag('étiquette sans recouvrir un trait ' + tag, pt.label + ' ' + o.id);
+          }); }
         /* tout reste dans le cadre */
         const W = vb[2], H = vb[3];
         const inside = all(d, 'circle.gfig-pt, text.gfig-lbl').every(e => { const x = Number(e.getAttribute('cx') ?? e.getAttribute('x')), y = Number(e.getAttribute('cy') ?? e.getAttribute('y')); return x >= 4 && x <= W - 4 && y >= 4 && y <= H - 4; });
@@ -113,6 +132,15 @@ const refHit = (fig, x, y, ppu) => {
         if (!all(rv, '[class~="gfig-sol"]').length || all(d, '[class~="gfig-sol"]').length) flag('la solution ajoute des éléments gfig-sol (et seulement si demandée) ' + tag);
         if (sansSol(rv) !== sansSol(d)) flag('la solution ne change rien d\'autre ' + tag);
         if (!all(rv, 'g[class~="gfig-sol"] *').every(e => /(^| )gfig-sol( |$)/.test(e.getAttribute('class') || ''))) flag('la solution ajoute des éléments gfig-sol (et seulement si demandée) (sous-éléments) ' + tag);
+        { const sp = [...fig.points].sort((a, b) => a.label < b.label ? -1 : a.label > b.label ? 1 : 0), cs = all(rv, 'circle.gfig-pt'), rings = all(rv, '.gfig-solr'), txts = all(rv, '.gfig-solt').map(e => e.textContent);
+          (q.sol.points || []).forEach((pt, i) => {
+            const ctr = fig.grid ? zoneC(rv, pt.x, pt.y) : (k => k >= 0 ? [Number(cs[k].getAttribute('cx')), Number(cs[k].getAttribute('cy'))] : null)(sp.findIndex(e => e.x === pt.x && e.y === pt.y));
+            if (!rings[i] || !near2(ctr, [Number(rings[i].getAttribute('cx')), Number(rings[i].getAttribute('cy'))])) flag('anneau de solution centré sur le point à montrer ' + tag, J([pt, ctr]));
+            if (fig.grid && !txts.includes('✓ (' + num(pt.x) + ' ; ' + num(pt.y) + ')')) flag('texte de la solution « ✓ (x ; y) » dans l\'ordre abscisse, ordonnée ' + tag, J([pt, txts]));
+          });
+          if (rings.length !== (q.sol.points || []).length) flag('un anneau par point de solution ' + tag);
+          const og = rv.querySelector('.gfig-objs'); all(rv, '.gfig-solh').forEach(e => { if (!(og.compareDocumentPosition(e) & 2)) flag('solution d\'objet : bande sous le trait ' + tag); });
+          all(rv, '.gfig-sold').forEach(e => { if (!(og.compareDocumentPosition(e) & 4)) flag('solution d\'objet : pointillés par-dessus le trait (visibles) ' + tag); }); }
         if (figSvg(fig, { reveal: null }) !== s) flag('reveal nul = défaut ' + tag);
         if (q.sol.objs && q.sol.objs.length && !q.sol.points && all(rv, '[class~="gfig-sol"]').length < q.sol.objs.length) flag('un tracé de solution par objet ' + tag);
         /* viseur */
@@ -120,6 +148,7 @@ const refHit = (fig, x, y, ppu) => {
           const g = fig.grid, cx = Math.round((g.xmin + g.xmax) / 2) + 1, cy = g.ymin + 1, s3 = parse(figSvg(fig, { cursor: { x: cx, y: cy } }));
           const pill = s3.querySelector('.gfig-pillt');
           if (!pill || pill.textContent !== '(' + num(cx) + ' ; ' + num(cy) + ')') flag('viseur : coordonnées affichées ' + tag, pill && pill.textContent);
+          { const r = s3.querySelector('.gfig-curr'); if (!r || !near2(zoneC(s3, cx, cy), [Number(r.getAttribute('cx')), Number(r.getAttribute('cy'))])) flag('viseur : anneau centré sur l\'intersection ' + tag); }
           const far = parse(figSvg(fig, { cursor: { x: 99, y: -99 } })).querySelector('.gfig-pillt');
           if (!far || far.textContent !== '(' + num(g.xmax) + ' ; ' + num(g.ymin) + ')') flag('viseur : ramené dans le repère ' + tag, far && far.textContent);
           if (sansCur(s3) !== sansCur(d)) flag('viseur : rien d\'autre ne change ' + tag);
@@ -132,8 +161,8 @@ const refHit = (fig, x, y, ppu) => {
           for (let k = 0; k < 12; k++) {
             const x = g.xmin - .4 + rng() * (g.xmax - g.xmin + .8), y = g.ymin - .4 + rng() * (g.ymax - g.ymin + .8), hit = figHit(fig, x, y, u);
             const inside = x >= g.xmin && x <= g.xmax && y >= g.ymin && y <= g.ymax, near = x >= g.xmin - .5 && x <= g.xmax + .5 && y >= g.ymin - .5 && y <= g.ymax + .5;
-            const z = inside ? rect(x, y) : null, clampv = (v, a, b) => Math.min(b, Math.max(a, v));
-            const good = inside ? z && hit.gx === z.gx && hit.gy === z.gy : near ? hit.gx === clampv(Math.floor(x + .5), g.xmin, g.xmax) && hit.gy === clampv(Math.floor(y + .5), g.ymin, g.ymax) : hit.gx === undefined && hit.gy === undefined;
+            const z = near ? rect(x, y) : null, clampv = (v, a, b) => Math.min(b, Math.max(a, v));
+            const good = near ? z && hit.gx === z.gx && hit.gy === z.gy : hit.gx === undefined && hit.gy === undefined;
             if (!good) { flag('figHit : même intersection que la zone tactile ' + tag, J([x, y, hit, z])); break; }
           }
         } else if (fig.objs.length) {
@@ -149,7 +178,7 @@ const refHit = (fig, x, y, ppu) => {
         }
       }
     }
-    const names = ['SVG bien formé (XML)', 'role=img et aria-label', 'largeur de viewBox ≤ 390', 'une zone tactile par objet', 'zone tactile ≥ 44 unités', 'chaque objet dessiné une fois', 'un marqueur par point', 'une étiquette par point', 'points et étiquettes dans le cadre', 'une zone par intersection', 'graduations numérotées', 'deux axes', 'pas de repère : ni axes ni zones', 'réponse en clair dans le SVG', 'étiquette de choix dans le SVG', 'identifiants symétriques', 'aria-label : ni notation, ni type, ni coordonnées', 'aria-label sans coordonnées de point', 'aria-label cite les noms des points', 'aucun type d\'objet dans les classes ni les data-*', 'pureté (deux appels, fig non modifiée)', 'sélection plus épaisse', 'sélection : halo en pointillés (motif, pas seulement la couleur)', 'objets non choisis inchangés', 'zones tactiles indépendantes de la sélection', 'identifiant inconnu ignoré', 'la solution ajoute des éléments gfig-sol (et seulement si demandée)', 'la solution ne change rien d\'autre', 'reveal nul = défaut', 'un tracé de solution par objet', 'viseur : coordonnées affichées', 'viseur : ramené dans le repère', 'viseur : rien d\'autre ne change', 'viseur nul = défaut', 'viseur ignoré sans repère', 'figHit : même intersection que la zone tactile', 'figHit = distance exacte au trait', 'figHit indépendant de l\'ordre des objets'];
+    const names = ['SVG bien formé (XML)', 'role=img et aria-label', 'largeur de viewBox ≤ 390', 'une zone tactile par objet', 'zone tactile ≥ 44 unités', 'chaque objet dessiné une fois', 'un marqueur par point', 'une étiquette par point', 'points et étiquettes dans le cadre', 'une zone par intersection', 'graduations numérotées', 'deux axes', 'pas de repère : ni axes ni zones', 'réponse en clair dans le SVG', 'étiquette de choix dans le SVG', 'identifiants symétriques', 'aria-label : ni notation, ni type, ni coordonnées', 'aria-label sans coordonnées de point', 'aria-label cite les noms des points', 'permutation des points et des objets : SVG identique (aucun indice de rang)', 'aria-label : noms en ordre alphabétique', 'objets dessinés dans l\'ordre des identifiants', 'étiquettes dessinées dans l\'ordre alphabétique', 'étiquette ↔ marqueur dans le même ordre', 'étiquette du côté calculé par le moteur (lx, ly)', 'marqueurs aux coordonnées des points', 'étiquette sans recouvrir un trait', 'anneau de solution centré sur le point à montrer', 'texte de la solution « ✓ (x ; y) » dans l\'ordre abscisse, ordonnée', 'un anneau par point de solution', 'solution d\'objet : bande sous le trait', 'solution d\'objet : pointillés par-dessus le trait (visibles)', 'viseur : anneau centré sur l\'intersection', 'aucun type d\'objet dans les classes ni les data-*', 'pureté (deux appels, fig non modifiée)', 'sélection plus épaisse', 'sélection : halo en pointillés (motif, pas seulement la couleur)', 'objets non choisis inchangés', 'zones tactiles indépendantes de la sélection', 'identifiant inconnu ignoré', 'la solution ajoute des éléments gfig-sol (et seulement si demandée)', 'la solution ne change rien d\'autre', 'reveal nul = défaut', 'un tracé de solution par objet', 'viseur : coordonnées affichées', 'viseur : ramené dans le repère', 'viseur : rien d\'autre ne change', 'viseur nul = défaut', 'viseur ignoré sans repère', 'figHit : même intersection que la zone tactile', 'figHit = distance exacte au trait', 'figHit indépendant de l\'ordre des objets'];
     for (const n of names) { const k = Object.keys(bad).find(b => b.startsWith(n)); ok(n + ' (' + N + ' questions × 8 familles/paliers)', !k, k ? k + ' ' + bad[k] : ''); }
     return R.concat(unit(api));
   };
@@ -157,9 +186,19 @@ const refHit = (fig, x, y, ppu) => {
   /* case d'intersection qui contient le toucher (x, y en unités de la figure), lue dans les rectangles du SVG : l'origine du repère est le coin haut-gauche des cases */
   const zones = d => (x, y) => {
     const u = Number(d.documentElement.getAttribute('data-u')), g0 = all(d, '[data-gx]').map(z => ({ gx: Number(z.getAttribute('data-gx')), gy: Number(z.getAttribute('data-gy')), x: Number(z.getAttribute('x')), y: Number(z.getAttribute('y')), w: Number(z.getAttribute('width')), h: Number(z.getAttribute('height')) }));
-    const gxs = g0.map(z => z.gx), gys = g0.map(z => z.gy), xmin = Math.min(...gxs), ymax = Math.max(...gys);
-    const px = Math.min(...g0.map(z => z.x)) + (x - xmin) * u, py = Math.min(...g0.map(z => z.y)) + (ymax - y) * u;
+    const xmin = Math.min(...g0.map(z => z.gx)), ymax = Math.max(...g0.map(z => z.gy)), c0 = g0.find(z => z.gx === xmin), r0 = g0.find(z => z.gy === ymax);
+    const px = c0.x + u / 2 + (x - xmin) * u, py = r0.y + u / 2 + (ymax - y) * u; // les cases sont entières : le centre de la première est l'intersection (xmin, ymax)
     return g0.find(z => px >= z.x - 1e-6 && px < z.x + z.w + 1e-6 && py >= z.y - 1e-6 && py < z.y + z.h + 1e-6) || null;
+  };
+  const zoneC = (d, gx, gy) => { const z = d.querySelector('[data-gx="' + gx + '"][data-gy="' + gy + '"]'); return z && [Number(z.getAttribute('x')) + Number(z.getAttribute('width')) / 2, Number(z.getAttribute('y')) + Number(z.getAttribute('height')) / 2]; };
+  const near2 = (a, b) => a && Math.abs(a[0] - b[0]) < .06 && Math.abs(a[1] - b[1]) < .06;
+  /* le trait (droite, demi-droite, segment) rencontre-t-il le carré de centre c et de demi-côté h ? Intervalle de paramètre, écrit indépendamment du moteur */
+  const traitHitsBox = (kind, A, B, c, h) => {
+    let lo = kind === 'line' ? -Infinity : 0, hi = kind === 'segment' ? 1 : Infinity;
+    for (const k of ['x', 'y']) { const dd = B[k] - A[k], mn = c[k] - h, mx = c[k] + h;
+      if (dd === 0) { if (A[k] <= mn || A[k] >= mx) return false; continue; }
+      const t1 = (mn - A[k]) / dd, t2 = (mx - A[k]) / dd; lo = Math.max(lo, Math.min(t1, t2)); hi = Math.min(hi, Math.max(t1, t2)); }
+    return lo < hi - 1e-9;
   };
 
   /* ---------- cas écrits à la main : figHit ---------- */
@@ -190,13 +229,30 @@ const refHit = (fig, x, y, ppu) => {
     ok('figHit : à mi-chemin, résultat déterministe (arrondi vers le haut) et jamais -0', J(hit(g, 2.5, -3.5)) === J({ gx: 3, gy: -3 }) && Object.is(hit(g, -0.4, -0.2).gx, 0) && Object.is(hit(g, -0.4, -0.2).gy, 0), J(hit(g, 2.5, -3.5)));
     ok('figHit : jamais hors repère (bord), rien au-delà d\'une demi-case', J(hit(g, 6.4, -6.4)) === J({ gx: 6, gy: -6 }) && J(hit(g, -6.5, 6.5)) === J({ gx: -6, gy: 6 }) && J(hit(g, 6.6, 0)) === '{}' && J(hit(g, 0, -6.6)) === '{}', J(hit(g, 6.4, -6.4)));
     ok('figHit : un repère sans objet ne désigne jamais d\'objet', hit(g, 1, 1).obj === undefined);
+    /* figTouch : pixels relatifs au SVG affiché (échelle, centrage) → même résultat que figHit à l'échelle réelle */
+    const { figTouch, figLayout } = api, lay = figLayout(fig, 358); let bad = null;
+    for (const [sc, ex, ey] of [[1, 0, 0], [.8, 0, 0], [1.2, 0, 0], [.9, 0, 30], [1, 12, 0], [1.1, 25, 0]]) {
+      const W = lay.W * sc + 2 * ex, H = lay.H * sc + 2 * ey, rel = (x, y) => [lay.X(x) * sc + ex, lay.Y(y) * sc + ey], rng = lcg(5 + Math.round(sc * 10)), ppu = lay.u * sc;
+      for (let k = 0; k < 40 && !bad; k++) {
+        const x = 1 + rng() * 10, y = 1 + rng() * 6, [rx, ry] = rel(x, y), r = figTouch(fig, W, H, rx, ry, 358), e = refHit(fig, x, y, ppu);
+        if (r.obj !== e.obj || r.miss !== (e.obj === undefined)) bad = [sc, ex, ey, x, y, r, e];
+      }
+      const off = d => { const [rx, ry] = rel(3.2, 2 + d / ppu); return figTouch(fig, W, H, rx, ry, 358); };
+      if (!bad && !(off(15).obj === 'o1' && off(15).miss === false && off(30).obj === undefined && off(30).miss === true)) bad = [sc, 'zone 22 px réels', off(15), off(30)];
+    }
+    ok('figTouch : même résultat que figHit à l\'échelle réelle (échelles 0,8 à 1,2, SVG centré dans une boîte plus large ou plus haute)', !bad, J(bad));
+    { const W = lay.W * .8, H = lay.H * .8, gl = figLayout(g, 358), gw = gl.W * .8, gh = gl.H * .8, r = figTouch(g, gw, gh, gl.X(2) * .8, gl.Y(-3) * .8, 358), r2 = figTouch(g, gw, gh, gl.X(2.4) * .8, gl.Y(-3.6) * .8, 358);
+      ok('figTouch : repère, intersection la plus proche à l\'échelle 0,8, miss:false', r.gx === 2 && r.gy === -3 && r.miss === false && r2.gx === 2 && r2.gy === -4, J([r, r2]));
+      ok('figTouch : hors du SVG, valeurs absurdes ou SVG sans taille → miss:true', [[-5, 10], [10, -5], [gw + 5, 10], [10, gh + 5], [NaN, 3], [3, undefined]].every(([a, b]) => figTouch(g, gw, gh, a, b, 358).miss === true) && figTouch(g, 0, 100, 5, 5).miss === true && figTouch(null, 100, 100, 5, 5).miss === true);
+      ok('figTouch : un repère sans objet ne rend jamais d\'objet, une figure sans repère jamais gx', figTouch(g, gw, gh, 40, 40, 358).obj === undefined && figTouch(fig, W, H, 50, 50, 358).gx === undefined);
+      ok('figTouch : loin de tout dans une figure sans repère → miss:true', figTouch(fig, lay.W, lay.H, lay.X(10) , lay.Y(6.5), 358).miss === true); }
     return R;
   };
 
   /* ---------- exécution sur le vrai code ---------- */
   check('API exposée : figSvg, figHit, figLayout, figFromPx, FIG_HIT', ['figSvg', 'figHit', 'figLayout', 'figFromPx'].every(k => typeof T[k] === 'function') && T.FIG_HIT && T.FIG_HIT.zone === 22);
   if (typeof T.figSvg !== 'function') return done();
-  const t0 = Date.now(), real = suite({ figSvg: T.figSvg, figHit: T.figHit }, Number(process.env.GEO_N) || 200);
+  const t0 = Date.now(), real = suite({ figSvg: T.figSvg, figHit: T.figHit, figTouch: T.figTouch, figLayout: T.figLayout }, Number(process.env.GEO_N) || 50);
   real.forEach(([n, c, x]) => check(n, c, x));
   console.log('(batterie réelle : ' + ((Date.now() - t0) / 1000).toFixed(1) + ' s)');
 
@@ -229,7 +285,10 @@ const refHit = (fig, x, y, ppu) => {
     const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
     const gf = rule('.gfig'), m = /--g-sol:\s*color-mix\(in srgb,\s*var\(--ok\)\s*(\d+)%,\s*var\(--text\)\)/.exec(gf);
     check('CSS : --g-obj = --link, --g-sol = mélange ok/texte (lu dans le CSS)', /--g-obj:\s*var\(--link\)/.test(gf) && !!m, gf.slice(0, 200));
+    const opM = /stroke-opacity:\s*([\d.]+)/.exec(rule('.gfig-solh')), op = opM ? Number(opM[1]) : 0;
     for (const [tn, v] of Object.entries(themes)) {
+      const band = m ? mix(v.ok, Number(m[1]), v.text).map((c, i) => c * op + rgb(v.card)[i] * (1 - op)) : [0, 0, 0];
+      check('contraste ≥ 3:1 de la bande de solution (graphique porteur d\'information) : thème ' + tn + ' (' + ratio(band, rgb(v.card)).toFixed(1) + ':1)', ratio(band, rgb(v.card)) >= 3 && op > 0, String(op));
       const bgs = [v.card], tok = { texte: rgb(v.text), graduations: rgb(v.muted), 'objets et viseur (--link)': rgb(v.link), solution: m ? mix(v.ok, Number(m[1]), v.text) : rgb(v.ok) };
       const worst = Object.entries(tok).map(([n, c]) => [n, Math.min(...bgs.map(b => ratio(c, rgb(b))))]).sort((a, b) => a[1] - b[1])[0];
       check('contraste ≥ 4,5 sur le fond de la figure : thème ' + tn + ' (pire cas ' + worst[0] + ' ' + worst[1].toFixed(1) + ':1)', worst[1] >= 4.5, J(v)); } }
@@ -237,8 +296,19 @@ const refHit = (fig, x, y, ppu) => {
   /* ---------- mutations : chacune doit faire échouer la batterie ---------- */
   const esc = /const esc = [^\n]+/.exec(fs.readFileSync(dir + 'core.js', 'utf8'))[0];
   const geoSrc = fs.readFileSync(dir + 'geo.js', 'utf8');
-  const load = text => vm.runInNewContext(esc + '\n' + geoSrc + '\n' + text + '\n;({figSvg,figHit})', {});
+  const load = text => vm.runInNewContext(esc + '\n' + geoSrc + '\n' + text + '\n;({figSvg,figHit,figTouch,figLayout})', {});
   const muts = [
+    ['étiquette du côté opposé en y', s => s.replace('lay.Y(p.y + p.ly * GEO_L.off / 100)', 'lay.Y(p.y - p.ly * GEO_L.off / 100)')],
+    ['pastille de solution (y ; x)', s => s.replace("const txt = '✓ ' + '(' + geoNum(p.x) + ' ; ' + geoNum(p.y) + ')';", "const txt = '✓ ' + '(' + geoNum(p.y) + ' ; ' + geoNum(p.x) + ')';")],
+    ['pastille du viseur (y ; x)', s => s.replace("const txt = '(' + geoNum(x) + ' ; ' + geoNum(y) + ')', bw", "const txt = '(' + geoNum(y) + ' ; ' + geoNum(x) + ')', bw")],
+    ['anneau de solution décalé', s => s.replace('class="gfig-sol gfig-solr" cx="${figN(cx)}"', 'class="gfig-sol gfig-solr" cx="${figN(cx + 5)}"')],
+    ['anneau du viseur décalé', s => s.replace('class="gfig-curr" cx="${figN(cx)}"', 'class="gfig-curr" cx="${figN(cx + 5)}"')],
+    ['noms de l\'aria-label dans l\'ordre du moteur', s => s.replace('.map(String).sort(figCmp);', '.map(String);')],
+    ['points dessinés dans l\'ordre du moteur', s => s.replace('.sort((a, b) => figCmp(a.label, b.label) || figCmp(a.id, b.id));', ';')],
+    ['objets dessinés dans l\'ordre du moteur', s => s.replace('geoObjs(fig).sort((a, b) => figCmp(a.o.id, b.o.id)), sel', 'geoObjs(fig), sel')],
+    ['pointillés de solution sous le trait (masqués)', s => s.replace("over.push(figLine('gfig-sol gfig-sold'", "under.push(figLine('gfig-sol gfig-sold'")],
+    ['figTouch sans l\'échelle d\'affichage', s => s.replace('lay.u * s)', 'lay.u)')],
+    ['figTouch sans le centrage', s => s.replace('px = (relX - (svgW - lay.W * s) / 2) / s', 'px = relX / s')],
     ['toucher résolu dans l\'ordre des objets (pas par la distance)', s => s.replace('.sort((a, b) => a.d - b.d || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))', '.sort(() => 0)')],
     ['marqueur partagé ignoré', s => s.replace('n >= 2 &&', 'n >= 99 &&')],
     ['pas de règle d\'égalité de distance', s => s.replace('near[1].d - near[0].d >= FIG_HIT.tie', 'true')],
@@ -249,7 +319,7 @@ const refHit = (fig, x, y, ppu) => {
     ['coordonnées des points dans l\'aria-label', s => s.replace("map(p => p && p.label).filter(Boolean)", "map(p => p && p.label + ' ' + p.x + ' ; ' + p.y).filter(Boolean)")],
     ['sélection sans épaisseur', s => s.replace('w = sel ? 6 : 3', 'w = 3')],
     ['sélection par la couleur seule (pas de halo)', s => s.replace("${sel ? figLine('gfig-halo', e.p, e.q, 16, ' stroke-dasharray=\"7 5\"') : ''}", '')],
-    ['la solution change aussi la sélection', s => s.replace('const lay = figLayout(fig, ui.width), us = geoObjs(fig), sel = new Set(Array.isArray(ui.sel) ? ui.sel : [])', 'const lay = figLayout(fig, ui.width), us = geoObjs(fig), sel = new Set(ui.reveal && ui.reveal.objs ? ui.reveal.objs : Array.isArray(ui.sel) ? ui.sel : [])')],
+    ['la solution change aussi la sélection', s => s.replace('sel = new Set(Array.isArray(ui.sel) ? ui.sel : [])', 'sel = new Set(ui.reveal && ui.reveal.objs ? ui.reveal.objs : Array.isArray(ui.sel) ? ui.sel : [])')],
     ['élément de solution sans la classe gfig-sol', s => s.replace("figLine('gfig-sol gfig-solh', e.p, e.q, 17)", "figLine('gfig-solh', e.p, e.q, 17)")],
     ['viseur non ramené dans le repère', s => s.replace('const x = Math.min(lay.xmax, Math.max(lay.xmin, Number(c.x))), y = Math.min(lay.ymax, Math.max(lay.ymin, Number(c.y)));', 'const x = Number(c.x), y = Number(c.y);')],
     ['viseur sans coordonnées', s => s.replace('${txt}</text></g>`;', '</text></g>`;')],

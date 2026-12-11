@@ -671,7 +671,7 @@ html .cgrid button.cell.link0 { color: var(--muted); }
 /* fin Atelier de calcul */
 /* ---------- Atelier de géométrie : figures SVG (3.42) ----------
    Couleurs = variables du thème ; contraste ≥ 4,5:1 sur --card dans les 4 thèmes (mesuré dans t77). États jamais portés par la couleur seule :
-   sélection = trait plus épais + halo en pointillés ; solution = trait plein large + pointillés ronds + anneau en tirets ; viseur = anneau plein + croix + repères. */
+   sélection = trait plus épais + halo en pointillés ; solution = bande pleine large sous le trait + pointillés ronds (couleur de la carte) par-dessus + anneau en tirets ; viseur = anneau plein + croix + repères. */
 .gfigwrap { margin: 8px 0; padding: 4px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); }
 .gfig { --g-obj: var(--link); --g-sol: color-mix(in srgb, var(--ok) 60%, var(--text)); display: block; width: 100%; max-width: 390px; height: auto; margin: 0 auto; touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
 .gfig-frame { fill: none; stroke: var(--line); stroke-width: 1.5; }
@@ -691,8 +691,8 @@ html .cgrid button.cell.link0 { color: var(--muted); }
 .gfig-pill, .gfig-solp { fill: var(--card); stroke: var(--g-obj); }
 .gfig-solp { stroke: var(--g-sol); }
 .gfig-pillt, .gfig-solt { fill: var(--text); font-size: 14px; font-weight: 800; font-variant-numeric: tabular-nums; }
-.gfig-solh { stroke: var(--g-sol); stroke-opacity: .45; fill: none; stroke-linecap: butt; }
-.gfig-sold { stroke: var(--g-sol); fill: none; stroke-linecap: round; }
+.gfig-solh { stroke: var(--g-sol); stroke-opacity: .7; fill: none; stroke-linecap: butt; }
+.gfig-sold { stroke: var(--card); fill: none; stroke-linecap: round; }
 .gfig-solg { stroke: var(--g-sol); fill: none; stroke-linecap: round; }
 .gfig-solr { stroke: var(--g-sol); fill: none; }
 .gfig-sold2 { fill: var(--g-sol); }
