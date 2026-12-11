@@ -42,6 +42,9 @@ const GEO_MSG = {
   'wrong-through': 'Cette demi-droite commence bien au bon point, mais elle ne passe pas par le point demandé.',
   'wrong-object': 'Ce n’est pas la bonne demi-droite : relis la consigne, l’origine d’abord, puis le point par lequel elle passe.',
   'wrong-choice': 'Ce n’est pas la bonne réponse : relis la figure et la question.',
+  /* par : replis propres au repère sans nombres et aux droites (ni origine, ni abscisse) */
+  'wrong-line': 'Ce n’est pas la bonne droite : compare sa direction à celle de la droite de référence, carreau par carreau.',
+  'wrong-node': 'Ce n’est pas le point demandé : regarde où se croisent exactement les deux droites nommées.',
   /* par : jamais la bonne valeur ; X-for-T = X choisi à la place de T (le message ne parle que de X) */
   'same-line': 'Cette droite est la droite de référence : cherche une autre droite.',
   'obj-perp-for-par': 'Cette droite coupe la droite de référence en formant un angle droit : elle lui est perpendiculaire, elle n’est pas parallèle.',
@@ -657,7 +660,7 @@ function geoBuildPar(spec) {
       alt['near-node'] = near;
     }
     return { family: 'par', p, prompt: 'Touche le point d’intersection de ' + tg(i) + ' et ' + tg(j) + '.', mode: 'tap-point', fig, answer, alt,
-      explain: 'Le point d’intersection de ' + tg(i) + ' et ' + tg(j) + ' est le seul point qui est sur les deux droites à la fois' + (answer ? ' : ici, il est en ' + geoPt(answer.x, answer.y) + '.' : '.'), sol: { points: answer ? [answer] : [], objs: [oid(i), oid(j)] } };
+      explain: 'Le point d’intersection de ' + tg(i) + ' et ' + tg(j) + ' est le seul point qui est sur les deux droites à la fois' + (answer ? ' : c’est le point où elles se croisent.' : '.'), sol: { points: answer ? [answer] : [], objs: [oid(i), oid(j)] } };
   }
   if (sub === 'rel') {
     const fig = geoParFig(L), truth = geoParRel(vec(0), vec(1)), ids = ['par', 'perp', 'sec'];
@@ -690,7 +693,7 @@ function geoBuildPar(spec) {
   const fig = geoParFig(L), I = geoIsect(L[0], L[1]), yes = !!I && I.int && geoOnLineR(L[2], I), truth = yes ? 'yes' : 'no';
   return { family: 'par', p, prompt: 'Ces trois droites sont-elles concourantes ?', mode: 'choose', fig, choices: [{ id: 'yes', label: 'oui' }, { id: 'no', label: 'non' }], answer: truth,
     alt: yes ? { 'no-for-yes': ['no'] } : { 'yes-for-no': ['yes'] },
-    explain: yes ? 'Les trois droites passent par le même point ' + geoPt(I.x, I.y) + ' : elles sont concourantes.' : 'Les droites (d) et (e) se coupent en un point, mais (f) ne passe pas par ce point : les trois droites ne sont pas concourantes.',
+    explain: yes ? 'Les trois droites passent par le même point : elles sont concourantes.' : 'Les droites (d) et (e) se coupent en un point, mais (f) ne passe pas par ce point : les trois droites ne sont pas concourantes.',
     sol: yes ? { points: [{ x: I.x, y: I.y }] } : { objs: [oid(0), oid(1), oid(2)] } };
 }
 
@@ -786,6 +789,8 @@ function geoSpecWhich(rng) {
   const T = geoTriDefs(rng); if (!T) return null;
   const V = [T.I, T.J, T.K], A = geoPickOf(rng, V), order = geoShuffle(rng, [0, 1, 2]), lines = geoAnchorAll(order.map(i => T.defs[i]), V, rng);
   if (!lines) return null;
+  const off = lines.filter(l => !geoOnLine(l, A)); // la droite qui ne passe pas par A en est à au moins 1,5 unité (comme les sommets de « conc »)
+  if (off.length !== 1 || !geoFarFrom(off[0], A)) return null;
   lines.forEach((l, i) => { l.tag = GEO_TAGS[i]; });
   return { p: 3, sub: 'which', A: { x: A.x, y: A.y }, lines, perm: geoShuffle(rng, [0, 1, 2]) };
 }
@@ -875,7 +880,7 @@ function geoOkPar(q) {
     const A = vis[0], ch = q.choices;
     if (q.mode !== 'choose' || L.length !== 3 || tagged.length !== 3 || vis.length !== 1 || !A || A.id !== 'A' || fig.marks.length || !Array.isArray(ch) || ch.length !== 3 || geoHasConcurrent(L)) return false;
     const on = L.filter(l => geoOnLine(l, A));
-    if (on.length !== 2) return false;
+    if (on.length !== 2 || !geoFarFrom(L.find(l => !on.includes(l)), A)) return false;
     const pid = (a, b) => a.tag[1] + b.tag[1], pairs = [[L.find(l => l.tag === '(d)'), L.find(l => l.tag === '(e)')], [L.find(l => l.tag === '(d)'), L.find(l => l.tag === '(f)')], [L.find(l => l.tag === '(e)'), L.find(l => l.tag === '(f)')]];
     if (pairs.some(pr => !pr[0] || !pr[1])) return false;
     const good = pairs.filter(pr => on.includes(pr[0]) && on.includes(pr[1]));
@@ -914,7 +919,8 @@ function geoCheckPoint(q, resp) {
   }
   if (resp.x === q.answer.x && resp.y === q.answer.y) return { ok: true };
   for (const code of Object.keys(q.alt)) if (q.alt[code].some(v => v.x === resp.x && v.y === resp.y)) return { ok: false, code, msg: GEO_MSG[code] };
-  return { ok: false, code: 'wrong-point', msg: GEO_MSG['wrong-point'] };
+  const wp = q.family === 'par' ? 'wrong-node' : 'wrong-point';
+  return { ok: false, code: wp, msg: GEO_MSG[wp] };
 }
 /* choose / tap-object : la réponse est l'id d'un choix (choose) ou d'un objet (tap-object) ; un id inconnu est une erreur de programmation (RangeError) */
 function geoCheckPick(q, resp) {
@@ -922,7 +928,7 @@ function geoCheckPick(q, resp) {
   if (typeof resp !== 'string' || !ids.includes(resp)) throw new RangeError('Réponse hors des choix');
   if (resp === q.answer) return { ok: true };
   for (const code of Object.keys(q.alt)) if (q.alt[code].includes(resp)) return { ok: false, code, msg: GEO_MSG[code] };
-  const code = q.mode === 'choose' ? 'wrong-choice' : 'wrong-object';
+  const code = q.mode === 'choose' ? 'wrong-choice' : q.family === 'par' ? 'wrong-line' : 'wrong-object';
   return { ok: false, code, msg: GEO_MSG[code] };
 }
 const GEO_CHECK = { 'tap-point': geoCheckPoint, pair: geoCheckPoint, choose: geoCheckPick, 'tap-object': geoCheckPick };

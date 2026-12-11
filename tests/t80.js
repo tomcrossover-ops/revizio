@@ -27,7 +27,7 @@ const inG = (x, y) => x >= 0 && x <= 10 && y >= 0 && y <= 10;
 const DIRS = [[1, 1], [1, -1], [1, 2], [1, -2], [1, 3], [1, -3], [2, 1], [2, -1], [2, 3], [2, -3], [3, 1], [3, -1], [3, 2], [3, -2]];
 const NAME = { par: 'parall', perp: 'perpendic', sec: 'sécant' }; // radicaux
 const REL_LABEL = { par: 'parallèles', perp: 'perpendiculaires', sec: 'sécantes, non perpendiculaires' };
-const PAR_CODES = ['same-line', 'obj-perp-for-par', 'obj-par-for-perp', 'near-par', 'near-perp', 'other-intersection', 'near-node', 'par-for-perp', 'par-for-sec', 'perp-for-par', 'perp-for-sec', 'sec-for-par', 'sec-for-perp', 'unknown-for-par', 'unknown-for-perp', 'one-line-through', 'no-for-yes', 'yes-for-no'];
+const PAR_CODES = ['same-line', 'obj-perp-for-par', 'obj-par-for-perp', 'near-par', 'near-perp', 'wrong-line', 'wrong-node', 'other-intersection', 'near-node', 'par-for-perp', 'par-for-sec', 'perp-for-par', 'perp-for-sec', 'sec-for-par', 'sec-for-perp', 'unknown-for-par', 'unknown-for-perp', 'one-line-through', 'no-for-yes', 'yes-for-no'];
 
 function suite(api, N, N4 = N) {
   const fails = new Map(); const bad = (n, d = '') => { if (!fails.has(n)) fails.set(n, String(d).slice(0, 300)); };
@@ -39,6 +39,7 @@ function suite(api, N, N4 = N) {
     const m = typeof msg === 'string' ? msg : '';
     ok('message : texte non vide', m.length > 0, t);
     ok('message : aucun chiffre', !/\d/.test(m), t + ' ' + m);
+    ok('message : ni demi-droite, ni origine, ni abscisse, ni ordonnée (repère sans nombres)', !/demi-droite|origine|abscisse|ordonn/i.test(m), t + ' ' + m);
     ok('message : aucune parenthèse, aucun crochet (jamais une notation)', !/[()[\]]/.test(m), t + ' ' + m);
     ok('message : aucune lettre majuscule isolée', !/\b[A-Z]\b/.test(m), t + ' ' + m);
     ok('message : ni « oui » ni « non »', !/\b(oui|non)\b/i.test(m), t + ' ' + m);
@@ -108,8 +109,8 @@ function suite(api, N, N4 = N) {
         if (l.id === q.answer) return null;
         if (l === ref) return 'same-line';
         const r = rel(ref.d, l.d), a = acute(ref.d, l.d);
-        if (want === 'par') return r === 'perp' ? 'obj-perp-for-par' : r === 'sec' && a >= 10 && a <= 25 ? 'near-par' : 'wrong-object';
-        return r === 'par' ? 'obj-par-for-perp' : r === 'sec' && 90 - a >= 10 && 90 - a <= 25 ? 'near-perp' : 'wrong-object';
+        if (want === 'par') return r === 'perp' ? 'obj-perp-for-par' : r === 'sec' && a >= 10 && a <= 25 ? 'near-par' : 'wrong-line';
+        return r === 'par' ? 'obj-par-for-perp' : r === 'sec' && 90 - a >= 10 && 90 - a <= 25 ? 'near-perp' : 'wrong-line';
       };
       fo.forEach(o => {
         const l = L.find(x => x.id === o.id), e = exp(l), r = checkQ(q, o.id);
@@ -117,7 +118,7 @@ function suite(api, N, N4 = N) {
         const a = l === ref ? 0 : acute(ref.d, l.d), border = [10, 25, 65, 80].some(b => Math.abs(a - b) < 0.05);
         if (border) return;
         ok('touch : code d’erreur ' + e, r.ok === false && r.code === e && r.msg === GEO_MSG[e], t + ' obtenu ' + r.code + ' attendu ' + e);
-        if (e !== 'wrong-object') { mark(e); msgOk(GEO_MSG[e], 'GEO_MSG ' + e); } else mark('wrong-object');
+        mark(e); msgOk(GEO_MSG[e], 'GEO_MSG ' + e);
       });
       ok('touch : alt = exactement les erreurs nommées', Object.entries(q.alt).every(([c, a]) => Array.isArray(a) && a.every(id => { const l = L.find(x => x.id === id); return l && exp(l) === c; })), t);
       ok('touch : id inconnu → RangeError', rangeErr(() => checkQ(q, 'zz')) && rangeErr(() => checkQ(q, 3)), t);
@@ -134,7 +135,7 @@ function suite(api, N, N4 = N) {
       let nOK = 0;
       for (let x = 0; x <= 10; x++) for (let y = 0; y <= 10; y++) {
         const r = checkQ(q, { x, y }), isA = x === I.x && y === I.y, other = (x === J.x && y === J.y) || (x === K.x && y === K.y), near = !isA && !other && Math.max(Math.abs(x - I.x), Math.abs(y - I.y)) <= 1;
-        const e = isA ? null : other ? 'other-intersection' : near ? 'near-node' : 'wrong-point';
+        const e = isA ? null : other ? 'other-intersection' : near ? 'near-node' : 'wrong-node';
         if (e === null) { nOK++; ok('point : le bon nœud est accepté', r.ok === true, t); } else { ok('point : code ' + e + ' en ' + x + ',' + y, r.ok === false && r.code === e && r.msg === GEO_MSG[e], t + ' obtenu ' + r.code); mark(e); }
       }
       ok('point : un seul nœud correct sur 121', nOK === 1, t);
@@ -149,19 +150,20 @@ function suite(api, N, N4 = N) {
       ok('rel : trois choix exacts', q.choices.length === 3 && ['par', 'perp', 'sec'].every(i => q.choices.filter(c => c.id === i && c.label === REL_LABEL[i]).length === 1), t);
       ok('rel : réponse', q.answer === truth, t);
       ok('rel : sol', same(q.sol, { objs: [A.id, B.id] }), t);
-      pos('rel', ids.indexOf(truth)); acc.truth.rel = acc.truth.rel || {}; acc.truth.rel[truth] = (acc.truth.rel[truth] || 0) + 1;
+      pos('rel', ids.indexOf(truth)); acc.perm.rel = acc.perm.rel || {}; acc.perm.rel[ids.join()] = (acc.perm.rel[ids.join()] || 0) + 1; acc.truth.rel = acc.truth.rel || {}; acc.truth.rel[truth] = (acc.truth.rel[truth] || 0) + 1;
     } else if (V === 'which') {
       const A = vis[0];
       ok('which : un point visible A, trois droites étiquetées, aucun codage', A && L.length === 3 && L.every(l => l.tag) && vis.length === 1 && fig.marks.length === 0, t);
       if (!A) return null;
       const on = L.filter(l => onL(l, A)), off = L.filter(l => !onL(l, A));
       ok('which : A sur exactement deux droites, à au moins une unité de la troisième', on.length === 2 && off.length === 1 && distToLine(off[0], A) >= 1, t);
+      ok('which : la droite qui ne passe pas par A en est à au moins 1,5 unité', distToLine(off[0], A) >= 1.5, t);
       ok('which : A est un nœud entier dans le repère, jamais sur un ancrage', Number.isInteger(A.x) && Number.isInteger(A.y) && inG(A.x, A.y) && hid.every(h => h.x !== A.x || h.y !== A.y), t);
       ok('which : les trois sommets du triangle sont entiers', (() => { const s = [meet(L[0], L[1]), meet(L[0], L[2]), meet(L[1], L[2])]; return s.every(x => x && x.int && inG(x.x, x.y)); })(), t);
       const pairs = [['(d)', '(e)'], ['(d)', '(f)'], ['(e)', '(f)']], good = pairs.filter(pr => on.includes(byTag(pr[0])) && on.includes(byTag(pr[1])));
       ok('which : trois choix (les trois paires), une seule bonne', q.choices.length === 3 && pairs.every(pr => q.choices.filter(c => c.id === pr[0][1] + pr[1][1] && c.label === pr[0] + ' et ' + pr[1]).length === 1) && good.length === 1 && q.answer === good[0][0][1] + good[0][1][1], t);
       ok('which : sol = les deux droites', same(q.sol, { objs: on.map(l => l.id) }) || same(q.sol, { objs: on.map(l => l.id).reverse() }), t);
-      pos('which', ids.indexOf(q.answer)); acc.excl[off[0].tag] = (acc.excl[off[0].tag] || 0) + 1;
+      pos('which', ids.indexOf(q.answer)); acc.perm.which = acc.perm.which || {}; acc.perm.which[ids.join()] = (acc.perm.which[ids.join()] || 0) + 1; acc.excl[off[0].tag] = (acc.excl[off[0].tag] || 0) + 1;
       ids.forEach(id => { const r = checkQ(q, id); if (id === q.answer) ok('which : la bonne paire est acceptée', r.ok, t); else { ok('which : code one-line-through', r.ok === false && r.code === 'one-line-through' && r.msg === GEO_MSG['one-line-through'], t); mark('one-line-through'); } });
     } else if (/^deduce-/.test(V)) {
       const d = byTag('(d)'), e = byTag('(e)'), f = byTag('(f)'), m = /^deduce-(par|perp)(par|perp)$/.exec(V);
@@ -191,6 +193,20 @@ function suite(api, N, N4 = N) {
       acc.truth.conc = acc.truth.conc || {}; acc.truth.conc[truth] = (acc.truth.conc[truth] || 0) + 1;
     }
 
+    /* explications : recalcul indépendant, sans coordonnées (repère sans nombres) */
+    const ex = q.explain, wordsOf = v => [v.x ? 'avance de ' + Math.abs(v.x) + ' carreau' + (Math.abs(v.x) > 1 ? 'x' : '') + ' vers la droite' : '', v.y ? (v.y > 0 ? 'monte de ' : 'descend de ') + Math.abs(v.y) + ' carreau' + (Math.abs(v.y) > 1 ? 'x' : '') : ''].filter(Boolean).join(' et ');
+    const nrm = v => { const g = gcd(v.x, v.y), w = { x: v.x / g, y: v.y / g }; return w.x < 0 || (w.x === 0 && w.y < 0) ? { x: -w.x, y: -w.y } : w; };
+    ok('explication : aucune coordonnée (x ; y)', !/\(\s*[−-]?\d+\s*;\s*[−-]?\d+\s*\)/.test(ex), t + ' ' + ex);
+    if (/^touch-/.test(V)) {
+      const ref = byTag('(d)'), nv = nrm(ref.d), axis = nv.x === 0 || nv.y === 0, pv = nrm({ x: -nv.y, y: nv.x });
+      if (V === 'touch-par') ok('explication touch-par : parallèles, même direction' + (axis ? ', orientation' : ', mouvement de (d)'), /parallèles/.test(ex) && (axis ? ex.includes(nv.y === 0 ? 'horizontale' : 'verticale') : ex.includes('(d) ' + wordsOf(nv) + ' ') && !/perpendiculaire/.test(ex)), t + ' ' + ex);
+      else ok('explication touch-perp : perpendiculaires, ' + (axis ? 'orientation inverse' : 'mouvement de (d) puis de la perpendiculaire'), /perpendiculaires/.test(ex) && (axis ? ex.includes(nv.y === 0 ? 'horizontale' : 'verticale') && ex.includes('une perpendiculaire est ' + (nv.y === 0 ? 'verticale' : 'horizontale')) : ex.includes('(d) ' + wordsOf(nv) + ' ') && ex.endsWith(wordsOf(pv) + '.')), t + ' ' + ex);
+    } else if (V === 'point') ok('explication point : les deux droites nommées', q.prompt.match(/de (\(.\)) et (\(.\))\./).slice(1).every(x => ex.includes(x)) && /se croisent/.test(ex), t + ' ' + ex);
+    else if (V === 'rel') ok('explication rel : la relation vraie', ex.includes(truth === 'par' ? 'elles sont parallèles' : truth === 'perp' ? 'elles sont perpendiculaires' : 'sécantes, non perpendiculaires'), t + ' ' + ex);
+    else if (V === 'which') { const on2 = L.filter(l => onL(l, vis[0])), off2 = L.find(l => !on2.includes(l)); ok('explication which : les deux droites par A, la troisième exclue', ex.includes('sur ' + on2[0].tag + ' et sur ' + on2[1].tag) && ex.includes('La droite ' + off2.tag + ' ne passe pas'), t + ' ' + ex); }
+    else if (/^deduce-/.test(V)) ok('explication deduce : la conclusion de l’énoncé', truth === 'par' ? /parallèles entre elles/.test(ex) && !/perpendiculaire à \(f\)\.$/.test(ex) : /aussi perpendiculaire à \(f\)\.$/.test(ex) && ex.startsWith('Si (d) est ' + (V === 'deduce-parperp' ? 'parallèle à (e) et (e) perpendiculaire' : 'perpendiculaire à (e) et (e) parallèle')), t + ' ' + ex);
+    else ok('explication conc : concourantes ou non, sans coordonnées', truth === 'yes' ? /sont concourantes\.$/.test(ex) && !/ne sont pas/.test(ex) : /ne sont pas concourantes\.$/.test(ex), t + ' ' + ex);
+
     /* choose : classification de chaque mauvais choix */
     if (q.mode === 'choose') {
       ok('choices : ids et étiquettes distincts, réponse parmi eux', Array.isArray(q.choices) && new Set(ids).size === ids.length && new Set(q.choices.map(c => c.label)).size === ids.length && ids.includes(q.answer), t);
@@ -208,7 +224,7 @@ function suite(api, N, N4 = N) {
     return V;
   }
 
-  const newAcc = () => ({ var: {}, pos: {}, ref: {}, asked: {}, excl: {}, truth: {}, end: {}, fb: 0 });
+  const newAcc = () => ({ perm: {}, var: {}, pos: {}, ref: {}, asked: {}, excl: {}, truth: {}, end: {}, fb: 0 });
   const share = (o, k, tot) => (o && o[k] || 0) / Math.max(1, tot);
   for (let p = 1; p <= 4; p++) {
     const acc = newAcc(), r = lcg(80 + p);
@@ -234,6 +250,7 @@ function suite(api, N, N4 = N) {
       ok('P3 point : les trois paires demandées (au moins 20 % chacune)', ['de', 'df', 'ef'].every(k => share(acc.asked, k, acc.var.point) >= 0.2), JSON.stringify(acc.asked));
       ok('P3 rel : les trois relations (au moins 20 % chacune)', ['par', 'perp', 'sec'].every(k => share(acc.truth.rel, k, acc.var.rel) >= 0.2), JSON.stringify(acc.truth.rel));
       ok('P3 rel : la bonne réponse occupe chaque position (au moins 20 %)', [0, 1, 2].every(k => share(acc.pos.rel, k, acc.var.rel) >= 0.2), JSON.stringify(acc.pos.rel));
+      ok('P3 rel et which : les 6 ordres de choix apparaissent, chacun au moins 8 % (les choix sont mélangés)', ['rel', 'which'].every(v => Object.keys(acc.perm[v] || {}).length === 6 && Object.values(acc.perm[v]).every(c => c >= 0.08 * acc.var[v])), JSON.stringify(acc.perm));
       ok('P3 which : la bonne paire occupe chaque position (au moins 20 %)', [0, 1, 2].every(k => share(acc.pos.which, k, acc.var.which) >= 0.2), JSON.stringify(acc.pos.which));
       ok('P3 which : la droite qui ne passe pas par A porte chaque étiquette (au moins 20 %) : rien ne trahit la réponse', ['(d)', '(e)', '(f)'].every(k => share(acc.excl, k, acc.var.which) >= 0.2), JSON.stringify(acc.excl));
     }
@@ -330,6 +347,12 @@ function suite(api, N, N4 = N) {
     ['étiquette de la droite sans A toujours (f) (indice dans la figure)', ['A = geoPickOf(rng, V), order = geoShuffle(rng, [0, 1, 2])', 'A = T.I, order = [0, 1, 2]']],
     ['droite de référence toujours en premier', ['const order = geoShuffle(rng, defs.map((d, i) => i)), lines = geoAnchorAll(order.map(i => defs[i]), [], rng);\n  return lines ? { p, sub', 'const order = defs.map((d, i) => i), lines = geoAnchorAll(order.map(i => defs[i]), [], rng);\n  return lines ? { p, sub']],
     ['deux parallèles à (d) dans une question « parallèle » (réponse ambiguë), filet désactivé', ["partner = rel === 'par' ? pw : v0", "partner = v0"], ['function geoOkPar(q) {', 'function geoOkPar(q) {\n  if (q) return true;']],
+    ['explication perpendiculaire : mouvement de (d) répété', ['geoMoveWords(geoPerpV(nv))', 'geoMoveWords(nv)']],
+    ['explication deduce (∥, ⊥) fausse', ["'Si (d) est parallèle à (e) et (e) perpendiculaire à (f), alors (d) est aussi perpendiculaire à (f).'", "'Si (d) est parallèle à (e) et (e) perpendiculaire à (f), alors (d) est aussi parallèle à (f).'"]],
+    ['choix de « rel » non mélangés', ["return { p: 3, sub: 'rel', lines, perm: geoShuffle(rng, [0, 1, 2]) };", "return { p: 3, sub: 'rel', lines, perm: [0, 1, 2] };"]],
+    ['repli d’une droite touchée : message de demi-droite', ["const code = q.mode === 'choose' ? 'wrong-choice' : q.family === 'par' ? 'wrong-line' : 'wrong-object';", "const code = q.mode === 'choose' ? 'wrong-choice' : 'wrong-object';"]],
+    ['repli d’un nœud : message d’abscisse', ["const wp = q.family === 'par' ? 'wrong-node' : 'wrong-point';", "const wp = 'wrong-point';"]],
+    ['« which » : la troisième droite à moins de 1,5 unité de A acceptée', ['!geoFarFrom(off[0], A)) return null;', 'false) return null;'], ['|| !geoFarFrom(L.find(l => !on.includes(l)), A)) return false;', ') return false;']],
     ['étiquettes toujours placées à l’extrémité 0', ['pick = ends.find(x => !placed.some(b => geoOverlap(x.box, b))) || ends[0];', 'pick = ends[0];']],
     ['figCheck ne vérifie plus les codages', ["else out.push('repère inconnu : ' + i);", "else {}"], ["if (m && m.kind === 'right') { const a = byId(m.a), b = byId(m.b); if (!a || !b || a === b || geoVDot(a.d, b.d) !== 0) out.push('angle droit mal placé : repère ' + i); }", "if (m && m.kind === 'right') { }"]],
     ['concourance : le test d’appartenance porte sur la mauvaise droite', ['geoOnLineR(L[2], I), truth = yes', 'geoOnLineR(L[1], I), truth = yes']],
