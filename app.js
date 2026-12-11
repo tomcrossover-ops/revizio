@@ -282,6 +282,11 @@ function playGame(root) {
   root.querySelectorAll('.ring[data-pto]').forEach(r => { const to = r.dataset.pto; r.removeAttribute('data-pto'); void r.offsetWidth; if (r.isConnected) r.style.setProperty('--p', to); });
   root.querySelectorAll('.xpbar > i[data-wto]').forEach(i => { const to = i.dataset.wto; i.removeAttribute('data-wto'); void i.offsetWidth; if (i.isConnected) i.style.width = to + '%'; });
 }
+/* Sous-titre de la tuile « Atelier de calcul » : palier le plus avancé des opérations déjà commencées. */
+function atelierTileSub() {
+  const parts = CALC_OPS.map(op => { const c = calcState(op); return (c.p > 1 || c.done > 0 || c.r.length) ? `${ATL_NAMES[op]} P${c.p}` : ''; }).filter(Boolean);
+  return parts.length ? parts.join(' · ') : 'Commence ici';
+}
 function viewHome() {
   const hello = db.settings.name ? `Salut ${esc(db.settings.name)} ${esc(db.settings.avatar || '🥷')}` : `${esc(tx('hello_new'))} ${esc(db.settings.avatar || '🥷')}`;
   const n = nextStep(), sj = homeSubjectKeys(), total = db.cards.length;
@@ -299,7 +304,8 @@ function viewHome() {
     <div class="grid shortcuts">
       <a class="card tile" href="#/courses"><span class="ico">📚</span><b>Mes cours</b><span class="muted">${db.courses.length} cours</span></a>
       <a class="card tile" href="#/library"><span class="ico">🗂️</span><b>Mes cartes</b><span class="muted">${total} carte${total > 1 ? 's' : ''}</span></a>
-    </div>`;
+    </div>
+    <a class="card tile atelier-tile" href="#/calcul"><span class="ico" aria-hidden="true">🧮</span><span class="at-txt"><b>Atelier de calcul</b><span class="muted">${esc(atelierTileSub())}</span></span></a>`;
   if (chestPending()) deferredPlay = true; else { deferredPlay = false; playGame($app); } // coffre à ouvrir par-dessus : l'anneau et le compteur partent à sa fermeture
   if (wkend) ackLeague();
   const rmLater = document.getElementById('rmLater');
@@ -326,7 +332,7 @@ function viewRevise() {
       const n = dueItems(c => d.cardIds.includes(c.id)).length;
       return `<div class="card row between"><span><b>${esc(d.name)}</b> <span class="muted">${d.cardIds.length} cartes${n ? ` · ${n} à revoir` : ''}</span></span><a class="btn ghost" href="#/review/deck/${d.id}">Réviser</a></div>`;
     }).join('')}` : ''}
-    <div class="row" style="margin:12px 0"><a class="btn ghost" href="#/library">🗂️ Mes cartes</a><a class="btn ghost" href="#/card/new">+ Carte</a></div>`;
+    <div class="row" style="margin:12px 0"><a class="btn ghost" href="#/library">🗂️ Mes cartes</a><a class="btn ghost" href="#/card/new">+ Carte</a><a class="btn ghost" href="#/calcul">🧮 Atelier de calcul</a></div>`;
 }
 /* ---------- Progrès : fiche, quête, chiffres, médailles, moyennes ---------- */
 function viewProgress() {
