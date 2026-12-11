@@ -654,6 +654,9 @@ html .pad button.key:hover { background: color-mix(in srgb, var(--primary) 12%, 
 .cgrid .cell.vbar { border-left: 3px solid var(--text); border-radius: 0; }
 .cgrid .cell.hbar { border-bottom: 3px solid var(--text); border-radius: 0; }
 .cgrid .cell.part { border-radius: 6px; background: color-mix(in srgb, var(--primary) 22%, var(--card)); box-shadow: inset 0 -3px 0 var(--primary); }
+.cgrid .cell.qbar { position: relative; }
+.cgrid .cell.qbar::before { content: ""; position: absolute; left: -2px; top: -4px; bottom: 0; width: 3px; background: var(--text); pointer-events: none; }
+html .cgrid button.cell.part { box-shadow: inset 0 -4px 0 var(--primary); }
 .cgrid .cell.part.vbar, .cgrid .cell.part.hbar { border-radius: 0; }
 html .cgrid button.cell.link0 { color: var(--muted); }
 .cgrid.div .crow[data-line="quotient"] button.cell { border-width: 2px; }

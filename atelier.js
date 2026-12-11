@@ -113,20 +113,21 @@ function atlPartial(grid, run) {
   const act = run.active(); if (!act || run.done()) return null;
   const m = /^[qpd](\d+)/.exec(act.id); if (!m) return null;
   const k = Number(m[1]), sep = grid.div.sep;
+  if (k > 0) { // le nombre à diviser s'écrit sur la ligne du dernier reste : ses chiffres (sans le zéro de liaison) et les chiffres abaissés déjà visibles
+    for (let j = k - 1; j >= 0; j--) {
+      const ln = grid.lines.find(l => l.label === 'remainder' + j); if (!ln) continue;
+      const cs = ln.cells.filter(c => c && run.visible(c.id) && (c.kind === 'given' || run.state(c.id).status === 'ok' || run.state(c.id).status === 'revealed'));
+      const lowered = cs.some(c => c.kind === 'given');
+      const ids = cs.filter(c => !(lowered && c.kind === 'digit' && cs.filter(x => x.kind === 'digit').length === 1 && run.state(c.id).value === '0')).map(c => c.id);
+      return { label: 'remainder' + j, ids };
+    }
+    return null;
+  }
   const dvd = grid.lines.find(l => l.label === 'dividend'); if (!dvd) return null;
   const dig = c => (c && c.kind === 'given' ? Number(c.expected) : 0);
   let b = 0; dvd.cells.forEach((c, i) => { if (i >= sep && c) b = b * 10 + dig(c); });
   let s = 0, v = 0; while (s < sep && v < b) { v = v * 10 + dig(dvd.cells[s]); s++; } // premier nombre à diviser = plus petit préfixe ≥ diviseur
-  const e = s - 1 + k;
-  if (k === 0) return { from: 0, to: s - 1 };
-  for (let j = k - 1; j >= 0; j--) {
-    const ln = grid.lines.find(l => l.label === 'remainder' + j); if (!ln) continue;
-    const ds = []; ln.cells.forEach((c, i) => { if (c && c.kind === 'digit') ds.push([i, run.state(c.id).value]); });
-    if (ds.length && ds.some(x => x[1] !== '0')) return { from: ds[0][0], to: e };
-    for (let i = s - 1 + j + 1; i < e; i++) if (dvd.cells[i] && dvd.cells[i].expected !== '0') return { from: i, to: e };
-    return { from: e, to: e };
-  }
-  return { from: e, to: e };
+  return { label: 'dividend', ids: dvd.cells.slice(0, s).map(c => c.id) };
 }
 function atlDivHtml(grid, run, ui) {
   const hidden = ui.hidden || new Set(), act = run.active(), sep = grid.div.sep, n = grid.width, part = atlPartial(grid, run);
@@ -146,16 +147,16 @@ function atlDivHtml(grid, run, ui) {
     const lowered = line.cells.some(c => c && c.kind === 'given' && run.visible(c.id));
     const link0 = lowered && dcells.length === 1 && ['ok', 'revealed'].includes(run.state(dcells[0].id).status) && run.state(dcells[0].id).value === '0';
     const cells = line.cells.map((c, col) => {
-      const bar = isDvd ? (col === sep ? ' vbar hbar' : col > sep ? ' hbar' : '') : '';
+      const bar = isDvd ? (col === sep ? ' vbar hbar' : col > sep ? ' hbar' : '') : line.label === 'quotient' && col === sep ? ' qbar' : '';
       if (!c || !run.visible(c.id)) return `<span class="cell empty${bar}" aria-hidden="true"></span>`;
-      if (c.kind === 'given') return `<span class="cell given${bar}${part && isDvd && col >= part.from && col <= part.to ? ' part' : ''}" data-id="${esc(c.id)}">${esc(c.expected)}</span>`;
+      if (c.kind === 'given') return `<span class="cell given${bar}${part && part.label === line.label && part.ids.includes(c.id) ? ' part' : ''}" data-id="${esc(c.id)}">${esc(c.expected)}</span>`;
       const s = run.state(c.id), wasHidden = hidden.has(c.id) && s.status === 'wrong';
       const status = wasHidden ? 'pending' : s.status, v = status === 'pending' ? '' : esc(s.value);
       const cls = status === 'ok' ? 'ok' : status === 'wrong' ? 'ko' : status === 'revealed' ? 'rev' : '';
       const active = !!act && act.id === c.id;
       const nm = atlDivName(grid, c.id), name = nm ? nm.row + ', ' + nm.place : 'Case';
       const state = status === 'ok' ? ', juste : ' + s.value : status === 'wrong' ? ', faux : ' + s.value : status === 'revealed' ? ', corrigé : ' + s.value : wasHidden ? ', effacée' : active ? ', à remplir' : '';
-      return `<button type="button" class="cell${active ? ' active' : ''}${cls ? ' ' + cls : ''}${link0 && c === dcells[0] ? ' link0' : ''}${ui.flash === c.id ? ' fresh' : ''}" data-id="${esc(c.id)}" data-kind="${esc(c.kind)}" data-st="${status}"${active ? ' aria-current="true"' : ''}${active ? '' : ' disabled'} aria-label="${esc(name + state)}"><span class="v">${v}</span>${cls ? `<span class="mk" aria-hidden="true">${ATL_MARK[cls]}</span>` : ''}</button>`;
+      return `<button type="button" class="cell${bar}${active ? ' active' : ''}${cls ? ' ' + cls : ''}${link0 && c === dcells[0] ? ' link0' : ''}${part && part.label === line.label && part.ids.includes(c.id) ? ' part' : ''}${ui.flash === c.id ? ' fresh' : ''}" data-id="${esc(c.id)}" data-kind="${esc(c.kind)}" data-st="${status}"${active ? ' aria-current="true"' : ''}${active ? '' : ' disabled'} aria-label="${esc(name + state)}"><span class="v">${v}</span>${cls ? `<span class="mk" aria-hidden="true">${ATL_MARK[cls]}</span>` : ''}</button>`;
     }).join('');
     return `<div class="crow" role="group" data-line="${esc(line.label)}" aria-label="${esc(lineName(line.label))}">${cells}</div>`;
   }).join('');

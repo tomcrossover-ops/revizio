@@ -162,6 +162,43 @@ const css = rd('styles.css');
         if (/expected|after|"alt"/.test(h1)) bad.push('attr P' + p + '#' + i); } }
     check('fuite : ' + n + ' rendus de potence identiques avec des valeurs attendues altérées ; aucune case invisible rendue', n >= 200 && bad.length === 0, bad.slice(0, 5).join(' ')); }
 
+  /* ---------- nombre à diviser surligné : les cases exactes, à chaque étape, reste non nul compris ----------
+     attendu calculé à part : 1re étape = plus petit préfixe du dividende ≥ diviseur (cases du dividende) ; ensuite = reste précédent × 10 + chiffre abaissé,
+     écrit sur la ligne du reste (sans zéro de liaison) ; « Reste » n'est jamais le nom d'une ligne avant la fin */
+  { const partial = (a, b, k, qs) => { const B = +b; let sN = 1; while (+a.slice(0, sN) < B) sN++; let r = +a.slice(0, sN); for (let i = 0; i < k; i++) r = (r - qs[i] * B) * 10 + +a[sN + i]; return k === 0 ? a.slice(0, sN) : String(r); };
+    const walk = async (hh, a, b) => {
+      const run = cur(hh).run, ans = answers(run), bad = []; const qs = []; let seen = 0;
+      for (let i = 0; i < ans.length; i++) {
+        const act = run.active(), k = +/^[qpd](\d+)/.exec(act.id)[1], B = +b;
+        const got = q(hh, '.cell.part').map(x => x.textContent.replace(/[✓✗!]/g, '').trim()).join(''), ids = q(hh, '.cell.part').map(x => x.dataset.id).join();
+        const want = partial(a, b, k, qs);
+        if (got !== want) bad.push(a + '÷' + b + ' ' + act.id + ' : « ' + got + ' » (' + ids + ') au lieu de « ' + want + ' »');
+        if (k === 0 && !q(hh, '.cell.part').every(x => /^t0_/.test(x.dataset.id))) bad.push('étape 0 hors dividende ' + ids);
+        if (k > 0 && !q(hh, '.cell.part').every(x => !/^t0_/.test(x.dataset.id))) bad.push('étape ' + k + ' sur le dividende ' + ids);
+        if (q(hh, '.crow').some(r => lab(r) === 'Reste')) bad.push('« Reste » avant la fin à ' + act.id);
+        if (/^q/.test(act.id)) qs[k] = +ans[i];
+        seen++; press(hh, ans[i]);
+      }
+      return { bad, seen };
+    };
+    for (const [a, b, p] of [['957', '28', 4], ['48392', '28', 5], ['504', '9', 1], ['99999', '97', 5], ['504', '5', 3], ['8125', '4', 3], ['2004', '5', 3]]) {
+      const hh = await mk(); await open(hh, a, b, p); const r = await walk(hh, a, b);
+      check('surlignage exact à chaque étape : ' + a + ' ÷ ' + b + ' (' + r.seen + ' cases)', r.bad.length === 0, r.bad.slice(0, 3).join(' ; '));
+      check(a + ' ÷ ' + b + ' : la ligne « Reste » apparaît à la fin seulement', hh.$('#csum') && q(hh, '.crow').filter(r2 => lab(r2) === 'Reste').length === 1 && q(hh, '.cell.part').length === 0);
+    }
+    { const hh = await mk(); await open(hh, '957', '28', 4); const ans = answers(cur(hh).run);
+      ans.slice(0, 5).forEach(d => press(hh, d)); // q0, p0 (2 cases), d0 (2 cases) → q1 actif
+      check('957 ÷ 28 à l\'étape 2 : « 117 » surligné sur la ligne du reste (d0_1, d0_0, g0), pas « 957 »', J(q(hh, '.cell.part').map(x => x.dataset.id)) === '["d0_1","d0_0","g0"]' && q(hh, '.crow[data-line="dividend"] .cell.part').length === 0, J(q(hh, '.cell.part').map(x => x.dataset.id))); }
+    { const hh = await mk(); await open(hh, '48392', '28', 5); const ans = answers(cur(hh).run);
+      let i = 0; while (cur(hh).run.active() && cur(hh).run.active().id !== 'q2') press(hh, ans[i++]);
+      check('48 392 ÷ 28 à q2 : « 79 » (d1_0, g1) et non « 39 » du dividende', J(q(hh, '.cell.part').map(x => x.dataset.id)) === '["d1_0","g1"]' && q(hh, '.cell.part').map(x => x.textContent.replace(/[✓✗!]/g, '').trim()).join('') === '79'); }
+  }
+
+  /* ---------- trait vertical : du dividende jusqu'à la ligne du quotient ---------- */
+  { const hh = await mk(); await open(hh, '957', '28', 4);
+    check('trait vertical : classe .vbar sur la ligne du dividende ET .qbar sur la 1re case du quotient (colonne du trait)', q(hh, '.crow[data-line="dividend"] .vbar').length === 1 && q(hh, '.crow[data-line="quotient"] .qbar').length === 1 && q(hh, '.crow[data-line="quotient"] .qbar')[0].dataset.id === 'q0' && /\.cgrid \.cell\.qbar::before \{[^}]*background: var\(--text\)/.test(css));
+    const sep = cur(hh).run.grid.div.sep; check('trait du quotient : même colonne que le trait du dividende', [...q(hh, '.crow[data-line="dividend"]')[0].children].findIndex(x => x.classList.contains('vbar')) === sep && [...q(hh, '.crow[data-line="quotient"]')[0].children].findIndex(x => x.classList.contains('qbar')) === sep); }
+
   /* ---------- feuille de style ---------- */
   { const at = css.indexOf('Atelier de calcul'), blk = css.slice(at);
     check('CSS : traits de la potence (vbar, hbar), surlignage du nombre partiel, zéro de liaison estompé', /\.cgrid \.cell\.vbar/.test(blk) && /\.cgrid \.cell\.hbar/.test(blk) && /\.cgrid \.cell\.part/.test(blk) && /\.cgrid button\.cell\.link0/.test(blk));

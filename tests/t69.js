@@ -16,7 +16,7 @@ const { make, check, done } = require('./harness');
   const sources = { 'graine A': lcg(12345), 'graine B': lcg(987654321), 'rng = 0': () => 0, 'rng = 0,999999': () => 0.999999, 'rng = 0,5': () => 0.5, 'rng = 0,25': () => 0.25, 'rng = 1': () => 1, 'rng = NaN': () => NaN };
   check('CALC_OPS = add, sub, mul, div', JSON.stringify(CALC_OPS) === '["add","sub","mul","div"]', JSON.stringify(CALC_OPS));
   for (let p = 1; p <= 5; p++) {
-    let bad = '', nOk = 0, nDirect = 0, restZero = 0, restPos = 0, qEnd0 = 0;
+    let bad = '', big = 0, nSeed = 0, nOk = 0, nDirect = 0, restZero = 0, restPos = 0, qEnd0 = 0;
     for (const [name, mk] of Object.entries(sources)) {
       const rng = mk, runs = /graine/.test(name) ? N : 50;
       for (let i = 0; i < runs && !bad; i++) {
@@ -28,6 +28,7 @@ const { make, check, done } = require('./harness');
         else if (a < b) bad = name + ' dividende < diviseur : ' + A + '/' + B;
         else if (q * b + r !== a || r < 0 || r >= b) bad = name + ' q·b+r : ' + A + '/' + B;
         else {
+          if (/graine/.test(name)) { nSeed++; if (b >= 11) big++; }
           nOk++; r === 0 ? restZero++ : restPos++; if (String(q).endsWith('0')) qEnd0++;
           // le générateur lui-même (hors repli) tient le palier : aucun tirage-filtre
           const [A2, B2] = calcBuildDiv(rng, p); if (calcOk({ op: 'div', p, terms: [A2, B2], dec: 0 })) nDirect++; else bad = name + ' calcBuildDiv direct hors palier : ' + A2 + '/' + B2;
@@ -39,6 +40,7 @@ const { make, check, done } = require('./harness');
     if (p >= 2 && p !== 1) check('P' + p + ' : variété (restes nuls ou non selon le palier)', p === 2 ? restZero === 0 && restPos > 0 : (p === 3 || p >= 4 ? restPos > 0 : true), restZero + '/' + restPos);
     if (p === 1) check('P1 : tous les restes nuls', restPos === 0 && restZero > 0);
     if (p === 4 || p === 5 || p === 3) check('P' + p + ' : restes nuls et non nuls tous deux tirés', restZero > 0 && restPos > 0, restZero + '/' + restPos);
+    if (p === 5) check('P5 : diviseurs à 2 chiffres tirés (≥ 1/3 des tirages à graine), pas seulement 1 chiffre', big * 3 >= nSeed && big > 0, big + '/' + nSeed);
     if (p === 5 || p === 3) check('P' + p + ' : quotients finissant par 0 tirés', qEnd0 > 0, qEnd0);
     // repli déterministe
     const fb = CALC_FALLBACK.div[p - 1], fex = { op: 'div', p, terms: fb, dec: 0 };
