@@ -126,13 +126,34 @@ function figAxes(lay) {
   return g.join('');
 }
 
+/* Pastille (largeur w, hauteur h) autour du point (cx, cy) du SVG : huit positions essayées (dessus, dessous, droite, gauche, puis les quatre diagonales),
+   celle qui recouvre le moins gagne (à égalité, la première). Obstacles : points et étiquettes, axes avec leurs graduations, anneau de la cible (poids 10),
+   repères en pointillés (poids ½). Le résultat reste dans le viewBox. */
+function figPillPos(lay, fig, cx, cy, w, h, gap) {
+  const u = lay.u, fs = Math.max(13, Math.min(20, Math.floor(u * .5))), axX = lay.xmin <= 0 && lay.xmax >= 0 ? 0 : lay.xmin, axY = lay.ymin <= 0 && lay.ymax >= 0 ? 0 : lay.ymin, ax = lay.X(axX), ay = lay.Y(axY);
+  const obs = [[lay.ox - 4, ay - 8, lay.pw + 32, lay.labels ? 34 : 16, 1], [lay.labels ? ax - 38 : ax - 8, lay.oy - 14, lay.labels ? 46 : 16, lay.ph + 22, 1],
+    [cx - gap + 3, cy - gap + 3, 2 * gap - 6, 2 * gap - 6, 10], [cx - 2, Math.min(cy, ay), 4, Math.abs(cy - ay), .5], [Math.min(cx, ax), cy - 2, Math.abs(cx - ax), 4, .5]];
+  (Array.isArray(fig.points) ? fig.points : []).forEach(p => {
+    if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.y)) return;
+    obs.push([lay.X(p.x) - 7, lay.Y(p.y) - 7, 14, 14, 3]);
+    if (geoDirOk(p)) { const lw = String(p.label).length * fs * .7 + 6, lh = fs + 4; { const d = GEO_L.off / 100; obs.push([lay.X(p.x + d * p.lx) - lw / 2, lay.Y(p.y + d * p.ly) - lh / 2, lw, lh, 3]); } }
+  });
+  const ov = (a, b) => Math.max(0, Math.min(a[0] + a[2], b[0] + b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[1] + a[3], b[1] + b[3]) - Math.max(a[1], b[1]));
+  const cl = (x, y) => [Math.min(lay.W - w - 4, Math.max(4, x)), Math.min(lay.H - h - 2, Math.max(2, y)), w, h];
+  const cands = [cl(cx - w / 2, cy - gap - h), cl(cx - w / 2, cy + gap), cl(cx + gap, cy - h / 2), cl(cx - gap - w, cy - h / 2),
+    cl(cx + 4, cy - gap - h), cl(cx - 4 - w, cy - gap - h), cl(cx + 4, cy + gap), cl(cx - 4 - w, cy + gap)];
+  let best = cands[0], bs = Infinity;
+  cands.forEach(c => { const sc = obs.reduce((a, o) => a + ov(c, o) * o[4], 0); if (sc < bs - 1e-9) { bs = sc; best = c; } });
+  return { x: best[0], y: best[1] };
+}
+
 /* le viseur : anneau + croix, repères en pointillés jusqu'aux axes, étiquette « (x ; y) » */
-function figCursorSvg(lay, c) {
+function figCursorSvg(lay, c, fig) {
   const x = Math.min(lay.xmax, Math.max(lay.xmin, Number(c.x))), y = Math.min(lay.ymax, Math.max(lay.ymin, Number(c.y)));
   if (!Number.isFinite(x) || !Number.isFinite(y)) return '';
   const cx = lay.X(x), cy = lay.Y(y), axX = lay.xmin <= 0 && lay.xmax >= 0 ? 0 : lay.xmin, axY = lay.ymin <= 0 && lay.ymax >= 0 ? 0 : lay.ymin;
   const txt = '(' + geoNum(x) + ' ; ' + geoNum(y) + ')', bw = Math.round(txt.length * 8.6 + 18), bh = 26;
-  let bx = Math.min(lay.W - bw - 4, Math.max(4, cx - bw / 2)), by = cy - 20 - bh; if (by < 2) by = cy + 20;
+  const pos = figPillPos(lay, fig || {}, cx, cy, bw, bh, 20), bx = pos.x, by = pos.y;
   return `<g class="gfig-cur"><line class="gfig-curg" x1="${figN(cx)}" y1="${figN(cy)}" x2="${figN(cx)}" y2="${figN(lay.Y(axY))}" stroke-width="2" stroke-dasharray="4 4"/>` +
     `<line class="gfig-curg" x1="${figN(cx)}" y1="${figN(cy)}" x2="${figN(lay.X(axX))}" y2="${figN(cy)}" stroke-width="2" stroke-dasharray="4 4"/>` +
     `<circle class="gfig-curr" cx="${figN(cx)}" cy="${figN(cy)}" r="11" stroke-width="3.5"/>` +
@@ -141,7 +162,7 @@ function figCursorSvg(lay, c) {
 }
 
 /* la solution (après le second échec) : tout ce qui est ajouté porte la classe `gfig-sol` ; rien d'autre ne change dans le SVG */
-function figRevealSvg(lay, fig, rev) {
+function figRevealSvg(lay, fig, rev) { // fig : aussi pour éviter les points et étiquettes
   const under = [], over = [], us = geoObjs(fig);
   (Array.isArray(rev.objs) ? [...rev.objs].sort(figCmp) : []).forEach(id => {
     const u = us.find(v => v.o.id === id); if (!u) return;
@@ -157,7 +178,7 @@ function figRevealSvg(lay, fig, rev) {
     over.push(`<circle class="gfig-sol gfig-solr" cx="${figN(cx)}" cy="${figN(cy)}" r="12" stroke-width="3.5" stroke-dasharray="5 4"/>`);
     if (lay.grid) over.push(`<circle class="gfig-sol gfig-sold2" cx="${figN(cx)}" cy="${figN(cy)}" r="3.5"/>`);
     const txt = '✓ ' + '(' + geoNum(p.x) + ' ; ' + geoNum(p.y) + ')';
-    if (lay.grid) { const bw = Math.round(txt.length * 8.2 + 14), bx = cx + 18 + bw <= lay.W - 4 ? cx + 18 : Math.max(4, cx - 18 - bw), by = Math.min(lay.H - 30, Math.max(2, cy - 12));
+    if (lay.grid) { const bw = Math.round(txt.length * 8.2 + 14), pos = figPillPos(lay, fig, cx, cy, bw, 24, 18), bx = pos.x, by = pos.y;
       over.push(`<rect class="gfig-sol gfig-solp" x="${figN(bx)}" y="${figN(by)}" width="${bw}" height="24" rx="7" stroke-width="2"/><text class="gfig-sol gfig-solt" x="${figN(bx + bw / 2)}" y="${figN(by + 17)}" text-anchor="middle">${txt}</text>`); }
   });
   return { under: under.join(''), over: over.join('') };
@@ -180,7 +201,7 @@ function figSvg(fig, ui) {
   const objs = us.filter(u => !sel.has(u.o.id)).concat(us.filter(u => sel.has(u.o.id))).map(u => figObjSvg(lay, u, sel.has(u.o.id))).join(''); // les sélectionnés par-dessus
   const marks = pts.map(p => `<circle class="gfig-pt" cx="${figN(lay.X(p.x))}" cy="${figN(lay.Y(p.y))}" r="4.5"/>`).join('');
   const labels = pts.filter(geoDirOk).map(p => `<text class="gfig-lbl" x="${figN(lay.X(p.x + p.lx * GEO_L.off / 100))}" y="${figN(lay.Y(p.y + p.ly * GEO_L.off / 100))}" font-size="${fs}" text-anchor="middle" dominant-baseline="central">${esc(p.label)}</text>`).join('');
-  const cur = ui.cursor && lay.grid ? figCursorSvg(lay, ui.cursor) : '';
+  const cur = ui.cursor && lay.grid ? figCursorSvg(lay, ui.cursor, fig) : '';
   const hitO = us.map(u => { const e = figEnds(lay, u); return figLine('gfig-hito', e.p, e.q, FIG_HIT.width, ` data-obj="${esc(u.o.id)}" stroke-linecap="round"`); }).join('');
   let hitG = '';
   if (lay.grid) for (let i = lay.xmin; i <= lay.xmax; i++) for (let j = lay.ymin; j <= lay.ymax; j++) {

@@ -67,7 +67,7 @@ const css = rd('styles.css');
   { const ix = rd('index.html'), sw = rd('sw.js');
     check('index.html : geoscreen.js après geofig.js, avant app.js', ix.indexOf('src="geoscreen.js"') > ix.indexOf('src="geofig.js"') && ix.indexOf('src="app.js"') > ix.indexOf('src="geoscreen.js"'));
     check('sw.js : ASSETS contient geoscreen.js après geofig.js', sw.indexOf("'geoscreen.js'") > sw.indexOf("'geofig.js'") && sw.indexOf("'geoscreen.js'") < sw.indexOf("'app.js'"));
-    check('version intacte (3.41.1)', /APP_VERSION = '3\.41\.1'/.test(rd('core.js')) && /VERSION = '3\.41\.1'/.test(sw)); }
+    check('version intacte (3.42)', /APP_VERSION = '3\.42'/.test(rd('core.js')) && /VERSION = '3\.42'/.test(sw)); }
 
   /* ---------- hub et routes ---------- */
   await h.go('#/geo');

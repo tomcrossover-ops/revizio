@@ -130,7 +130,7 @@ function geoStart(fam, pinned, carry, focus) {
     $('#gfigwrap').innerHTML = figSvg(q.fig, ui);
     const mg = $('#gmsg'); if (mg && !inst.finished) mg.textContent = inst.msg;
     const ok = $('#gok'); if (ok) ok.disabled = !ready();
-    const cu = $('#gcur'); if (cu) cu.textContent = inst.cursor ? 'Viseur en ' + geoPt(inst.cursor.x, inst.cursor.y) + '. Ajuste avec les flèches, puis valide.' : 'Touche la figure pour placer le viseur, ou une flèche.';
+    const cu = $('#gcur'); if (cu) cu.textContent = inst.cursor ? 'Viseur en ' + geoPt(inst.cursor.x, inst.cursor.y) + '. Ajuste, puis valide.' : 'Touche la figure pour placer le viseur.';
     inst.root.querySelectorAll('.gfld').forEach(b => {
       const f = b.dataset.f, on = inst.field === f, v = inst.ent[f];
       b.querySelector('.v').textContent = v; b.setAttribute('aria-pressed', String(on)); b.classList.toggle('on', on);
@@ -180,7 +180,9 @@ function geoStart(fam, pinned, carry, focus) {
     if (recap && fin.series !== 'failed' && isSeries) confetti(inst.root);
     const lv = $('#glive'); if (lv) lv.textContent = verdict + '. ' + line + (firstOk ? '' : ' ' + q.explain); // zone live permanente : annonce fiable du résultat
     if (sum.focus) sum.focus({ preventScroll: true });
-    if (sum.scrollIntoView) { try { sum.scrollIntoView({ block: 'nearest' }); } catch (e) { /* facultatif */ } }
+    const fw = $('#gfigwrap'); /* solution dessinée : on montre la figure (le résultat est juste dessous) ; sinon le résultat suffit */
+    const tgt = inst.revealed && fw && fw.scrollIntoView ? fw : sum;
+    if (tgt.scrollIntoView) { try { tgt.scrollIntoView({ block: tgt === fw ? 'start' : 'nearest' }); } catch (e) { /* facultatif */ } }
   };
 
   /* ---- soumettre une réponse ---- */

@@ -29,8 +29,8 @@ const css = rd('styles.css');
   const sumTxt = h => (h.$('#csum') || { textContent: '' }).textContent.replace(/\s+/g, ' ');
 
   /* ---------- version ---------- */
-  check('version 3.41 : core.js ligne 4, sw.js ligne 1, identiques', /^const APP_VERSION = '3\.41(\.1)?'/.test(rd('core.js').split('\n')[3]) && /^const VERSION = '3\.41(\.1)?'/.test(rd('sw.js').split('\n')[0]));
-  check('version 3.41 : tests/t2.js et t68.js attendent 3.41', /Version installée : 3\\\.41/.test(rd('tests/t2.js')) && /3\\\.41/.test(rd('tests/t68.js')));
+  check('version 3.41 : core.js ligne 4, sw.js ligne 1, identiques', /^const APP_VERSION = '3\.4[12](\.1)?'/.test(rd('core.js').split('\n')[3]) && /^const VERSION = '3\.4[12](\.1)?'/.test(rd('sw.js').split('\n')[0]));
+  check('version 3.41 : tests/t2.js et t68.js attendent 3.41', /Version installée : 3\\\.4[12]/.test(rd('tests/t2.js')) && /3\\\.4[12]/.test(rd('tests/t68.js')));
 
   /* ---------- 504 ÷ 5 : rien avant l'essai, puis la potence grandit ---------- */
   let h = await mk(); let T = h.t;

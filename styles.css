@@ -561,10 +561,13 @@ html[data-theme] .collec h2 { padding-left: 0; border-left: 0; }
 /* ---------- Atelier de géométrie : écran de question (geoscreen.js) ---------- */
 .geo-run { min-width: 0; max-width: 100%; }
 .geo-run .qtop .atl-title { flex: 1; min-width: 0; margin: 0; font-size: 1.05rem; }
+html[data-theme="systeme"] .geo-run .qtop .atl-title { font-size: .92rem; letter-spacing: .03em; } /* en capitales espacées le titre tenait sur 3 lignes */
 .geo-run .atl-series { flex: none; }
 .geo-run .stmt { margin: 6px 0; font-size: 1.1rem; font-weight: 700; }
-.geo-run .gpadwrap { padding-top: 6px; }
-.geo-run .gcur { max-width: 360px; margin: 0 auto 6px; min-height: 1.3em; font-size: .92rem; text-align: center; font-variant-numeric: tabular-nums; }
+.geo-run .gpadwrap { position: static; z-index: auto; padding: 6px 0 8px; border-top: 0; background: none; } /* pas de pavé collé : sur un écran de 667 px il recouvrait le bas de la figure (axe des x, points) */
+.geo-run .gfig { max-height: 340px; max-height: max(280px, calc(100vh - 380px)); max-height: max(280px, calc(100svh - 380px)); } /* tout tient sans défiler : figure + viseur/flèches/Valider (les unités du viewBox se réduisent d'autant, figTouch en tient compte) */
+.geo-run .gfigwrap { margin: 6px 0; scroll-margin-top: 58px; } /* sous la barre du haut, quand on ramène la figure (solution) à l'écran */
+.geo-run .gcur { max-width: 360px; margin: 0 auto 6px; min-height: 1.3em; font-size: .9rem; text-align: center; font-variant-numeric: tabular-nums; }
 .geo-run .gdpad { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; max-width: 360px; margin: 0 auto 8px; }
 .geo-run .gflds { display: flex; justify-content: center; align-items: center; gap: 8px; max-width: 360px; margin: 0 auto 8px; font-size: 1.4rem; font-weight: 800; }
 .geo-run .gsep { color: var(--muted); }
@@ -573,19 +576,25 @@ html[data-theme] .collec h2 { padding-left: 0; border-left: 0; }
 .geo-run #gok { display: block; width: 100%; max-width: 360px; margin: 6px auto 0; }
 .geo-run .gexp { margin: 8px 0; }
 .geo-run .gchoice, .geo-run .garrow, .geo-run .gkey, .geo-run .gfld, .geo-run .gbtn { min-height: 46px; min-width: 46px; touch-action: manipulation; }
-.geo-run .gchoice { position: relative; width: 100%; padding: 8px 14px; font-size: 1.2rem; font-weight: 800; }
+.geo-run .gchoice { position: relative; width: 100%; padding: 8px 14px; font-size: 1.35rem; font-weight: 800; letter-spacing: .06em; } /* [AB) et [AB] ne diffèrent que par un signe : gros et aéré */
 .geo-run .garrow { padding: 0; font-size: 1.3rem; font-weight: 800; }
 .geo-run .gfld { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 84px; padding: 4px 10px; font-size: 1.4rem; font-weight: 800; }
-.geo-run .gfld .lab { font-size: .8rem; font-weight: 700; color: var(--muted); }
+.geo-run .gfld .lab { font-size: .8rem; font-weight: 700; color: var(--text); }
 .geo-run .gfld .v { min-width: 2ch; text-align: center; font-variant-numeric: tabular-nums; }
-html .geo-run button.gchoice, html .geo-run button.garrow, html .geo-run button.gfld, html .geo-run button.gobjnav { background: var(--card); color: var(--text); border: 2px solid var(--primary); text-shadow: none; }
+html .geo-run button.gchoice, html .geo-run button.garrow, html .geo-run button.gfld, html .geo-run button.gobjnav { background: var(--card); color: var(--text); border: 2px solid var(--link); text-shadow: none; }
 html .geo-run button.gchoice:hover, html .geo-run button.garrow:hover, html .geo-run button.gobjnav:hover { background: color-mix(in srgb, var(--primary) 12%, var(--card)); }
 html .geo-run button.gfld { border-style: dashed; }
 html .geo-run button.gfld.on { border-style: solid; border-width: 3px; background: color-mix(in srgb, var(--primary) 14%, var(--card)); }
-html .geo-run button.gchoice.ko { border-style: dashed; border-color: var(--ko); background: color-mix(in srgb, var(--ko) 12%, var(--card)); text-decoration: line-through 2px; cursor: default; }
+html .geo-run button.gchoice.ko { border-style: dashed; border-color: var(--ko); background: color-mix(in srgb, var(--ko) 12%, var(--card)); cursor: default; } /* essayé : pointillés + croix + teinte ; pas de trait barré, qui masquerait la différence ] / ) entre deux notations */
 .geo-run .gchoice .mk { position: absolute; top: 2px; right: 8px; font-size: .85rem; font-weight: 800; color: var(--text); }
+.geo-run .gpad { grid-template-columns: repeat(6, minmax(0, 1fr)); max-width: 360px; } /* 2 rangées de 6 touches (1 2 3 4 5 6 / 7 8 9 − 0 ⌫) au lieu de 4 : 100 px de moins */
 .geo-run .gpad .gkey.sign { font-size: 1.6rem; }
 .geo-run .csum .row { margin-top: 8px; }
+/* boutons d'action (Commencer, Valider, Question suivante, Rejouer) : texte ≥ 4,5:1 sur le fond de chaque thème (Anime : blanc sur rose = 3,1 ; Système : blanc sur le haut du dégradé = 3,8) */
+html[data-theme="anime"] .geo-card .btn:not(.ghost), html[data-theme="anime"] .geo-run .btn:not(.ghost) { color: var(--on-primary); }
+html[data-theme="anime"] .geo-card .btn:not(.ghost):hover, html[data-theme="anime"] .geo-run .btn:not(.ghost):hover { background: var(--primary); }
+html[data-theme="systeme"] .geo-card .btn:not(.ghost), html[data-theme="systeme"] .geo-run .btn:not(.ghost) { background: linear-gradient(180deg, color-mix(in srgb, var(--primary) 25%, var(--primary-d)), var(--primary-d)); color: var(--text); }
+html[data-theme="systeme"] .geo-card .btn:not(.ghost):hover, html[data-theme="systeme"] .geo-run .btn:not(.ghost):hover { background: linear-gradient(180deg, color-mix(in srgb, var(--primary) 35%, var(--primary-d)), color-mix(in srgb, var(--primary) 20%, var(--primary-d))); }
 @media (prefers-reduced-motion: no-preference) {
   .geo-run button.gfld, .geo-run button.gchoice { transition: background-color .15s, border-color .15s; }
 }
