@@ -669,3 +669,33 @@ html .cgrid button.cell.link0 { color: var(--muted); }
 .cgrid.div .cell.empty { pointer-events: none; }
 .csum .deq { margin: 2px 0 8px; font-variant-numeric: tabular-nums; }
 /* fin Atelier de calcul */
+/* ---------- Atelier de géométrie : figures SVG (3.42) ----------
+   Couleurs = variables du thème ; contraste ≥ 4,5:1 sur --card dans les 4 thèmes (mesuré dans t77). États jamais portés par la couleur seule :
+   sélection = trait plus épais + halo en pointillés ; solution = trait plein large + pointillés ronds + anneau en tirets ; viseur = anneau plein + croix + repères. */
+.gfigwrap { margin: 8px 0; padding: 4px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); }
+.gfig { --g-obj: var(--link); --g-sol: color-mix(in srgb, var(--ok) 60%, var(--text)); display: block; width: 100%; max-width: 390px; height: auto; margin: 0 auto; touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+.gfig-frame { fill: none; stroke: var(--line); stroke-width: 1.5; }
+.gfig-gl { stroke: color-mix(in srgb, var(--text) 16%, var(--card)); stroke-width: 1; }
+.gfig-axis, .gfig-tick { stroke: var(--text); stroke-linecap: butt; }
+.gfig-arrow { fill: var(--g-obj); }
+.gfig-arrow.ax { fill: var(--text); }
+.gfig-num { fill: var(--muted); font-size: 12px; font-weight: 600; }
+.gfig-axn { fill: var(--text); font-size: 14px; font-weight: 700; font-style: italic; }
+.gfig-stroke, .gfig-bar { stroke: var(--g-obj); fill: none; stroke-linecap: butt; }
+.gfig-halo { stroke: var(--g-obj); stroke-opacity: .3; fill: none; stroke-linecap: butt; }
+.gfig-pt { fill: var(--text); stroke: var(--card); stroke-width: 1.5; }
+.gfig-lbl { fill: var(--text); font-weight: 800; paint-order: stroke; stroke: var(--card); stroke-width: 4px; stroke-linejoin: round; }
+.gfig-curg { stroke: var(--g-obj); fill: none; }
+.gfig-curr { fill: color-mix(in srgb, var(--g-obj) 16%, transparent); stroke: var(--g-obj); }
+.gfig-curx { stroke: var(--g-obj); fill: none; stroke-linecap: round; }
+.gfig-pill, .gfig-solp { fill: var(--card); stroke: var(--g-obj); }
+.gfig-solp { stroke: var(--g-sol); }
+.gfig-pillt, .gfig-solt { fill: var(--text); font-size: 14px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.gfig-solh { stroke: var(--g-sol); stroke-opacity: .45; fill: none; stroke-linecap: butt; }
+.gfig-sold { stroke: var(--g-sol); fill: none; stroke-linecap: round; }
+.gfig-solg { stroke: var(--g-sol); fill: none; stroke-linecap: round; }
+.gfig-solr { stroke: var(--g-sol); fill: none; }
+.gfig-sold2 { fill: var(--g-sol); }
+.gfig-hito { fill: none; stroke: transparent; pointer-events: none; } /* zones d'objets : déclaratives ; le toucher est résolu par figHit (distance exacte), jamais par l'ordre du DOM */
+.gfig-hitg { fill: transparent; stroke: none; pointer-events: all; }
+/* fin figures */
