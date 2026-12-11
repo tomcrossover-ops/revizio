@@ -107,9 +107,9 @@ function viewAtelier() {
     return `<section class="card atelier-op" data-op="${op}" aria-label="${ATL_NAMES[op]}">
       <div class="row between"><b class="opname"><span aria-hidden="true">${ATL_ICO[op]}</span> ${ATL_NAMES[op]}</b><span class="chip">${st.mastered ? 'Maîtrisée ✔' : 'Palier ' + st.p + ' sur ' + CALC_MAXP}</span></div>
       <p class="pdesc muted">${esc(ATL_PAL[op][st.p - 1])}</p>
-      <div class="serie"><div class="qbar" role="progressbar" aria-label="Série en cours" aria-valuemin="0" aria-valuemax="${CALC_SERIES}" aria-valuenow="${n}"><i style="width:${n / CALC_SERIES * 100}%"></i></div><span class="muted">${n} / ${CALC_SERIES}</span></div>
+      <div class="serie"><div class="qbar" role="progressbar" aria-label="${esc('Série en cours : ' + ATL_NAMES[op])}" aria-valuemin="0" aria-valuemax="${CALC_SERIES}" aria-valuenow="${n}"><i style="width:${n / CALC_SERIES * 100}%"></i></div><span class="muted">${n} / ${CALC_SERIES}</span></div>
       <ol class="pals" aria-label="Paliers">${pals}</ol>
-      <a class="btn" href="#/calcul/${op}">Commencer</a>
+      <a class="btn" href="#/calcul/${op}" aria-label="${esc('Commencer : ' + ATL_NAMES[op])}">Commencer</a>
     </section>`;
   };
   $app.innerHTML = `
@@ -126,7 +126,7 @@ function viewAtelierRun(op, pArg) {
   atlStart(op, pinned);
 }
 
-function atlStart(op, pinned) {
+function atlStart(op, pinned, focus) {
   atlStop();
   const p = pinned !== undefined ? pinned : calcState(op).p, ex = genOp(op, p), run = createRun(ex), st0 = calcState(op);
   const inst = { op, p, pinned, ex, run, finished: false, opt: null, hidden: new Set(), flash: null, msg: '', root: null };
@@ -138,15 +138,14 @@ function atlStart(op, pinned) {
       <p class="stmt">Pose et calcule : <b>${ex.terms.map(atlNum).join(sym)}</b></p>
       <div class="card cgridwrap" id="cgridwrap"><div id="cgrid"></div></div>
       <p class="muted atl-hint">Les petites cases (retenues, emprunts) sont facultatives : touche-en une pour y écrire.</p>
-      <div id="cmsg" class="cmsg" role="status" aria-live="polite"></div>
-      <div class="padwrap" id="cpadwrap"><div class="pad" role="group" aria-label="Pavé numérique">${keys}</div></div>
+      <div class="padwrap" id="cpadwrap"><div id="cmsg" class="cmsg" role="status" aria-live="polite"></div><div class="pad" role="group" aria-label="Pavé numérique">${keys}</div></div>
     </div>`;
   inst.root = document.getElementById('arun');
   atlCur = inst;
   const paint = () => {
     if (atlCur !== inst) return;
     inst.root.querySelector('#cgrid').innerHTML = gridHtml(run.grid, run, inst);
-    inst.root.querySelector('#cmsg').textContent = inst.msg;
+    const mg = inst.root.querySelector('#cmsg'); if (mg) mg.textContent = inst.msg;
     const a = inst.root.querySelector('.cell.active, .slot:not(:disabled)');
     if (a && typeof a.scrollIntoView === 'function') { try { a.scrollIntoView({ block: 'nearest' }); } catch (e) { /* facultatif */ } }
   };
@@ -184,7 +183,7 @@ function atlStart(op, pinned) {
   inst.root.addEventListener('click', e => {
     if (atlCur !== inst) return; // exercice périmé (déjà quitté ou remplacé)
     const b = e.target && e.target.closest ? e.target.closest('button') : null; if (!b || !inst.root.contains(b) || b.disabled) return;
-    if (b.id === 'cnext') { if (inst.finished) atlStart(op, pinned); return; }
+    if (b.id === 'cnext') { if (inst.finished) atlStart(op, inst.series ? undefined : pinned, true); return; }
     if (b.classList.contains('key')) { if (b.dataset.k === 'back') erase(); else press(b.dataset.k); return; }
     if (b.classList.contains('slot')) { press(b.dataset.k); return; }
     if (b.classList.contains('cell') && !inst.finished) {
@@ -206,7 +205,7 @@ function atlStart(op, pinned) {
     res.errors.forEach(e => { (groups[e.code] || (groups[e.code] = [])).push(I.where(e.cellId)); });
     const errs = Object.keys(groups).map(code => `<li>${esc(CALC_MSG[code] || CALC_MSG.generic)} <span class="muted">${esc([...new Set(groups[code].filter(Boolean))].join(' ; '))}</span></li>`).join('');
     const sum = document.createElement('section');
-    sum.id = 'csum'; sum.className = 'card csum'; sum.dataset.result = res.ok ? 'ok' : 'ko'; sum.tabIndex = -1;
+    inst.series = series; sum.id = 'csum'; sum.className = 'card csum'; sum.setAttribute('role', 'region'); sum.setAttribute('aria-label', 'Récapitulatif de l’exercice'); sum.dataset.result = res.ok ? 'ok' : 'ko'; sum.tabIndex = -1;
     sum.innerHTML = `<div class="csum-head"><span aria-hidden="true">${mascot(res.ok ? 'fete' : 'content', 64, { decorative: true })}</span><div><h2>${res.ok ? 'Exercice réussi !' : 'Exercice terminé'}</h2><p class="muted">${res.ok ? esc(mascotLine('bravo')) : 'Chaque erreur repérée t’aide à progresser.'}</p></div></div>
       <p>Résultat : <b>${esc(atlNum(run.grid.answer))}</b>${res.ok ? ` <span class="chip">+${XP_GAIN.quizOk} XP</span>` : ''}</p>
       ${errs ? `<h3>Ce qu’on a repéré</h3><ul class="errs">${errs}</ul>` : ''}
@@ -225,4 +224,5 @@ function atlStart(op, pinned) {
     if (sum.scrollIntoView) { try { sum.scrollIntoView({ block: 'nearest' }); } catch (e) { /* facultatif */ } }
   };
   paint();
+  if (focus) { const f = inst.root.querySelector('.cell.active'); if (f && f.focus) f.focus({ preventScroll: true }); } // « Un autre » : le focus passe à la case active
 }

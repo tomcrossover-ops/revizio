@@ -105,8 +105,7 @@ const css = fs.readFileSync(require('path').join(__dirname, '..', 'styles.css'),
 
   /* ---------- diagnostic d'une erreur typique (alt) ---------- */
   h = await mk(base({ activity: { days: [], calc: { add: { p: 2, r: [], done: 0 } } } })); T = h.t; await h.go('#/calcul/add/2'); c = cur(h);
-  check('palier 2 ouvert (débloqué)', c && c.p === 2);
-  h = await mk(base({ activity: { days: [], calc: { add: { p: 2, r: [], done: 0 } } } })); T = h.t; await h.go('#/calcul/add/2'); c = cur(h);
+  for (let t = 0; t < 40 && !c.run.grid.order.some(x => x.alt && Object.keys(x.alt).length); t++) { await h.go('#/calcul'); await h.go('#/calcul/add/2'); c = cur(h); }
   check('palier 2 ouvert (débloqué)', c && c.p === 2);
   const a2 = answers(c.run), ai2 = c.run.grid.order.findIndex(x => x.alt && Object.keys(x.alt).length), k2 = Object.keys(c.run.grid.order[ai2].alt)[0];
   for (let i = 0; i < ai2; i++) press(h, a2[i]);
@@ -313,10 +312,64 @@ const css = fs.readFileSync(require('path').join(__dirname, '..', 'styles.css'),
   check('CSS : cases 44 px minimum et pavé 44 px minimum', /\.cgrid button\.cell[^{]*\{[^}]*min-height: 44px/.test(blk) && /\.pad button[^{]*\{[^}]*min-height: 44px/.test(blk) && /\.pad button[^{]*\{[^}]*min-width: 44px/.test(blk) || /\.pad \.key[^{]*\{[^}]*min-height: 44px/.test(blk));
   check('CSS : grille rétrécissable (minmax(0), pas de débordement)', /minmax\(0/.test(blk) && /\.cgrid[^{]*\{[^}]*max-width: 100%/.test(blk) || /minmax\(0/.test(blk));
   check('CSS : cases réduites dès 6 colonnes (.dense)', /\.cgrid\.dense/.test(blk));
-  check('CSS : case active = contour épais (pas seulement la couleur)', /\.cell\.active[^{]*\{[^}]*(outline|border-width: 3px)/.test(blk) && /\.cell\.active[^{]*\{[^}]*(outline: [3-9]px|border-width: [3-9]px)/.test(blk));
+  { const rule = (sel) => { const m = new RegExp('(?:^|\\n)' + sel.replace(/[.]/g, '\\.') + ' \\{([^}]*)\\}').exec(blk); return m ? m[1] : ''; };
+    const ra = rule('html .cgrid button.cell.active');
+    check('CSS : case active = contour 3 px ET bordure 3 px (pas la couleur seule), règle de base sans mode .optmode', /outline: [3-9]px solid/.test(ra) && /border-width: [3-9]px/.test(ra), ra);
+    check('CSS : texte des cases ok / ko / révélée / active explicite, prioritaire sur « html[data-theme] button.ok »', ['ok', 'ko', 'rev', 'active'].every(k => /color: var\(--text\)/.test(rule('html .cgrid button.cell.' + k))) && ['ok', 'ko', 'rev'].every(k => /color: var\(--text\)/.test(rule('html .cgrid button.slot.' + k))), ['ok', 'ko', 'rev', 'active'].map(k => k + ':' + rule('html .cgrid button.cell.' + k).length).join(' ')); }
   check('CSS : états ok / ko / révélée distincts autrement que par la couleur', /\.cell\.rev[^{]*\{[^}]*dashed/.test(blk) && /\.cell\.ok[^{]*\{[^}]*border/.test(blk) && /\.mk/.test(blk));
   check('CSS : pavé collant en bas (pouce)', /\.pad[^{]*\{[^}]*sticky/.test(blk) || /\.padwrap[^{]*\{[^}]*sticky/.test(blk));
   check('CSS : toucher sans zoom (manipulation)', /touch-action: manipulation/.test(blk));
+
+  /* ---------- contraste du texte des cases dans les 4 thèmes (variables lues dans styles.css, mélange color-mix en sRGB) ---------- */
+  { const blockOf = start => { const i = css.indexOf(start); return css.slice(css.indexOf('{', i) + 1, css.indexOf('}', i)); };
+    const vars = txt => Object.fromEntries([...txt.matchAll(/--([\w-]+):\s*(#[0-9a-fA-F]{6})\b/g)].map(m => [m[1], m[2]]));
+    const dark = css.slice(css.indexOf('@media (prefers-color-scheme: dark)'));
+    const light = vars(blockOf(':root {')), dk = vars(css.slice(css.indexOf('@media (prefers-color-scheme: dark)'), css.indexOf('@media (prefers-color-scheme: dark)') + 700));
+    const themes = { 'parchemin (clair)': light, 'parchemin (sombre)': Object.assign({}, light, dk), 'système': Object.assign({}, light, vars(blockOf('html[data-theme="systeme"] {'))), 'anime': Object.assign({}, light, vars(blockOf('html[data-theme="anime"] {'))) };
+    const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+    const mix = (a, pct, b) => rgb(a).map((v, i) => v * pct / 100 + rgb(b)[i] * (100 - pct) / 100);
+    const lum = c => { const l = c.map(v => { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }); return .2126 * l[0] + .7152 * l[1] + .0722 * l[2]; };
+    const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
+    const specs = [['ok', 'ok', 16], ['ko', 'ko', 14], ['révélée', 'warn', 18], ['active', 'primary', 14]];
+    for (const [tn, v] of Object.entries(themes)) {
+      const worst = specs.map(([n, k, pc]) => [n, ratio(rgb(v.text), mix(v[k], pc, v.card))]).concat([['neutre', ratio(rgb(v.text), rgb(v.card))]]).sort((x, y) => x[1] - y[1])[0];
+      check('contraste ≥ 4,5 : thème ' + tn + ' (pire cas ' + worst[0] + ' ' + worst[1].toFixed(1) + ':1)', worst[1] >= 4.5 && v.text && v.card && v.ok && v.ko && v.warn && v.primary, JSON.stringify(v)); }
+  }
+
+  /* ---------- aucune fuite de la bonne valeur, ≥ 200 exercices : la grille rendue ne dépend pas de ce qui est attendu ---------- */
+  { const hh = await mk(); const TT = hh.t; let n = 0, bad = [];
+    const swap = d => String((Number(d) + 3) % 10);
+    for (const op of ['add', 'sub', 'mul']) for (let p = 1; p <= 5; p++) for (let i = 0; i < 15; i++) {
+      const ex = TT.genOp(op, p, lcg(1000 * p + i + op.length)), run = TT.createRun(ex), g = run.grid;
+      const g2 = JSON.parse(JSON.stringify(g));
+      g2.lines.forEach(l => l.cells.forEach(c => { if (c && c.kind !== 'given') { if (c.kind === 'comma') c.expected = c.expected === ',' ? '' : ','; else if (/^\d$/.test(c.expected)) c.expected = swap(c.expected); else if (c.optional) c.expected = '7'; c.alt = { x: '9' }; } }));
+      const a = answers(run), steps = [() => 0, () => { run.type(wrongOf(a[0])); }, () => { run.type(a[0]); run.type(a[1]); }];
+      for (const st of steps) { st(); n++;
+        const h1 = TT.gridHtml(g, run, { opt: null }), h2 = TT.gridHtml(g2, run, { opt: null });
+        if (h1 !== h2) bad.push(op + p + '#' + i); } }
+    check('fuite : ' + n + ' rendus de grille identiques avec des valeurs attendues altérées (tous attributs : data-*, title, aria-*, classes)', n >= 600 && bad.length === 0, bad.slice(0, 5).join(' ')); }
+
+  /* ---------- ⌫ sur une retenue fausse puis nouvelle saisie fausse : la nouvelle valeur est visible ---------- */
+  { const hh = await mk(); await hh.go('#/calcul/add'); const o = hh.$('#app .cell.opt').dataset.id, el = () => hh.$('#app .cell[data-id="' + o + '"]');
+    el().click(); press(hh, '5'); check('retenue : 1re saisie fausse visible', /5/.test(el().textContent));
+    el().click(); press(hh, 'back'); check('retenue : ⌫ vide l\'affichage', el().textContent.replace(/[✓✗!]/g, '').trim() === '' && !el().classList.contains('ko'));
+    el().click(); press(hh, '6'); check('retenue : nouvelle saisie fausse après ⌫ visible (ko, « 6 »)', el().classList.contains('ko') && /6/.test(el().textContent), el().outerHTML); }
+
+  /* ---------- « Un autre », focus, récapitulatif nommé, message visible, hub ---------- */
+  { const hh = await mk(base({ activity: { days: [], calc: { add: { p: 2, r: [1, 1, 1, 1], done: 4 } } } })); await hh.go('#/calcul'); await hh.go(hh.$('a[href="#/calcul/add/2"]').getAttribute('href'));
+    check('lien du palier courant : pas de « Rejeu »', cur(hh).p === 2 && !/Rejeu/.test(hh.$('.atl-series').textContent));
+    solve(hh);
+    check('série gagnée : palier 3 débloqué', /Palier 3 débloqué/.test(sumTxt(hh)) && hh.t.calcState('add').p === 3);
+    check('récapitulatif : région nommée', hh.$('#csum').getAttribute('role') === 'region' && /Récapitulatif/.test(hh.$('#csum').getAttribute('aria-label')));
+    hh.$('#cnext').click();
+    check('« Un autre » après un lien du palier courant : reprend le palier courant (3), pas de « Rejeu »', cur(hh).p === 3 && !/Rejeu/.test(hh.$('.atl-series').textContent), cur(hh).p);
+    check('« Un autre » : focus sur la case active', hh.w.document.activeElement === hh.$('#app .cell.active') && !!hh.$('#app .cell.active'), hh.w.document.activeElement && hh.w.document.activeElement.outerHTML.slice(0, 80));
+    solve(hh); await hh.go('#/calcul'); await hh.go(hh.$('a[href="#/calcul/add/1"]').getAttribute('href')); solve(hh); hh.$('#cnext').click();
+    check('rejeu d\'un vrai palier inférieur : « Un autre » reste à ce palier', cur(hh).p === 1 && /Rejeu/.test(hh.$('.atl-series').textContent));
+    const hb = await mk(); await hb.go('#/calcul');
+    check('hub : liens et barres nommés par opération', hb.$$('#app .atelier-op a.btn').every(a => /Commencer : /.test(a.getAttribute('aria-label'))) && new Set(hb.$$('#app [role=progressbar]').map(x => x.getAttribute('aria-label'))).size === 3);
+    const hm = await mk(); await hm.go('#/calcul/add'); const cm = hm.$('#cmsg');
+    check('message de diagnostic : dans le bloc collant du pavé (toujours visible avec lui)', !!cm && cm.parentElement.id === 'cpadwrap' && /sticky/.test(css.slice(css.indexOf('Atelier de calcul')).match(/\.padwrap \{[^}]*\}/)[0]), cm && cm.parentElement.id); }
 
   /* ---------- gridHtml pure ---------- */
   h = await mk(); T = h.t; const html = (op, p, seed) => { const ex = T.genOp(op, p, lcg(seed)), run = T.createRun(ex); return { ex, run, html: T.gridHtml(run.grid, run) }; };

@@ -581,15 +581,12 @@ html[data-theme] .collec h2 { padding-left: 0; border-left: 0; }
 .cgrid button.cell { position: relative; display: grid; place-items: center; height: 44px; min-height: 44px; padding: 0; border: 2px solid var(--line); border-radius: 8px; background: var(--card); color: var(--text); box-shadow: none; text-shadow: none; text-transform: none; letter-spacing: 0; touch-action: manipulation; }
 .cgrid button.cell:disabled { opacity: 1; cursor: default; }
 .cgrid button.cell:hover { background: var(--card); }
-.cgrid button.cell.active { border-width: 3px; border-color: var(--primary); outline: 3px solid var(--primary); outline-offset: 1px; background: color-mix(in srgb, var(--primary) 14%, var(--card)); }
+html .cgrid button.cell.active { border-width: 3px; border-color: var(--primary); outline: 3px solid var(--primary); outline-offset: 1px; background: color-mix(in srgb, var(--primary) 14%, var(--card)); color: var(--text); }
 .cgrid.optmode button.cell.active { outline-style: dotted; }
-.cgrid button.cell.ok { border-color: var(--ok); background: color-mix(in srgb, var(--ok) 16%, var(--card)); }
-.cgrid button.cell.ko { border-color: var(--ko); background: color-mix(in srgb, var(--ko) 14%, var(--card)); color: color-mix(in srgb, var(--ko) 70%, var(--text)); }
-.cgrid button.cell.rev { border-style: dashed; border-color: var(--warn); background: color-mix(in srgb, var(--warn) 18%, var(--card)); }
-.cgrid .mk { position: absolute; top: 1px; right: 3px; font-size: .68rem; font-weight: 800; line-height: 1; }
-.cgrid .ok .mk { color: color-mix(in srgb, var(--ok) 65%, var(--text)); }
-.cgrid .ko .mk { color: color-mix(in srgb, var(--ko) 65%, var(--text)); }
-.cgrid .rev .mk { color: color-mix(in srgb, var(--warn) 65%, var(--text)); }
+html .cgrid button.cell.ok { border-color: var(--ok); background: color-mix(in srgb, var(--ok) 16%, var(--card)); color: var(--text); }
+html .cgrid button.cell.ko { border-color: var(--ko); background: color-mix(in srgb, var(--ko) 14%, var(--card)); color: var(--text); }
+html .cgrid button.cell.rev { border-style: dashed; border-color: var(--warn); background: color-mix(in srgb, var(--warn) 18%, var(--card)); color: var(--text); }
+.cgrid .mk { position: absolute; top: 1px; right: 3px; font-size: .68rem; font-weight: 800; line-height: 1; color: var(--text); }
 .cgrid .cell.given, .cgrid .cell.empty { display: grid; place-items: center; height: 44px; min-height: 44px; border: 0; background: transparent; }
 .cgrid .cell.given.op { color: var(--muted); font-size: 1.25rem; }
 .cgrid .cell.given.dot { font-size: 1.5rem; }
@@ -610,16 +607,16 @@ html[data-theme] .collec h2 { padding-left: 0; border-left: 0; }
 .cgrid button.slot:hover { background: transparent; }
 .cgrid button.slot:disabled { opacity: .55; cursor: default; }
 .cgrid button.slot:not(:disabled) { border-color: var(--primary); }
-.cgrid button.slot.ok { border-style: solid; border-color: var(--ok); background: color-mix(in srgb, var(--ok) 16%, var(--card)); opacity: 1; }
-.cgrid button.slot.ko { border-style: solid; border-color: var(--ko); background: color-mix(in srgb, var(--ko) 14%, var(--card)); opacity: 1; }
-.cgrid button.slot.rev { border-style: dashed; border-width: 3px; border-color: var(--warn); background: color-mix(in srgb, var(--warn) 18%, var(--card)); opacity: 1; }
+html .cgrid button.slot.ok { color: var(--text); border-style: solid; border-color: var(--ok); background: color-mix(in srgb, var(--ok) 16%, var(--card)); opacity: 1; }
+html .cgrid button.slot.ko { color: var(--text); border-style: solid; border-color: var(--ko); background: color-mix(in srgb, var(--ko) 14%, var(--card)); opacity: 1; }
+html .cgrid button.slot.rev { color: var(--text); border-style: dashed; border-width: 3px; border-color: var(--warn); background: color-mix(in srgb, var(--warn) 18%, var(--card)); opacity: 1; }
 .cgrid .slot .cmg { position: absolute; right: -.12em; bottom: .15em; }
 .cgrid .slot .mk { top: 1px; right: 4px; }
-.cmsg { min-height: 3em; margin: 8px 0; padding: 8px 12px; border-radius: 10px; }
+.cmsg { min-height: 2.6em; margin: 0 auto 8px; max-width: 360px; padding: 6px 10px; border-radius: 10px; font-size: .9rem; line-height: 1.3; }
 .cmsg:not(:empty) { border: 1px solid var(--warn); background: color-mix(in srgb, var(--warn) 14%, var(--card)); }
 .padwrap { position: sticky; bottom: 0; z-index: 5; padding: 8px 0 calc(8px + env(safe-area-inset-bottom)); background: var(--bg); border-top: 1px solid var(--line); }
-.pad { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; max-width: 360px; margin: 0 auto; }
-.pad button { min-height: 44px; min-width: 44px; height: 52px; padding: 0; font-size: 1.4rem; font-weight: 800; touch-action: manipulation; }
+.pad { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; max-width: 360px; margin: 0 auto; }
+.pad button { min-height: 44px; min-width: 44px; height: 46px; padding: 0; font-size: 1.4rem; font-weight: 800; touch-action: manipulation; }
 .pad .key.back { color: var(--text); background: var(--card); border: 1px solid var(--line); }
 .csum { scroll-margin-bottom: 12px; }
 .csum:focus { outline: none; }
@@ -629,7 +626,7 @@ html[data-theme] .collec h2 { padding-left: 0; border-left: 0; }
 .csum .errs { margin: 4px 0 8px; padding-left: 20px; }
 .csum .errs li { margin-bottom: 4px; }
 .csum .row .btn { min-height: 44px; }
-.atelier-run [data-st] { scroll-margin-bottom: 240px; }
+.atelier-run [data-st] { scroll-margin-bottom: 340px; }
 @media (prefers-reduced-motion: no-preference) {
   .cgrid button.cell { transition: background-color .15s, border-color .15s; }
   .cgrid button.cell.fresh.ok { animation: atl-pop .22s ease-out; }
