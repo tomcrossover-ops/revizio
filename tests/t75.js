@@ -44,11 +44,11 @@ const notOf = (kind, a, b) => kind === 'line' ? '(' + a + b + ')' : kind === 'ra
 const KNAME = { line: 'droite', ray: 'demi-droite', segment: 'segment' };
 const INNER = { 1: [2, 10, 2, 6], 2: [2, 10, 2, 6], 3: [2, 10, 2, 6], 4: [1, 11, 1, 7] }; // xmin, xmax, ymin, ymax des points
 const VIEW = { xmin: 0, xmax: 12, ymin: 0, ymax: 8 };
-const DDS_CODES = ['ray-origin-swapped', 'line-for-ray', 'segment-for-ray', 'segment-for-line', 'ray-for-line', 'line-for-segment', 'ray-for-segment', 'not-aligned', 'behind-origin', 'ray-continues', 'wrong-origin', 'wrong-through', 'wrong-object', 'wrong-choice'];
+const DDS_CODES = ['ray-origin-swapped', 'line-for-ray', 'segment-for-ray', 'segment-for-line', 'ray-for-line', 'line-for-segment', 'ray-for-segment', 'not-aligned', 'behind-origin', 'ray-other-point', 'wrong-origin', 'wrong-through', 'wrong-object', 'wrong-choice'];
 const REQUIRED = ['ray-origin-swapped', 'line-for-ray', 'segment-for-line', 'not-aligned'];
 const wordIn = (name, msg) => new RegExp('(?<![-\\p{L}])' + name + '(?![-\\p{L}])', 'u').test(msg);
 
-function suite(api, N) {
+function suite(api, N, N4 = N) {
   const fails = new Map(); const bad = (n, d = '') => { if (!fails.has(n)) fails.set(n, String(d).slice(0, 300)); };
   const ok = (n, c, d) => { if (!c) bad(n, d); };
   const { genQ, checkQ, figCheck, GEO_MSG, geoFallback } = api;
@@ -112,31 +112,38 @@ function suite(api, N) {
         ok('P2 : deux points à au moins trois unités', d2(A, B) >= 9, t);
       } else if (/^Quelle notation/.test(q.prompt)) {
         sub = 'ray';
-        const good = '[' + o.a + o.b + ')', other = '[' + o.b + o.a + ')';
-        ok('P3 : la demi-droite dessinée', o.kind === 'ray', t);
-        ok('P3 : exactement [origine autre) et [autre origine)', same(ch.map(c => c.label).sort(), [good, other].sort()), t);
-        ok('P3 : l’origine est le point a de l’objet', ch.find(c => c.label === good).id === q.answer, t);
-        expect = id => ch.find(c => c.id === id).label === good ? null : 'ray-origin-swapped';
+        const U = fp.find(x => x.id !== o.a && x.id !== o.b), good = '[' + o.a + o.b + ')';
+        ok('P3 notation : trois points O, T, U ; la demi-droite dessinée est [OT)', o.kind === 'ray' && fp.length === 3 && !!U, t);
+        if (!U) return null;
+        ok('P3 notation : U est hors de la droite, à au moins 1,5 unité, et sur aucun objet', 4 * cr(A, B, U) ** 2 >= 9 * d2(A, B) && !onObj('line', A, B, U), t);
+        ok('P3 notation : quatre demi-droites [OT) [TO) [OU) [UO), toutes différentes', same(ch.map(c => c.label).sort(), [good, '[' + o.b + o.a + ')', '[' + o.a + U.id + ')', '[' + U.id + o.a + ')'].sort()), t);
+        ok('P3 notation : l’origine est le point a de l’objet', ch.find(c => c.label === good).id === q.answer, t);
+        expect = id => { const l = ch.find(c => c.id === id).label; return l === good ? null : l === '[' + o.b + o.a + ')' ? 'ray-origin-swapped' : 'ray-other-point'; };
         acc.pos[ch.findIndex(c => c.label === good)] = (acc.pos[ch.findIndex(c => c.label === good)] || 0) + 1;
-        ok('P3 : deux points à au moins trois unités', d2(A, B) >= 9, t);
+        ok('P3 notation : deux points à au moins trois unités', d2(A, B) >= 9, t);
+        ok('P3 notation : sol = la demi-droite dessinée', same(q.sol, { objs: [o.id] }), t);
       } else {
         sub = 'member';
-        const m = /^Le point ([A-Z]) appartient-il à la demi-droite \[([A-Z])([A-Z])\) \?$/.exec(q.prompt);
-        ok('P3 appartenance : énoncé « Le point C appartient-il à la demi-droite [AB) ? »', !!m, t);
+        const m = /^Quel point appartient à la demi-droite \[([A-Z])([A-Z])\) \?$/.exec(q.prompt);
+        ok('P3 appartenance : énoncé « Quel point appartient à la demi-droite [AB) ? »', !!m, t);
         if (!m) return null;
-        const a = pt(m[2]), b = pt(m[3]), c = pt(m[1]);
-        ok('P3 appartenance : A, B, C existent et sont trois points distincts', !!a && !!b && !!c && new Set([m[1], m[2], m[3]]).size === 3 && fp.length === 3, t);
-        if (!a || !b || !c) return null;
-        ok('P3 appartenance : la droite (AB) est dessinée (et rien d’autre)', o.kind === 'line' && [o.a, o.b].sort().join('') === [m[2], m[3]].sort().join(''), t);
-        ok('P3 appartenance : choix Oui / Non', same(ch.map(x => [x.id, x.label]), [['oui', 'Oui'], ['non', 'Non']]), t);
-        const aligned = cr(a, b, c) === 0, on = onRay(a, b, c);
-        ok('P3 appartenance : C n’est confondu ni avec A ni avec B', d2(c, a) > 0 && d2(c, b) > 0, t);
-        ok('P3 appartenance : C aligné ou à au moins une unité de la droite', aligned || cr(a, b, c) ** 2 >= d2(a, b), t);
-        const cas = !aligned ? 'off' : !on ? 'behind' : (c.x - a.x) * (c.x - b.x) + (c.y - a.y) * (c.y - b.y) < 0 ? 'between' : 'beyond';
-        acc.cas[cas] = (acc.cas[cas] || 0) + 1;
-        const want = on ? 'oui' : 'non';
-        ok('P3 appartenance : réponse = appartenance recalculée (produit en croix et paramètre t ≥ 0)', q.answer === want, t + ' want=' + want + ' cas=' + cas);
-        expect = id => id === want ? null : want === 'oui' ? 'ray-continues' : aligned ? 'behind-origin' : 'not-aligned';
+        const a = pt(m[1]), b = pt(m[2]);
+        ok('P3 appartenance : A et B existent, 5 points, la droite (AB) est dessinée (et rien d’autre)', !!a && !!b && fp.length === 5 && o.kind === 'line' && [o.a, o.b].sort().join('') === [m[1], m[2]].sort().join(''), t);
+        if (!a || !b) return null;
+        ok('P3 appartenance : trois candidats, ce sont les trois autres points', ch.length === 3 && ch.every(c => c.id === c.label && fp.some(x => x.id === c.id) && c.id !== m[1] && c.id !== m[2]), t);
+        const cs = ch.map(c => pt(c.id)).filter(Boolean);
+        if (cs.length !== 3) return null;
+        const al = cs.filter(c => cr(a, b, c) === 0), on = cs.filter(c => onRay(a, b, c)), off = cs.filter(c => cr(a, b, c) !== 0);
+        ok('P3 appartenance : un candidat sur la demi-droite, un aligné derrière A, un hors de la droite', on.length === 1 && al.length === 2 && off.length === 1, t);
+        ok('P3 appartenance : le candidat hors de la droite est à au moins 1,5 unité', off.every(c => 4 * cr(a, b, c) ** 2 >= 9 * d2(a, b)), t);
+        ok('P3 appartenance : les points alignés (A, B, candidats) sont à au moins deux unités les uns des autres', [a, b, ...al].every((x, i, r) => r.every((y, j) => i >= j || d2(x, y) >= 4)), t);
+        if (on.length === 1) {
+          const c = on[0], cas = (c.x - a.x) * (c.x - b.x) + (c.y - a.y) * (c.y - b.y) < 0 ? 'between' : 'beyond';
+          acc.cas[cas] = (acc.cas[cas] || 0) + 1;
+          ok('P3 appartenance : réponse = le point sur la demi-droite (produit en croix et paramètre t ≥ 0)', q.answer === c.id, t);
+          ok('P3 appartenance : sol = ce point, sans repère', same(q.sol, { points: [{ x: c.x, y: c.y }] }), t);
+        }
+        expect = id => onRay(a, b, pt(id)) ? null : cr(a, b, pt(id)) === 0 ? 'behind-origin' : 'not-aligned';
       }
       ok('exactement une bonne réponse', ids.filter(id => expect(id) === null).length === 1 && expect(q.answer) === null, t);
     } else {
@@ -148,7 +155,14 @@ function suite(api, N) {
       const C = pt(m[1]), E = pt(m[2]);
       ok('P4 : C et E sont deux points de la figure', !!C && !!E && C !== E, t);
       if (!C || !E) return null;
-      ok('P4 : 4 ou 5 points, 2 à 4 objets', fp.length >= 4 && fp.length <= 5 && fo.length >= 2 && fo.length <= 4, t);
+      ok('P4 : 4 ou 5 points, 3 ou 4 objets dont au moins 3 demi-droites', fp.length >= 4 && fp.length <= 5 && fo.length >= 3 && fo.length <= 4 && fo.filter(o => o.kind === 'ray').length >= 3, t);
+      /* deux demi-droites de même origine, ou qui passent toutes deux par E : au moins 15° entre leurs directions (cos² 15° = 0,933) */
+      const rays = fo.filter(o => o.kind === 'ray'), vec = o => ({ x: pt(o.b).x - pt(o.a).x, y: pt(o.b).y - pt(o.a).y });
+      ok('P4 : deux demi-droites de même origine ou de même passage sont séparées d’au moins 15°', rays.every((r1, i) => rays.every((r2, j) => {
+        if (i >= j || !(r1.a === r2.a || (onRay(pt(r1.a), pt(r1.b), E) && onRay(pt(r2.a), pt(r2.b), E)))) return true;
+        const v = vec(r1), w = vec(r2), dot = v.x * w.x + v.y * w.y;
+        return dot <= 0 || 1000 * dot * dot <= 933 * (v.x * v.x + v.y * v.y) * (w.x * w.x + w.y * w.y);
+      })), t);
       let triple = false;
       for (let i = 0; i < fp.length; i++) for (let j = i + 1; j < fp.length; j++) for (let k = j + 1; k < fp.length; k++) if (cr(fp[i], fp[j], fp[k]) === 0) triple = true;
       ok('P4 : aucun triple de points alignés', !triple, t);
@@ -197,15 +211,16 @@ function suite(api, N) {
   for (let p = 1; p <= 4; p++) {
     const acc = { kind: {}, pos: {}, cas: {}, np: {}, no: {}, ai: {}, trap: 0, line: 0, seg: 0, sub: {} }, seen = new Set(), rng = lcg(7500 + p);
     let fallbackHits = 0; const fb = JSON.stringify(geoFallback('dds', p));
-    for (let i = 0; i < N; i++) {
+    const n = p === 4 ? N4 : N;
+    for (let i = 0; i < n; i++) {
       const q = genQ('dds', p, rng), r = verifyQ(q, p, 'P' + p + ' tirage ' + i, acc); if (!r) continue;
       seen.add(JSON.stringify(q)); acc.sub[r.sub] = (acc.sub[r.sub] || 0) + 1;
       if (JSON.stringify(q) === fb) fallbackHits++;
     }
     stats[p] = acc;
     const sh = (o, k) => (o[k] || 0);
-    ok('P' + p + ' : le repli n’est (presque) jamais utilisé', fallbackHits <= Math.max(1, N / 100), fallbackHits);
-    ok('P' + p + ' : questions variées', seen.size >= N * 0.6, seen.size);
+    ok('P' + p + ' : le repli n’est (presque) jamais utilisé', fallbackHits <= Math.max(1, n / 100), fallbackHits);
+    ok('P' + p + ' : questions variées', seen.size >= n * 0.6, seen.size);
     if (p === 1) ok('P1 : les trois objets, au moins 25 % chacun', ['line', 'ray', 'segment'].every(k => sh(acc.kind, k) >= N * 0.25), JSON.stringify(acc.kind));
     if (p === 2) {
       ok('P2 : les trois objets, au moins 25 % chacun', ['line', 'ray', 'segment'].every(k => sh(acc.kind, k) >= N * 0.25), JSON.stringify(acc.kind));
@@ -213,17 +228,16 @@ function suite(api, N) {
     }
     if (p === 3) {
       ok('P3 : choix de notation et appartenance, au moins 30 % chacun', sh(acc.sub, 'ray') >= N * 0.3 && sh(acc.sub, 'member') >= N * 0.3, JSON.stringify(acc.sub));
-      ok('P3 : bonne notation à chaque position, au moins 30 % des questions de notation', [0, 1].every(k => sh(acc.pos, k) >= sh(acc.sub, 'ray') * 0.3), JSON.stringify(acc.pos));
+      ok('P3 : bonne notation à chaque position (4 choix), au moins 15 % des questions de notation', [0, 1, 2, 3].every(k => sh(acc.pos, k) >= sh(acc.sub, 'ray') * 0.15), JSON.stringify(acc.pos));
       const mem = sh(acc.sub, 'member');
-      ok('P3 appartenance : entre, au-delà, derrière, hors de la droite, au moins 15 % chacun', ['between', 'beyond', 'behind', 'off'].every(k => sh(acc.cas, k) >= mem * 0.15), JSON.stringify(acc.cas));
-      ok('P3 appartenance : « Oui » entre 35 % et 65 %', sh(acc.cas, 'between') + sh(acc.cas, 'beyond') >= mem * 0.35 && sh(acc.cas, 'between') + sh(acc.cas, 'beyond') <= mem * 0.65, JSON.stringify(acc.cas));
+      ok('P3 appartenance : le bon point est tantôt entre A et B, tantôt au-delà de B (au moins 30 % chacun)', ['between', 'beyond'].every(k => sh(acc.cas, k) >= mem * 0.3), JSON.stringify(acc.cas));
     }
     if (p === 4) {
-      ok('P4 : 4 et 5 points, au moins 25 % chacun', sh(acc.np, 4) >= N * 0.25 && sh(acc.np, 5) >= N * 0.25, JSON.stringify(acc.np));
-      ok('P4 : 2, 3 et 4 objets, au moins 15 % chacun', [2, 3, 4].every(k => sh(acc.no, k) >= N * 0.15), JSON.stringify(acc.no));
-      ok('P4 : au moins un piège (même origine ou même point de passage) dans 90 % des figures', acc.trap >= N * 0.9, acc.trap);
-      ok('P4 : droites et segments présents parmi les leurres (au moins 10 %)', acc.line >= N * 0.1 && acc.seg >= N * 0.1, acc.line + '/' + acc.seg);
-      ok('P4 : la bonne demi-droite n’est pas toujours au même rang', Object.keys(acc.ai).length >= 2 && Object.values(acc.ai).every(v => v < N * 0.9), JSON.stringify(acc.ai));
+      ok('P4 : 4 et 5 points, au moins 25 % chacun', sh(acc.np, 4) >= n * 0.25 && sh(acc.np, 5) >= n * 0.25, JSON.stringify(acc.np));
+      ok('P4 : 3 et 4 objets, au moins 25 % chacun, jamais 2', [3, 4].every(k => sh(acc.no, k) >= n * 0.25) && !acc.no[2], JSON.stringify(acc.no));
+      ok('P4 : au moins un piège (même origine ou même point de passage) dans 90 % des figures', acc.trap >= n * 0.9, acc.trap);
+      ok('P4 : droites et segments présents parmi les leurres (au moins 5 %)', acc.line >= n * 0.05 && acc.seg >= n * 0.05, acc.line + '/' + acc.seg);
+      ok('P4 : la bonne demi-droite n’est pas toujours au même rang', Object.keys(acc.ai).length >= 2 && Object.values(acc.ai).every(v => v < n * 0.9), JSON.stringify(acc.ai));
     }
     /* rng dégénérés : toujours valides et déterministes (3 itérations suffisent : le rng est sans état) */
     for (const [name, r] of Object.entries(rngs)) {
@@ -239,7 +253,7 @@ function suite(api, N) {
     ok('repli déterministe', same(f1, geoFallback('dds', p)));
   }
   ok('les quatre codes exigés existent dans GEO_MSG', REQUIRED.every(c => typeof GEO_MSG[c] === 'string' && GEO_MSG[c]));
-  ok('chaque code d’erreur recalculé a été observé (au moins une fois)', ['ray-origin-swapped', 'line-for-ray', 'segment-for-line', 'not-aligned', 'behind-origin', 'ray-continues', 'wrong-origin', 'wrong-through', 'segment-for-ray', 'ray-for-line', 'line-for-segment', 'ray-for-segment'].every(c => codesSeen.has(c)), [...codesSeen].join());
+  ok('chaque code d’erreur recalculé a été observé (au moins une fois)', ['ray-origin-swapped', 'line-for-ray', 'segment-for-line', 'not-aligned', 'behind-origin', 'ray-other-point', 'wrong-origin', 'wrong-through', 'segment-for-ray', 'ray-for-line', 'line-for-segment', 'ray-for-segment'].every(c => codesSeen.has(c)), [...codesSeen].join());
   for (const c of DDS_CODES) { ok('GEO_MSG : ' + c + ' défini', typeof GEO_MSG[c] === 'string' && GEO_MSG[c].length > 0, c); const m = /^(line|ray|segment)-for-(line|ray|segment)$/.exec(c); msgOk(GEO_MSG[c], 'GEO_MSG ' + c, m ? m[2] : null); }
   ok('geoFallback(dds, palier invalide) → RangeError', [0, 5, 1.5, NaN, '1', null].every(p => rangeErr(() => geoFallback('dds', p))));
   ok('genQ(dds, palier invalide) → RangeError', [0, 5, -1, 1.5, NaN, '1', null, undefined].every(p => rangeErr(() => genQ('dds', p, lcg(1)))));
@@ -283,7 +297,7 @@ function suite(api, N) {
 
   const t0 = Date.now();
   let real;
-  try { real = suite(T, 1000); } catch (e) { check('batterie sur le vrai moteur : pas d’exception', false, e.stack); }
+  try { real = suite(T, 1000, 5000); } catch (e) { check('batterie sur le vrai moteur : pas d’exception', false, e.stack); }
   if (real) {
     check('batterie sur le vrai moteur : aucune propriété violée', real.fails.size === 0, [...real.fails].map(([k, v]) => k + ' [' + v + ']').slice(0, 4).join(' | '));
     for (const [n, v] of real.fails) check('propriété : ' + n, false, v);
@@ -294,7 +308,8 @@ function suite(api, N) {
   /* ---- mutations : chaque copie mutée doit faire échouer la batterie ---- */
   const load = text => vm.runInNewContext(text + '\n;({genQ,checkQ,figCheck,GEO_MSG,geoFallback})', {});
   const mutants = [
-    ['équivalence de notations non filtrée ((AB) ≠ (BA) pour le filtre)', ".sort().join('')", ".join('')"],
+    ['équivalence de notations non filtrée ((AB) ≠ (BA) pour le filtre)', "[m[2], m[3]].sort().join('')", "[m[2], m[3]].join('')"],
+    ['P4 : l’angle minimal entre demi-droites n’est plus contrôlé', 'dot <= 0 || 1000 * dot * dot <= 933', 'true || 1000 * dot * dot <= 933'],
     ['P4 : les triples de points alignés ne sont plus détectés', 'if (geoCross(pts[i], pts[j], pts[k]) === 0)', 'if (false)'],
     ['[AB) / [BA) inversés dans la correction', "answer: geoNot('ray', spec.pts[0].l, spec.pts[1].l)", "answer: geoNot('ray', spec.pts[1].l, spec.pts[0].l)"],
     ['appartenance : demi-droite inversée (t ≤ 0 au lieu de t ≥ 0)', 't >= 0 && (kind === \'ray\'', 't <= 0 && (kind === \'ray\''],

@@ -37,7 +37,7 @@ const GEO_MSG = {
   'ray-for-segment': 'Une demi-droite se prolonge sans fin dans un sens. Regarde si la figure s’arrête de chaque côté.',
   'not-aligned': 'Pour appartenir à une demi-droite, un point doit d’abord être aligné avec les deux points qui la définissent. Regarde la droite tracée.',
   'behind-origin': 'Ce point est bien sur la droite, mais une demi-droite ne commence qu’à son origine : regarde de quel côté de l’origine il se trouve.',
-  'ray-continues': 'Une demi-droite n’a pas de fin : elle continue sans s’arrêter dans son sens. Regarde si le point est du bon côté de l’origine.',
+  'ray-other-point': 'Ce n’est pas la demi-droite dessinée : elle utilise le point qui n’est sur aucun trait. Regarde quel point est son origine et par quel autre elle passe.',
   'wrong-origin': 'Cette demi-droite passe bien par le point demandé, mais elle ne commence pas au bon point.',
   'wrong-through': 'Cette demi-droite commence bien au bon point, mais elle ne passe pas par le point demandé.',
   'wrong-object': 'Ce n’est pas la bonne demi-droite : relis la consigne, l’origine d’abord, puis le point par lequel elle passe.',
@@ -282,7 +282,6 @@ function geoHasTriple(pts) {
   return false;
 }
 
-const GEO_YESNO = [{ id: 'oui', label: 'Oui' }, { id: 'non', label: 'Non' }];
 /* solution et corrigé en une phrase, sans jargon (affichés seulement après le second échec) */
 const geoExplainKind = (kind, a, b) => kind === 'line' ? 'La figure passe par ' + a + ' et ' + b + ' et se prolonge sans fin des deux côtés : c’est une droite.'
   : kind === 'ray' ? 'La figure commence en ' + a + ' (son origine), passe par ' + b + ' et se prolonge sans fin d’un seul côté : c’est une demi-droite.'
@@ -327,21 +326,19 @@ function geoBuildDds(spec) {
     return { family: 'dds', p, prompt: 'Quelle notation désigne l’objet dessiné ?', mode: 'choose', fig: geoDdsFig(spec.pts, [{ kind, a: A.l, b: B.l }]),
       choices: spec.perm.map(i => ({ id: labels[i], label: labels[i] })), answer: good, alt, explain: geoExplainNot(kind, A.l, B.l), sol: { objs: ['o1'] } };
   }
-  if (sub === 'ray') {
-    const [A, B] = spec.pts, labels = [geoNot('ray', A.l, B.l), geoNot('ray', B.l, A.l)]; // A est l'origine dessinée
-    return { family: 'dds', p, prompt: 'Quelle notation désigne la demi-droite dessinée ?', mode: 'choose', fig: geoDdsFig(spec.pts, [{ kind: 'ray', a: A.l, b: B.l }]),
-      choices: (spec.swap ? [1, 0] : [0, 1]).map(i => ({ id: labels[i], label: labels[i] })), answer: geoNot('ray', spec.pts[0].l, spec.pts[1].l), alt: { 'ray-origin-swapped': [labels[1]] },
-      explain: 'La demi-droite commence en ' + A.l + ' (son origine) et passe par ' + B.l + ' : on écrit l’origine en premier, donc ' + labels[0] + '.', sol: { objs: ['o1'] } };
+  if (sub === 'ray') { // O origine dessinée, T point de passage, U point hors de la droite : [OT) [TO) [OU) [UO)
+    const [O, T, U] = spec.pts, labels = [geoNot('ray', O.l, T.l), geoNot('ray', T.l, O.l), geoNot('ray', O.l, U.l), geoNot('ray', U.l, O.l)];
+    return { family: 'dds', p, prompt: 'Quelle notation désigne la demi-droite dessinée ?', mode: 'choose', fig: geoDdsFig(spec.pts, [{ kind: 'ray', a: O.l, b: T.l }]),
+      choices: spec.perm.map(i => ({ id: labels[i], label: labels[i] })), answer: geoNot('ray', spec.pts[0].l, spec.pts[1].l), alt: { 'ray-origin-swapped': [labels[1]], 'ray-other-point': [labels[2], labels[3]] },
+      explain: 'La demi-droite commence en ' + O.l + ' (son origine) et passe par ' + T.l + ' : on écrit l’origine en premier, donc ' + labels[0] + '.', sol: { objs: ['o1'] } };
   }
-  if (sub === 'member') {
-    const [A, B, C] = spec.pts, on = geoOnObj('ray', A, B, C), aligned = geoCross(A, B, C) === 0;
-    const alt = on ? { 'ray-continues': ['non'] } : aligned ? { 'behind-origin': ['oui'] } : { 'not-aligned': ['oui'] };
-    const ray = geoNot('ray', A.l, B.l), line = geoNot('line', A.l, B.l);
-    const explain = on ? ray + ' commence en ' + A.l + ' et passe par ' + B.l + ' : ' + C.l + ' est sur la droite ' + line + ', du même côté de ' + A.l + ' que ' + B.l + ', donc il appartient à ' + ray + '.'
-      : aligned ? C.l + ' est sur la droite ' + line + ', mais de l’autre côté de ' + A.l + ' que ' + B.l + ' : ' + ray + ' commence en ' + A.l + ', donc ' + C.l + ' n’y appartient pas.'
-      : C.l + ' n’est pas aligné avec ' + A.l + ' et ' + B.l + ' : il n’est pas sur la droite ' + line + ', donc pas sur ' + ray + '.';
-    return { family: 'dds', p, prompt: 'Le point ' + C.l + ' appartient-il à la demi-droite ' + ray + ' ?', mode: 'choose', fig: geoDdsFig(spec.pts, [{ kind: 'line', a: A.l, b: B.l }]),
-      choices: GEO_YESNO.map(c => ({ id: c.id, label: c.label })), answer: on ? 'oui' : 'non', alt, explain, sol: { points: [{ x: C.x, y: C.y }] } };
+  if (sub === 'member') { // pts = [A, B, candidat, candidat, candidat] ; la droite (AB) est dessinée
+    const [A, B] = spec.pts, cands = spec.pts.slice(2), alt = {}, hit = cands.filter(c => geoOnObj('ray', A, B, c));
+    cands.forEach(c => { if (!hit.includes(c)) { const code = geoCross(A, B, c) === 0 ? 'behind-origin' : 'not-aligned'; (alt[code] = alt[code] || []).push(c.l); } });
+    const good = hit.length === 1 ? hit[0] : null, ray = geoNot('ray', A.l, B.l), line = geoNot('line', A.l, B.l);
+    const explain = good ? good.l + ' est sur la droite ' + line + ', du même côté de ' + A.l + ' que ' + B.l + ' : il appartient à ' + ray + ', qui commence en ' + A.l + '. Un point aligné de l’autre côté de ' + A.l + ' n’y appartient pas, ni un point qui n’est pas sur la droite.' : '';
+    return { family: 'dds', p, prompt: 'Quel point appartient à la demi-droite ' + ray + ' ?', mode: 'choose', fig: geoDdsFig(spec.pts, [{ kind: 'line', a: A.l, b: B.l }]),
+      choices: cands.map(c => ({ id: c.l, label: c.l })), answer: good ? good.l : undefined, alt, explain, sol: { points: good ? [{ x: good.x, y: good.y }] : [] } };
   }
   /* touch : objs = [{ kind, a, b }] dans l'ordre d'affichage ; l'objet attendu est celui que la consigne désigne */
   const fig = geoDdsFig(spec.pts, spec.objs), hit = fig.objs.filter(o => geoTouchHit(fig, o, spec.from, spec.through)), alt = {};
@@ -358,31 +355,41 @@ function geoDdsPair(rng) {
   const a = geoPickOf(rng, GEO_IN23);
   return [a, geoPickOf(rng, GEO_IN23.filter(q => geoD2(a, q) >= 9))];
 }
-const GEO_U = [[1, 0], [0, 1], [1, 1], [1, -1], [2, 1], [1, 2], [2, -1], [1, -2]]; // directions primitives des droites de l'appartenance
-const GEO_CASES = 4; // 0 entre A et B, 1 au-delà de B, 2 derrière A, 3 hors de la droite
+const GEO_U = [[1, 0], [2, 1], [2, -1]]; // directions des droites de l'appartenance : seules ces pentes laissent la place à 4 points alignés espacés d'au moins 2 unités
 function geoGenMember(rng) {
-  const cas = geoInt(rng, 0, GEO_CASES - 1), L = geoLetters(rng, 3), mirror = geoCoin(rng);
+  const between = geoCoin(rng), mirror = geoCoin(rng), L = geoLetters(rng, 5);
   for (let essai = 0; essai < 12; essai++) {
     const u = geoPickOf(rng, GEO_U), P0 = geoPickOf(rng, GEO_IN23), at = m => ({ x: P0.x + m * u[0], y: P0.y + m * u[1] });
     const M = geoRange(-10, 10).filter(m => { const q = at(m); return q.x >= 2 && q.x <= 10 && q.y >= 2 && q.y <= 6; });
     let gap = 1; while (gap * gap * (u[0] * u[0] + u[1] * u[1]) < 4) gap++; // au moins 2 unités entre deux points
-    const triples = [];
-    M.forEach(a => M.forEach(b => M.forEach(c => { if (b >= a + gap && c >= b + gap) triples.push([a, b, c]); })));
-    if (!triples.length) continue;
-    const [t1, t2, t3] = geoPickOf(rng, triples);
-    let ms, C;
-    if (cas === 0) ms = mirror ? [t3, t1, t2] : [t1, t3, t2];
-    else if (cas === 1) ms = mirror ? [t3, t2, t1] : [t1, t2, t3];
-    else if (cas === 2) ms = mirror ? [t2, t1, t3] : [t2, t3, t1];
-    if (cas === 3) {
-      const A = at(mirror ? t3 : t1), B = at(mirror ? t1 : t3), dd = geoD2(A, B);
-      const far = GEO_IN23.filter(q => geoD2(q, A) >= 4 && geoD2(q, B) >= 4 && 4 * geoCross(A, B, q) * geoCross(A, B, q) >= 9 * dd); // au moins 1,5 unité de la droite
-      if (!far.length) continue;
-      C = geoPickOf(rng, far); return { p: 3, sub: 'member', pts: [pt3(L[0], A), pt3(L[1], B), pt3(L[2], C)] };
-    }
-    return { p: 3, sub: 'member', pts: [pt3(L[0], at(ms[0])), pt3(L[1], at(ms[1])), pt3(L[2], at(ms[2]))] };
+    const quads = [];
+    M.forEach(a => M.forEach(b => { if (b >= a + gap) M.forEach(c => { if (c >= b + gap) M.forEach(d => { if (d >= c + gap) quads.push([a, b, c, d]); }); }); }));
+    if (!quads.length) continue;
+    const [t1, t2, t3, t4] = geoPickOf(rng, quads), o = mirror ? [t4, t3, t2, t1] : [t1, t2, t3, t4]; // o[0] derrière A, o[1] = A
+    const A = at(o[1]), behind = at(o[0]), B = at(between ? o[3] : o[2]), good = at(between ? o[2] : o[3]), dd = geoD2(A, B);
+    const far = GEO_IN23.filter(q => [A, B, good, behind].every(r => geoD2(q, r) >= 4) && 4 * geoCross(A, B, q) * geoCross(A, B, q) >= 9 * dd); // au moins 1,5 unité de la droite
+    if (!far.length) continue;
+    const cands = geoShuffle(rng, [good, behind, geoPickOf(rng, far)]);
+    return { p: 3, sub: 'member', pts: [pt3(L[0], A), pt3(L[1], B), pt3(L[2], cands[0]), pt3(L[3], cands[1]), pt3(L[4], cands[2])] };
   }
   return null;
+}
+
+/* O origine, T point de passage, U hors de la droite (au moins 1,5 unité) et à au moins 2 unités de O et de T */
+function geoGenRay(rng) {
+  const [a, b] = geoDdsPair(rng), L = geoLetters(rng, 3), dd = geoD2(a, b);
+  const far = GEO_IN23.filter(q => geoD2(q, a) >= 4 && geoD2(q, b) >= 4 && 4 * geoCross(a, b, q) * geoCross(a, b, q) >= 9 * dd);
+  if (!far.length) return null;
+  return { p: 3, sub: 'ray', pts: [pt3(L[0], a), pt3(L[1], b), pt3(L[2], geoPickOf(rng, far))], perm: geoShuffle(rng, [0, 1, 2, 3]) };
+}
+
+/* deux directions séparées d'au moins 15° (cos² 15° = 0,933) */
+const geoAngleOk = (v, w) => { const dot = v.x * w.x + v.y * w.y; return dot <= 0 || 1000 * dot * dot <= 933 * (v.x * v.x + v.y * v.y) * (w.x * w.x + w.y * w.y); };
+/* deux demi-droites de même origine, ou qui passent toutes deux par `through`, font au moins 15° (sinon leurs zones tactiles se confondent) */
+function geoRaysSpaced(fig, through) {
+  const at = id => fig.points.find(q => q.id === id), rays = fig.objs.filter(o => o.kind === 'ray'), E = at(through);
+  const vec = o => ({ x: at(o.b).x - at(o.a).x, y: at(o.b).y - at(o.a).y });
+  return rays.every((r1, i) => rays.every((r2, j) => i >= j || !(r1.a === r2.a || (geoOnObj('ray', at(r1.a), at(r1.b), E) && geoOnObj('ray', at(r2.a), at(r2.b), E))) || geoAngleOk(vec(r1), vec(r2))));
 }
 
 function geoGenTouch(rng) {
@@ -394,14 +401,15 @@ function geoGenTouch(rng) {
   }
   const iC = geoInt(rng, 0, n - 1), iE = geoPickOf(rng, geoRange(0, n - 1).filter(i => i !== iC));
   const rest = geoRange(0, n - 1).filter(i => i !== iC && i !== iE), objs = [{ kind: 'ray', a: iC, b: iE }], used = new Set([iC + ',' + iE, iE + ',' + iC]);
-  const D = geoPickOf(rng, rest), trap = geoCoin(rng) ? { kind: 'ray', a: iC, b: D } : { kind: 'ray', a: D, b: iE }; // même origine ou même point de passage
-  objs.push(trap); used.add(trap.a + ',' + trap.b); used.add(trap.b + ',' + trap.a);
-  const pairs = geoShuffle(rng, geoRange(0, n - 1).flatMap(i => geoRange(i + 1, n - 1).map(j => [i, j])).filter(([i, j]) => !used.has(i + ',' + j)));
-  const extra = geoInt(rng, 0, 2);
-  for (let k = 0; k < extra && k < pairs.length; k++) {
-    const kind = geoPickOf(rng, GEO_KINDS), [i, j] = geoCoin(rng) ? pairs[k] : [pairs[k][1], pairs[k][0]];
-    objs.push({ kind, a: i, b: j });
-  }
+  const use = o => { used.add(o.a + ',' + o.b); used.add(o.b + ',' + o.a); return o; };
+  const D = geoPickOf(rng, rest);
+  objs.push(use(geoCoin(rng) ? { kind: 'ray', a: iC, b: D } : { kind: 'ray', a: D, b: iE })); // 1er leurre : même origine ou même point de passage
+  const free = geoShuffle(rng, geoRange(0, n - 1).flatMap(i => geoRange(i + 1, n - 1).map(j => [i, j])).filter(([i, j]) => !used.has(i + ',' + j)));
+  const third = free.find(([i, j]) => i !== iE && j !== iE); // 2e leurre demi-droite : ni de même passage ni de même origine que la cible
+  if (!third) return null;
+  objs.push(use({ kind: 'ray', a: third[0] === iC ? third[1] : third[0], b: third[0] === iC ? third[0] : third[1] }));
+  const fourth = free.find(([i, j]) => !used.has(i + ',' + j));
+  if (geoCoin(rng) && fourth) objs.push({ kind: geoPickOf(rng, GEO_KINDS), a: fourth[0], b: fourth[1] });
   return { p: 4, sub: 'touch', pts: pts.map((q, i) => pt3(L[i], q)), objs: geoShuffle(rng, objs).map(o => ({ kind: o.kind, a: L[o.a], b: L[o.b] })), from: L[iC], through: L[iE] };
 }
 
@@ -420,8 +428,7 @@ function geoGenDds(p, rng) {
     spec = { p, sub: 'notation', pts: [pt3(la, a), pt3(lb, b)], kind, picks, perm: geoShuffle(rng, [0, 1, 2]) };
     if (picks.length < 2 || labelOf(picks[0]) === labelOf(picks[1])) spec = null;
   } else if (p === 3) {
-    if (geoCoin(rng)) { const [a, b] = geoDdsPair(rng), [la, lb] = geoLetters(rng, 2); spec = { p, sub: 'ray', pts: [pt3(la, a), pt3(lb, b)], swap: geoCoin(rng) }; }
-    else spec = geoGenMember(rng);
+    spec = geoCoin(rng) ? geoGenRay(rng) : geoGenMember(rng);
   } else spec = geoGenTouch(rng);
   return spec ? geoBuildDds(spec) : geoFallback('dds', p);
 }
@@ -431,17 +438,26 @@ function geoOkDds(q) {
   if (!q || q.family !== 'dds' || !q.fig || !Array.isArray(q.fig.objs) || !Array.isArray(q.fig.points) || !q.alt) return false;
   const fig = q.fig, at = id => fig.points.find(x => x.id === id);
   if (q.mode !== (q.p === 4 ? 'tap-object' : 'choose')) return false;
+  if (!fig.points.every((x, i) => fig.points.every((y, j) => i >= j || geoD2(x, y) >= 4))) return false; // au moins 2 unités entre deux points
   if (q.mode === 'choose') {
-    const ch = q.choices;
+    const ch = q.choices, o = fig.objs[0];
     if (!Array.isArray(ch) || ch.length < 2 || new Set(ch.map(c => c.id)).size !== ch.length || new Set(ch.map(c => geoLabelKey(c.label))).size !== ch.length || ch.filter(c => c.id === q.answer).length !== 1) return false;
-    const o = fig.objs[0], m = /^Le point ([A-Z]) appartient-il à la demi-droite \[([A-Z])([A-Z])\) \?$/.exec(q.prompt);
-    if (m) return !!at(m[1]) && !!at(m[2]) && !!at(m[3]) && q.answer === (geoOnObj('ray', at(m[2]), at(m[3]), at(m[1])) ? 'oui' : 'non');
-    if (fig.objs.length !== 1) return false;
-    if (q.p === 1) return q.answer === o.kind;
-    return ch.filter(c => geoLabelKey(c.label) === geoNotKey(o.kind, o.a, o.b)).length === 1 && geoLabelKey(q.answer) === geoNotKey(o.kind, o.a, o.b);
+    if (fig.objs.length !== 1 || !at(o.a) || !at(o.b)) return false;
+    const m = /^Quel point appartient à la demi-droite \[([A-Z])([A-Z])\) \?$/.exec(q.prompt);
+    if (m) { // P3 appartenance : la droite dessinée est (AB), un seul candidat sur la demi-droite
+      const A = at(m[1]), B = at(m[2]), cs = ch.map(c => at(c.id));
+      return !!A && !!B && o.kind === 'line' && [o.a, o.b].sort().join('') === [m[1], m[2]].sort().join('') && fig.points.length === 5 && ch.length === 3 && cs.every(c => c && c !== A && c !== B)
+        && cs.filter(c => geoOnObj('ray', A, B, c)).length === 1 && q.answer === cs.find(c => geoOnObj('ray', A, B, c)).id;
+    }
+    if (geoD2(at(o.a), at(o.b)) < 9) return false;
+    if (q.p === 1) return ch.length === 3 && GEO_KINDS.every(k => ch.some(c => c.id === k && c.label === GEO_KIND_NAME[k])) && q.answer === o.kind && fig.points.length === 2;
+    const key = geoNotKey(o.kind, o.a, o.b);
+    if (q.p === 3 && !(o.kind === 'ray' && ch.length === 4 && fig.points.length === 3)) return false;
+    return ch.filter(c => geoLabelKey(c.label) === key).length === 1 && geoLabelKey(q.answer) === key;
   }
   const m = /^Touche la demi-droite d’origine ([A-Z]) passant par ([A-Z])\.$/.exec(q.prompt);
-  if (!m || !at(m[1]) || !at(m[2]) || fig.points.length < 4 || fig.points.length > 5 || fig.objs.length < 2 || fig.objs.length > 4 || geoHasTriple(fig.points)) return false;
+  if (!m || !at(m[1]) || !at(m[2]) || fig.points.length < 4 || fig.points.length > 5 || fig.objs.length < 3 || fig.objs.length > 4 || geoHasTriple(fig.points)) return false;
+  if (fig.objs.filter(o => o.kind === 'ray').length < 3 || !geoRaysSpaced(fig, m[2])) return false;
   const hit = fig.objs.filter(o => geoTouchHit(fig, o, m[1], m[2]));
   return hit.length === 1 && hit[0].id === q.answer;
 }
@@ -491,9 +507,9 @@ const GEO_FALLBACK = {
   dds: [
     { p: 1, sub: 'kind', pts: [{ l: 'A', x: 3, y: 3 }, { l: 'B', x: 8, y: 5 }], kind: 'ray' },
     { p: 2, sub: 'notation', pts: [{ l: 'M', x: 3, y: 5 }, { l: 'N', x: 9, y: 3 }], kind: 'segment', picks: [{ kind: 'line', flip: false }, { kind: 'ray', flip: true }], perm: [1, 0, 2] },
-    { p: 3, sub: 'ray', pts: [{ l: 'B', x: 8, y: 4 }, { l: 'A', x: 3, y: 3 }], swap: false },
+    { p: 3, sub: 'ray', pts: [{ l: 'B', x: 8, y: 4 }, { l: 'A', x: 3, y: 3 }, { l: 'C', x: 6, y: 6 }], perm: [2, 0, 3, 1] },
     { p: 4, sub: 'touch', pts: [{ l: 'A', x: 10, y: 5 }, { l: 'R', x: 1, y: 5 }, { l: 'E', x: 4, y: 7 }, { l: 'L', x: 11, y: 2 }, { l: 'K', x: 11, y: 7 }],
-      objs: [{ kind: 'segment', a: 'E', b: 'R' }, { kind: 'ray', a: 'L', b: 'K' }, { kind: 'line', a: 'E', b: 'K' }, { kind: 'ray', a: 'L', b: 'R' }], from: 'L', through: 'R' }
+      objs: [{ kind: 'segment', a: 'E', b: 'R' }, { kind: 'ray', a: 'L', b: 'K' }, { kind: 'ray', a: 'E', b: 'K' }, { kind: 'ray', a: 'L', b: 'R' }], from: 'L', through: 'R' }
   ]
 };
 function geoFallback(family, p) {
