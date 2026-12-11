@@ -139,7 +139,7 @@ function atlStart(op, pinned, focus) {
   atlStop();
   const p = pinned !== undefined ? pinned : calcState(op).p, ex = genOp(op, p), run = createRun(ex), st0 = calcState(op);
   const inst = { op, p, pinned, ex, run, finished: false, opt: null, hidden: new Set(), flash: null, msg: '', root: null };
-  const sym = { add: ' + ', sub: ' − ', mul: ' × ' }[op];
+  const sym = { add: ' + ', sub: ' − ', mul: ' × ', div: ' ÷ ' }[op];
   const keys = '123456789'.split('').map(d => `<button type="button" class="key" data-k="${d}">${d}</button>`).join('') + '<span aria-hidden="true"></span><button type="button" class="key" data-k="0">0</button><button type="button" class="key back ghost" data-k="back" aria-label="Effacer">⌫</button>';
   $app.innerHTML = `
     <div class="atelier-run" id="arun">

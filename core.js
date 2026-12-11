@@ -163,12 +163,12 @@ function icsReminder(hour) {
   ].map(icsFold).join('\r\n') + '\r\n';
 }
 /* ---------- Atelier de calcul : normalisation et fusion de db.activity.calc ----------
-   calc[op] = { p: 1..5, r: (0|1)[] ≤ 4, done: entier ≥ 0, m?: true } pour op ∈ add|sub|mul.
+   calc[op] = { p: 1..5, r: (0|1)[] ≤ 4, done: entier ≥ 0, m?: true } pour op ∈ add|sub|mul|div.
    `m: true` mémorise « palier 5 validé » (p reste 5) ; il n'existe que si p = 5. Liste d'opérations en littéral : migrate tourne avant le chargement de calc.js. */
 function normCalc(c) {
   const out = {};
   if (!c || typeof c !== 'object' || Array.isArray(c)) return out;
-  ['add', 'sub', 'mul'].forEach(op => {
+  ['add', 'sub', 'mul', 'div'].forEach(op => {
     const e = c[op];
     if (!e || typeof e !== 'object' || Array.isArray(e)) return;
     const p = typeof e.p === 'number' && isFinite(e.p) ? Math.min(5, Math.max(1, Math.trunc(e.p))) : 1;

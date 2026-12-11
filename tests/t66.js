@@ -100,7 +100,7 @@ const { make, check, done } = require('./harness');
     check('migrate : r tronqué à 5 et borné à 0/1', c.add.r.length <= 5 && c.add.r.every(x => x === 0 || x === 1) && c.sub.r.length <= 5 && c.sub.r.every(x => x === 0 || x === 1), J(c));
     check('migrate : p décimal -> entier borné, done négatif/décimal -> entier ≥ 0', Number.isInteger(c.add.p) && c.add.p >= 1 && c.add.p <= 5 && c.add.done === 0 && Number.isInteger(c.sub.done) && c.sub.done >= 0, J(c));
     check('migrate : entrée mal formée (chaîne) ignorée', c.mul === undefined || J(c.mul) === J({ p: 1, r: [], done: 0 }), J(c.mul)); }
-  { const hh = mig({ add: { p: 2, r: [1], done: 1, zzz: 9 }, div: { p: 3, r: [], done: 4 }, __proto__x: 1, sub: { p: 3, m: true, r: [], done: 2 } }); await hh.wait(60);
+  { const hh = mig({ add: { p: 2, r: [1], done: 1, zzz: 9 }, pow: { p: 3, r: [], done: 4 }, __proto__x: 1, sub: { p: 3, m: true, r: [], done: 2 } }); await hh.wait(60);
     const c = hh.t.db.activity.calc;
     check('migrate : clés inconnues supprimées (opérations et champs)', J(Object.keys(c).sort()) === '["add","sub"]' && c.add.zzz === undefined, J(c));
     check('migrate : m:true hors palier 5 retiré', c.sub.m === undefined && !hh.t.calcState('sub').mastered, J(c.sub));
