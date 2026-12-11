@@ -83,6 +83,10 @@
 - [ ] **Step 2:** FAIL. **Step 3:** Passer la version ; captures Chromium `file://` 390×667 des 4 thèmes pour : hub à 4 cartes ; `par` P1, P2, P3 (point d'intersection + choix), P4 (codages) ; `bis` P1, P2, P3, P4 (pavé), avec mauvais essai + message et solution révélée ; **regarder chaque type d'écran** (Read) et corriger ce qui chevauche, déborde ou est illisible ; dépôt dans `/tmp/claude-0/-home-claude/9f31e48c-3335-5016-ba53-b25dd9d4bbc6/scratchpad/shots-geo2/`.
 - [ ] **Step 4:** Suite complète deux fois « Tout passe ». **Step 5:** Commit `feat(geo): version 3.43, contrôle visuel du lot 2`.
 
+## Notes issues des revues des tâches 1 et 2 (à appliquer aux tâches 3 et 4)
+- Rendu (tâche 3) : jamais sérialiser dans le DOM (SVG, `data-*`, `aria-*`, `title`) : `q.alt`, `q.sol` (avant la fin), `q.answer`, ancrages `hidden:true` et leurs coordonnées, `deg` absolus des rayons, mesures cherchées. `bis` : le rendu lit `fig.angles` (pas `objs`) ; toucher près du sommet → rayon le plus proche (rayons à ≥ 10°) ; marge ≈ 0,85 unité gauche/droite et 0,55 haut/bas pour les `tag` de droites (`geoTagBox`) ; étiquettes de rayons à 0,4 unité du bord haut : vérifier à l'œil.
+- Écran (tâche 4) : pas de « Tu as validé (x ; y) » pour `par` ni `bis` (aucun repère à nombres) ; champ nombre vide = faute de saisie traitée par l'écran (message « Écris un nombre avant de valider », aucun essai) ; passer `Number(texte.trim())` au moteur, jamais une chaîne ni `null` (le moteur lève RangeError hors nombre) ; dans la variante `right` de `bis`, éviter le message « tu as recopié un nombre de l'énoncé » pour 90 (énoncé sans chiffre).
+
 ## Review Focus
 - **Réponse unique** : deux droites jamais confondues ; un leurre jamais parallèle/perpendiculaire par accident (vérifié sur grands tirages avec recalcul indépendant) ; `bis` : une seule bissectrice parmi les candidats.
 - **Lisibilité** : étiquettes `(d)`, mesures en degrés, hachures et angles droits sans chevauchement ; figure lisible à 390 px.
