@@ -16,6 +16,7 @@ const ATL_PLACE = ['unités', 'dizaines', 'centaines', 'milliers', 'dizaines de 
 const ATL_DEC = ['dixièmes', 'centièmes', 'millièmes', 'dix-millièmes'];
 const ATL_ORD = ['premier', 'deuxième', 'troisième', 'quatrième'];
 const ATL_ORDF = ['première', 'deuxième', 'troisième', 'quatrième', 'cinquième', 'sixième', 'septième', 'huitième', 'neuvième'];
+const ATL_COMMA_ASK = 'Où mettre la virgule dans le résultat ? Touche l’endroit.';
 const ATL_MARK = { ok: '✓', ko: '✗', rev: '!' };
 const atlCap = s => s.charAt(0).toUpperCase() + s.slice(1);
 const atlNum = t => { const [i, d] = String(t).split(','); return i.replace(/\B(?=(\d{3})+$)/g, ' ') + (d !== undefined ? ',' + d : ''); };
@@ -80,7 +81,8 @@ function gridHtml(grid, run, ui) {
     const disabled = opt ? (status === 'ok' || run.done()) : !active;
     const name = opt ? (c.kind === 'carry' ? 'Retenue facultative au-dessus des ' + I.colName(col) : 'Emprunt facultatif : ' + (c.kind === 'borrow-top' ? '10 ajouté au chiffre du haut' : '1 ajouté au chiffre du bas') + ', ' + I.colName(col)) : I.rowName(li) + ', ' + I.colName(col);
     const state = status === 'ok' ? ', juste : ' + s.value : status === 'wrong' ? ', faux : ' + s.value : status === 'revealed' ? ', corrigé : ' + s.value : wasHidden ? ', effacée' : selected ? ', sélectionnée' : active ? ', à remplir' : '';
-    const body = opt ? `<span class="bx"><span class="v">${v}</span></span>` : `<span class="v">${v}</span>`;
+    const ph = c.kind === 'borrow-top' ? ' data-ph="+10"' : c.kind === 'borrow-bottom' ? ' data-ph="+1"' : ''; // repère discret (CSS), identique pour toutes les cases d'emprunt : ne dit rien de la bonne valeur
+    const body = opt ? `<span class="bx"><span class="v"${ph}>${v}</span></span>` : `<span class="v">${v}</span>`;
     return `<button type="button" class="cell${opt ? ' opt' : ''}${active ? ' active' : ''}${selected ? ' sel' : ''}${cls ? ' ' + cls : ''}${ui.flash === c.id ? ' fresh' : ''}" data-id="${esc(c.id)}" data-kind="${opt ? 'opt' : esc(c.kind)}" data-st="${status}"${active ? ' aria-current="true"' : ''}${opt ? ` aria-pressed="${selected}"` : ''}${disabled ? ' disabled' : ''} aria-label="${esc(name + state)}">${body}${cls ? `<span class="mk" aria-hidden="true">${ATL_MARK[cls]}</span>` : ''}</button>`;
   };
   const rows = grid.lines.map((line, li) => `<div class="crow" role="group" data-line="${line.label}" aria-label="${esc(I.rowName(li))}">${line.cells.map((c, col) => cell(c, col, li)).join('')}</div>`).join('');
@@ -89,6 +91,8 @@ function gridHtml(grid, run, ui) {
 
 /* ---------- État de l'écran ---------- */
 let atlCur = null, atlOff = null;
+/* la phrase « petites cases facultatives » ne s'affiche que s'il y a de telles cases, et pas à l'étape virgule */
+const atlHintOn = (grid, comma) => !comma && grid.lines.some(l => l.cells.some(c => c && c.optional));
 const atelierCurrent = () => atlCur ? { op: atlCur.op, p: atlCur.p, ex: atlCur.ex, run: atlCur.run, finished: atlCur.finished } : null;
 function atlStop() { const f = atlOff; atlOff = null; atlCur = null; if (f) f(); }
 window.addEventListener('hashchange', atlStop); // quitter l'écran (changement de route) : écouteur clavier retiré, rien n'est enregistré
@@ -145,7 +149,9 @@ function atlStart(op, pinned, focus) {
   const paint = () => {
     if (atlCur !== inst) return;
     inst.root.querySelector('#cgrid').innerHTML = gridHtml(run.grid, run, inst);
-    const mg = inst.root.querySelector('#cmsg'); if (mg) mg.textContent = inst.msg;
+    const act = run.active(), comma = !!act && act.kind === 'comma-choice';
+    const mg = inst.root.querySelector('#cmsg'); if (mg) mg.textContent = inst.msg || (comma ? ATL_COMMA_ASK : ''); // étape virgule : la consigne tient lieu de message tant qu'il n'y a pas de diagnostic
+    const hint = inst.root.querySelector('.atl-hint'); if (hint) hint.hidden = !atlHintOn(run.grid, comma); // la phrase sur les petites cases ne s'applique ni à l'étape virgule ni sans case facultative
     const a = inst.root.querySelector('.cell.active, .slot:not(:disabled)');
     if (a && typeof a.scrollIntoView === 'function') { try { a.scrollIntoView({ block: 'nearest' }); } catch (e) { /* facultatif */ } }
   };

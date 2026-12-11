@@ -69,7 +69,7 @@ function calcBuildSub(rng, lenA, lenB, dec, need, none, chain) {
 function calcBuildMul(rng, p) {
   const dec = p === 5 ? calcInt(rng, 1, 2) : 0;
   let lenA, B;
-  if (p === 1) { lenA = calcInt(rng, 2, 3); B = [calcInt(rng, 2, 9)]; }
+  if (p === 1) { lenA = calcInt(rng, 2, 3); B = [calcInt(rng, 2, 4)]; } // ×2, ×3 ou ×4 : sans retenue, chiffres variés (×5 à ×9 ne laissaient que 0 et 1)
   else if (p === 2) { lenA = calcInt(rng, 3, 4); B = [calcInt(rng, 2, 9)]; }
   else if (p === 3) { lenA = calcInt(rng, 2, 3); B = [calcInt(rng, 1, 9), calcInt(rng, 1, 9)]; }
   else if (p === 4) { lenA = calcInt(rng, 3, 4); const K = calcInt(rng, 2, 3); B = [calcInt(rng, 0, 9)]; for (let i = 1; i < K; i++) B.push(calcInt(rng, i === K - 1 ? 1 : 0, 9)); }
@@ -82,6 +82,7 @@ function calcBuildMul(rng, p) {
   let cin = 0;
   for (let pos = 0; pos < lenA; pos++) {
     let lo = (pos === lenA - 1 || (p === 5 && pos === 0)) ? 1 : 0;
+    if (p === 1 && pos === lenA - 1) lo = 2; // le chiffre de tête est ≥ 2 (jamais un multiplicande fait que de 0 et de 1)
     const hi = p === 1 ? Math.floor(9 / m) : 9;
     if (pos === f) lo = Math.max(lo, Math.ceil((10 - cin) / m));
     const d = calcInt(rng, lo, hi); A.push(d); cin = Math.floor((d * m + cin) / 10);
@@ -102,7 +103,7 @@ function calcOkMul(ex) {
   if (ca !== ex.dec) return false;
   const la = calcDigitsStr(a).length, lb = b.length, B = Number(b), n = calcMulCarries(a, b);
   switch (ex.p) {
-    case 1: return ex.dec === 0 && calcIn(la, 2, 3) && lb === 1 && B >= 2 && n === 0;
+    case 1: return ex.dec === 0 && calcIn(la, 2, 3) && lb === 1 && calcIn(B, 2, 4) && n === 0 && a[0] >= '2';
     case 2: return ex.dec === 0 && calcIn(la, 3, 4) && lb === 1 && B >= 2 && n >= 1;
     case 3: return ex.dec === 0 && calcIn(la, 2, 3) && lb === 2 && B >= 11 && B % 10 !== 0 && n >= 1;
     case 4: return ex.dec === 0 && calcIn(la, 3, 4) && calcIn(lb, 2, 3) && n >= 1;
@@ -324,7 +325,7 @@ const CALC_MSG = {
   'carry-forgot': 'Tu as oublié d’ajouter la retenue de la colonne précédente.',
   'carry-doubled': 'La retenue semble ajoutée deux fois, ou mal reportée.',
   'borrow-forgot': 'Tu as oublié de rendre l’emprunt à la colonne suivante.',
-  'reversed': 'Tu as soustrait dans le mauvais sens : le plus petit chiffre ne se retranche pas du plus grand.',
+  'reversed': 'Dans une soustraction on calcule toujours le chiffre du haut moins celui du bas. Si le haut est plus petit, il faut emprunter.',
   'table': 'Revois ta table de multiplication pour cette colonne.',
   'carry-forgot-mul': 'Tu as oublié d’ajouter la retenue de la multiplication.',
   'shift-zero': 'N’oublie pas le zéro de décalage sur cette ligne.',

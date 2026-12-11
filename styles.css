@@ -637,4 +637,9 @@ html .cgrid button.slot.rev { color: var(--text); border-style: dashed; border-w
 }
 @keyframes atl-pop { from { transform: scale(.82); } to { transform: scale(1); } }
 @keyframes atl-shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-3px); } 75% { transform: translateX(3px); } }
+/* repères d'emprunt (+10 en haut, +1 en bas) : placeholder discret, dans le CSS donc hors du texte lu */
+.cgrid button.cell.opt .v:empty::before { content: attr(data-ph); color: var(--muted); font-size: .6rem; font-weight: 700; }
+/* touches du pavé : texte et fond du thème (contraste ≥ 4,5:1 dans les 4 thèmes, mesuré dans t67) ; prioritaire sur les boutons par thème */
+html .pad button.key { background: var(--card); color: var(--text); border: 2px solid var(--primary); text-shadow: none; }
+html .pad button.key:hover { background: color-mix(in srgb, var(--primary) 12%, var(--card)); }
 /* fin Atelier de calcul */

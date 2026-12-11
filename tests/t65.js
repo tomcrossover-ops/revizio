@@ -95,6 +95,7 @@ const { make, check, done } = require('./harness');
     const r = mkRun(e);
     check('sub 5003−1234 : ordre 9,6,7,3', r.grid.order.map(c => c.expected).join('') === '9673');
     const w = r.type('1');   // 4 − 3 posé à l'envers
+    check('reversed : message pédagogique (haut moins bas, emprunter), sans chiffre ni ancien texte', /toujours/.test(CALC_MSG.reversed) && /emprunter/.test(CALC_MSG.reversed) && !/\d/.test(CALC_MSG.reversed) && !/mauvais sens/.test(CALC_MSG.reversed), CALC_MSG.reversed);
     check('soustraction à l\'envers : reversed', w.status === 'wrong' && w.code === 'reversed' && w.msg === CALC_MSG.reversed, w.code);
     const rb = mkRun(e); rb.type('9');
     const f = rb.type(String(Number(rb.active().alt['borrow-forgot'])));

@@ -25,7 +25,7 @@ const { make, check, done } = require('./harness');
     if (!shapeOk(ex)) return 'chiffres mal formés ' + ex.terms;
     const [a, b] = ex.terms, la = digs(a).length, lb = b.length, B = Number(b), c = carriesOf(a, b);
     const tag = 'P' + p + ' ' + a + '×' + b + ' c=' + c;
-    if (p === 1) return ex.dec === 0 && inR(la, 2, 3) && lb === 1 && inR(B, 2, 9) && c === 0 ? '' : tag;
+    if (p === 1) return ex.dec === 0 && inR(la, 2, 3) && lb === 1 && inR(B, 2, 4) && c === 0 && digs(a).split('').some(d => Number(d) >= 2) ? '' : tag; // multiplicateur 2, 3 ou 4 ; au moins un chiffre ≥ 2 (pas que des 0 et des 1)
     if (p === 2) return ex.dec === 0 && inR(la, 3, 4) && lb === 1 && inR(B, 2, 9) && c >= 1 ? '' : tag;
     if (p === 3) return ex.dec === 0 && inR(la, 2, 3) && inR(B, 11, 99) && B % 10 !== 0 && c >= 1 ? '' : tag;
     if (p === 4) return ex.dec === 0 && inR(la, 3, 4) && inR(lb, 2, 3) && c >= 1 ? '' : tag;
@@ -219,6 +219,13 @@ const { make, check, done } = require('./harness');
   {
     let e = 0; for (const ex of [{ op: 'mul', terms: ['12,5', '1,5'], dec: 1 }, { op: 'mul', terms: ['12'], dec: 0 }]) { try { solve(ex); } catch (x) { e++; } }
     check('solve(mul) : multiplicateur décimal ou termes manquants lèvent', e === 2);
+  }
+  {
+    const rg = lcg(4242), seen = new Set(), mult = new Set(); let degenerate = 0;
+    for (let i = 0; i < 2000; i++) { const ex = genOp('mul', 1, rg); seen.add(ex.terms.join('x')); mult.add(ex.terms[1]); if (/^[01]+$/.test(ex.terms[0])) degenerate++; }
+    check('P1 : multiplicateurs 2, 3 et 4 seulement, tous tirés', [...mult].sort().join() === '2,3,4', [...mult].join());
+    check('P1 : aucun multiplicande fait que de 0 et de 1, au moins 60 énoncés distincts sur 2000', degenerate === 0 && seen.size >= 60, degenerate + ' / ' + seen.size);
+    const fb = T.calcFallback('mul', 1); check('P1 : le repli respecte aussi le palier', props(1, fb) === '', props(1, fb));
   }
   done();
 })();

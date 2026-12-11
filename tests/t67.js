@@ -371,6 +371,24 @@ const css = fs.readFileSync(require('path').join(__dirname, '..', 'styles.css'),
     const hm = await mk(); await hm.go('#/calcul/add'); const cm = hm.$('#cmsg');
     check('message de diagnostic : dans le bloc collant du pavé (toujours visible avec lui)', !!cm && cm.parentElement.id === 'cpadwrap' && /sticky/.test(css.slice(css.indexOf('Atelier de calcul')).match(/\.padwrap \{[^}]*\}/)[0]), cm && cm.parentElement.id); }
 
+  /* ---------- consigne de l'étape virgule, phrase sur les petites cases, pavé et repères d'emprunt ---------- */
+  { const hh = await mk(base({ activity: { days: [], calc: { mul: { p: 5, r: [], done: 0 } } } })); await hh.go('#/calcul/mul/5'); const cc = cur(hh), aa = answers(cc.run);
+    const hint = () => hh.$('.atl-hint'), shown = () => !!hint() && !hint().hidden;
+    check('avant l\'étape virgule : phrase sur les petites cases affichée, pas de consigne virgule', shown() && !/virgule/i.test(hh.$('#cmsg').textContent));
+    for (let i = 0; i < aa.length - 1; i++) press(hh, aa[i]);
+    check('étape virgule : consigne claire dans le statut', hh.$('#cmsg').textContent.includes('Où mettre la virgule dans le résultat ? Touche l’endroit.') && hh.$('#cmsg').getAttribute('role') === 'status', hh.$('#cmsg').textContent);
+    check('étape virgule : phrase sur retenues/emprunts masquée', !shown());
+    check('phrase facultative : seulement avec des cases facultatives, jamais à l\'étape virgule', hh.t.atlHintOn(cc.run.grid, false) === true && hh.t.atlHintOn(cc.run.grid, true) === false && hh.t.atlHintOn({ lines: [{ cells: [{ id: 'a', kind: 'digit', optional: false }, null] }] }, false) === false && hh.t.atlHintOn({ lines: [] }, false) === false);
+    const h2 = await mk(); await h2.go('#/calcul/add'); check('addition : pas de consigne virgule', !/virgule/i.test(h2.$('#cmsg').textContent) && !h2.$('.atl-hint').hidden); }
+  { const hs = await mk(base({ activity: { days: [], calc: { sub: { p: 2, r: [], done: 0 } } } })); await hs.go('#/calcul/sub/2');
+    const top = hs.$$('#app .cell[data-kind="opt"]').filter(x => /Emprunt facultatif : 10/.test(x.getAttribute('aria-label'))), bot = hs.$$('#app .cell[data-kind="opt"]').filter(x => /Emprunt facultatif : 1 /.test(x.getAttribute('aria-label')));
+    check('emprunts : repère « +10 » (haut) et « +1 » (bas) en placeholder (data-ph), aria-label inchangé', top.length > 0 && bot.length > 0 && top.every(x => x.querySelector('.v').dataset.ph === '+10') && bot.every(x => x.querySelector('.v').dataset.ph === '+1'), top.length + '/' + bot.length);
+    check('emprunts : le repère n\'est pas du texte (textContent vide, rien à lire en double)', top.concat(bot).every(x => x.textContent === ''));
+    const ha = await mk(); await ha.go('#/calcul/add'); check('retenues d\'addition : pas de repère', ha.$$('#app .cell.opt .v').every(v => v.dataset.ph === undefined));
+    check('CSS : repère discret via ::before attr(data-ph)', /\.v:empty::before\s*\{[^}]*content: attr\(data-ph\)/.test(blk) && /\.v:empty::before\s*\{[^}]*var\(--muted\)/.test(blk)); }
+  { const rule = /html \.pad button\.key \{([^}]*)\}/.exec(blk); const rr = rule ? rule[1] : '';
+    check('CSS : touches du pavé = texte et fond du thème (contraste mesuré plus haut), prioritaire sur les styles par thème', /color: var\(--text\)/.test(rr) && /background: var\(--card\)/.test(rr), rr); }
+
   /* ---------- gridHtml pure ---------- */
   h = await mk(); T = h.t; const html = (op, p, seed) => { const ex = T.genOp(op, p, lcg(seed)), run = T.createRun(ex); return { ex, run, html: T.gridHtml(run.grid, run) }; };
   /* les grilles les plus larges de chaque palier (cherchées sur 600 tirages) : réduites, rétrécissables, et ≥ 44 px par case à 390 px */
