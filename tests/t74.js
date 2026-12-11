@@ -160,7 +160,7 @@ function suite(api) {
   const html = fs.readFileSync(dir + 'index.html', 'utf8'), sw = fs.readFileSync(dir + 'sw.js', 'utf8');
   check('index.html : geo.js entre atelier.js et app.js', html.indexOf('src="atelier.js"') > 0 && html.indexOf('src="geo.js"') > html.indexOf('src="atelier.js"') && html.indexOf('src="app.js"') > html.indexOf('src="geo.js"'));
   check('sw.js : ASSETS contient geo.js après atelier.js', sw.indexOf("'geo.js'") > sw.indexOf("'atelier.js'") && sw.indexOf("'geo.js'") < sw.indexOf("'app.js'"));
-  const code = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+  const code = src.split('/* ---------- État')[0].replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
   check('geo.js : moteur pur (ni DOM, ni db, ni stockage, ni Math.random hors défaut de rng)', !/\b(document|window|localStorage|sessionStorage|navigator|db)\b/.test(code) && (code.match(/Math\.random/g) || []).length <= 1, (code.match(/\b(document|window|localStorage|db)\b/) || [''])[0]);
 
   /* ---- harnais ---- */

@@ -528,4 +528,39 @@ function genQ(family, p, rng = Math.random) {
   return geoFallback(family, p);
 }
 
-/* ---------- État : paliers et séries (tâche 3) ---------- */
+/* ---------- État : paliers et séries (seule section qui lit `db`) ----------
+   db.activity.geo[fam] = { p, r, done, m? } ; absent = { p: 1, r: [], done: 0 }. Mêmes règles que calcState/calcFinish, série de GEO_SERIES, passage à GEO_PASS.
+   « Maîtrisé » = palier GEO_PALIERS validé : p reste GEO_PALIERS et `m: true` est mémorisé (normalisé dans migrate, fusionné dans applyBackup).
+   `par` et `bis` sont acceptés (sauvegarde d'un lot ultérieur) mais ne sont pas jouables dans le lot 1. */
+function geoCheckFam(fam) { if (!GEO_FAMS.includes(fam)) throw new RangeError('Famille inconnue : ' + fam); }
+function geoState(fam) {
+  geoCheckFam(fam);
+  const c = db.activity && db.activity.geo && db.activity.geo[fam];
+  if (!c) return { p: 1, r: [], done: 0, mastered: false };
+  const p = Number.isInteger(c.p) ? Math.min(GEO_PALIERS, Math.max(1, c.p)) : 1;
+  return { p, r: Array.isArray(c.r) ? c.r.filter(x => x === 0 || x === 1).slice(0, GEO_SERIES - 1) : [], done: Number.isInteger(c.done) && c.done > 0 ? c.done : 0, mastered: p === GEO_PALIERS && c.m === true };
+}
+/* Une question terminée au palier `p` (ok = juste du premier essai). Retourne { series, p, r } avec p/r après coup ;
+   series : 'continue' | 'passed' (palier suivant débloqué) | 'failed' | 'mastered' (série réussie au dernier palier). */
+function geoFinish(fam, p, ok) {
+  geoCheckFam(fam);
+  const cur = geoState(fam);
+  if (!Number.isInteger(p) || p < 1 || p > cur.p) throw new RangeError('Palier non débloqué : ' + p);
+  ok = !!ok;
+  onQuizAnswered(ok); markActivity(); // XP quizOk si juste ; l'effort compte pour l'objectif du jour et la série
+  if (!db.activity.geo || typeof db.activity.geo !== 'object' || Array.isArray(db.activity.geo)) db.activity.geo = {};
+  const next = { p: cur.p, r: cur.r.slice(), done: cur.done + 1 };
+  if (cur.mastered) next.m = true;
+  let series = 'continue';
+  if (p === cur.p) {
+    next.r.push(ok ? 1 : 0);
+    if (next.r.length >= GEO_SERIES) {
+      const good = next.r.reduce((a, b) => a + b, 0);
+      next.r = [];
+      if (good >= GEO_PASS) { if (cur.p >= GEO_PALIERS) { series = 'mastered'; next.m = true; } else { series = 'passed'; next.p = cur.p + 1; } } else series = 'failed';
+    }
+  } // palier plus bas déjà débloqué : la série n'est pas touchée, seul `done` avance
+  db.activity.geo[fam] = next;
+  save();
+  return { series, p: next.p, r: next.r.slice() };
+}
