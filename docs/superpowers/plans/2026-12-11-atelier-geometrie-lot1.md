@@ -34,6 +34,12 @@
 - `checkQ` en saisie hors repère renvoie `code:'out-of-range'` : faute de saisie, **ne consomme pas d'essai**, n'appelle pas `geoFinish`.
 - `dds` P3/P4 (décisions de revue) : notation de demi-droite à **4 choix** ([OT), [TO), [OU), [UO) avec un point U hors de la droite) ; appartenance « Quel point appartient à [AB) ? » avec 3 candidats ; P4 avec **au moins 3 demi-droites** et deux demi-droites de même origine séparées d'au moins 15°.
 
+### Décision de Tom du 11/12 (après le lot de calcul 3.41.1) : tous les paliers sont jouables
+Dans le hub de géométrie aussi, **tous les paliers sont cliquables** ; jouer un palier au-dessus du palier débloqué est un **essai libre** : `geoFinish(fam, p, ok)` ne change ni `p`, ni `r`, ni `m`, incrémente `done`, compte comme un rejeu pour l'XP/objectif du jour (même chemin que le rejeu d'un palier inférieur) et ne lève plus `RangeError` pour 1 ≤ p ≤ `GEO_PALIERS` (RangeError pour p non entier ou hors 1..4). L'écran de fin d'un essai libre dit « Essai libre du palier N : ta progression n'est pas modifiée. ». Modèle à copier : le commit a9aeca2 (3.41.1) dans calc.js/atelier.js. À faire dans la **tâche 5** (adapter `geoFinish` et t76).
+### Notes de revue pour la tâche 5
+- Écouter le toucher sur le SVG (jamais `e.target`), convertir avec `figTouch(fig, svgW, svgH, relX, relY, vbWidth)` (geofig.js) ; un toucher qui ne désigne rien (`miss:true`) donne un retour visible et **ne consomme pas d'essai**.
+- Le viseur de `tap-point` : toucher → viseur sur l'intersection la plus proche ; flèches ± ; **Valider**.
+
 ## Review Focus
 - **Réponse unique** : demi-droite [AB) ≠ [BA) mais (AB) = (BA) ; une question dont deux objets/étiquettes sont équivalents est défectueuse (points alignés dans la même direction, notations équivalentes dans `choices`).
 - **Viseur** : jamais de réponse validée par erreur de doigt ; point hors repère impossible ; abscisse/ordonnée inversées détectées uniquement si x ≠ y.
