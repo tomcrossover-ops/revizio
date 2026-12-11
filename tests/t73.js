@@ -29,7 +29,7 @@ const css = rd('styles.css');
   const sumTxt = h => (h.$('#csum') || { textContent: '' }).textContent.replace(/\s+/g, ' ');
 
   /* ---------- version ---------- */
-  check('version 3.41 : core.js ligne 4, sw.js ligne 1, identiques', /^const APP_VERSION = '3\.41'/.test(rd('core.js').split('\n')[3]) && /^const VERSION = '3\.41'/.test(rd('sw.js').split('\n')[0]));
+  check('version 3.41 : core.js ligne 4, sw.js ligne 1, identiques', /^const APP_VERSION = '3\.41(\.1)?'/.test(rd('core.js').split('\n')[3]) && /^const VERSION = '3\.41(\.1)?'/.test(rd('sw.js').split('\n')[0]));
   check('version 3.41 : tests/t2.js et t68.js attendent 3.41', /Version installée : 3\\\.41/.test(rd('tests/t2.js')) && /3\\\.41/.test(rd('tests/t68.js')));
 
   /* ---------- 504 ÷ 5 : rien avant l'essai, puis la potence grandit ---------- */
@@ -57,7 +57,7 @@ const css = rd('styles.css');
   check('après une erreur : toujours aucune ligne produit', q(h, '.crow').length === 2);
   press(h, '1');
   check('bonne saisie du quotient : la ligne produit apparaît, case p0_0 active', q(h, '.crow').map(r => r.dataset.line).join() === 'dividend,quotient,product0' && h.$('.cell.active').dataset.id === 'p0_0', q(h, '.crow').map(r => r.dataset.line).join());
-  check('produit : libellé « Produit du premier chiffre, unités, à remplir » et groupe « Produit du premier chiffre »', lab(h.$('.cell.active')) === 'Produit du premier chiffre, unités, à remplir' && lab(h.$('.crow[data-line="product0"]')) === 'Produit du premier chiffre', lab(h.$('.cell.active')));
+  check('produit : libellé « Produit du premier chiffre, unités, à remplir » et groupe « Produit du premier chiffre »', lab(h.$('.cell.active')) === 'Produit du premier chiffre, unités, à remplir' && lab(h.$('.crow[data-line="product0"]')) === 'Produit du premier chiffre, précédé du signe moins', lab(h.$('.cell.active')));
   check('la différence n\'est pas encore dessinée', !h.$('.crow[data-line="remainder0"]') && !h.$('[data-id^="d"]'));
   press(h, '5');
   check('produit juste : ligne différence apparaît, d0_0 active', !!h.$('.crow[data-line="remainder0"]') && h.$('.cell.active').dataset.id === 'd0_0' && lab(h.$('.cell.active')) === 'Différence du premier chiffre, unités, à remplir', lab(h.$('.cell.active')));
@@ -139,9 +139,9 @@ const css = rd('styles.css');
     const hh = await mk(); const c5 = await open(hh, a, b, 5), run = c5.run; answers(run).forEach(d => press(hh, d));
     const root = hh.$('#app .cgrid'), cols = root.getAttribute('style').match(/--cols:([^;]*)/)[1].trim().split(/\s+(?![^(]*\))/), n = run.grid.width;
     const cgw = +/\.cgridwrap \{[^}]*padding: \d+px (\d+)px/.exec(css)[1], mainPad = +/main \{[^}]*padding: (\d+)px/.exec(css)[1];
-    const avail = 390 - 2 * mainPad - 2 - 2 * cgw;
+    const gut = +/--gut:\s*(\d+)px/.exec(css)[1], avail = 390 - 2 * mainPad - 2 - 2 * cgw - gut - 2; // gouttière du signe « − » et son interstice déduits
     check(a + ' ÷ ' + b + ' : état final, ' + n + ' colonnes rétrécissables (minmax(0,1fr)), pas de colonne fixe', n === 9 && cols.length === n && cols.every(x => x === 'minmax(0,1fr)'), cols.join('|'));
-    check(a + ' ÷ ' + b + ' : toutes les lignes dessinées (' + run.grid.lines.length + '), chacune de ' + n + ' cellules', q(hh, '.crow').length === run.grid.lines.length && q(hh, '.crow').every(r => r.children.length === n));
+    check(a + ' ÷ ' + b + ' : toutes les lignes dessinées (' + run.grid.lines.length + '), chacune de ' + n + ' cellules + la gouttière', q(hh, '.crow').length === run.grid.lines.length && q(hh, '.crow').every(r => r.children.length === n + 1 && r.children[0].classList.contains('gut') && q(hh, '.crow .cell').length > 0));
     check(a + ' ÷ ' + b + ' : largeur de colonne ≥ 30 px à 390 px (' + ((avail - 8 * 2) / n).toFixed(1) + ' px) : lisible sans défilement horizontal', (avail - 8 * 2) / n >= 30 && n * 30 + 8 * 2 <= 390, avail);
     check(a + ' ÷ ' + b + ' : réussi, hauteur de case ≥ 44 px dans la feuille de style', hh.$('#csum') && hh.$('#csum').dataset.result === 'ok' && /\.cgrid button\.cell \{[^}]*min-height: 44px/.test(css));
   }
@@ -197,7 +197,43 @@ const css = rd('styles.css');
   /* ---------- trait vertical : du dividende jusqu'à la ligne du quotient ---------- */
   { const hh = await mk(); await open(hh, '957', '28', 4);
     check('trait vertical : classe .vbar sur la ligne du dividende ET .qbar sur la 1re case du quotient (colonne du trait)', q(hh, '.crow[data-line="dividend"] .vbar').length === 1 && q(hh, '.crow[data-line="quotient"] .qbar').length === 1 && q(hh, '.crow[data-line="quotient"] .qbar')[0].dataset.id === 'q0' && /\.cgrid \.cell\.qbar::before \{[^}]*background: var\(--text\)/.test(css));
-    const sep = cur(hh).run.grid.div.sep; check('trait du quotient : même colonne que le trait du dividende', [...q(hh, '.crow[data-line="dividend"]')[0].children].findIndex(x => x.classList.contains('vbar')) === sep && [...q(hh, '.crow[data-line="quotient"]')[0].children].findIndex(x => x.classList.contains('qbar')) === sep); }
+    const sep = cur(hh).run.grid.div.sep; check('trait du quotient : même colonne que le trait du dividende', [...q(hh, '.crow[data-line="dividend"]')[0].children].findIndex(x => x.classList.contains('vbar')) === sep + 1 && [...q(hh, '.crow[data-line="quotient"]')[0].children].findIndex(x => x.classList.contains('qbar')) === sep + 1); }
+
+  /* ---------- signe « − » devant la ligne produit (3.41.1) ---------- */
+  { const hh = await mk(); const cc = await open(hh, '957', '28', 4), g = cc.run.grid;
+    check('modèle : seules les lignes product<k> portent sign = « − » (U+2212)', g.lines.filter(l => l.sign !== undefined).every(l => /^product\d+$/.test(l.label) && l.sign === '\u2212') && g.lines.filter(l => /^product\d+$/.test(l.label)).every(l => l.sign === '\u2212') && g.lines.filter(l => l.sign).length === 2, J(g.lines.map(l => l.label + ':' + (l.sign || ''))));
+    check('modèle : ordre et identifiants des cases inchangés (q0 p0_* d0_* g0 q1 …)', /^q0,p0_0,p0_1,/.test(g.order.map(x => x.id).join()), g.order.map(x => x.id).join());
+    const gut = () => q(hh, '.crow .gut');
+    check('avant le bon chiffre du quotient : gouttières vides, aucun « − » à l\'écran', gut().length === 2 && gut().every(x => x.textContent === '' && x.getAttribute('aria-hidden') === 'true') && !/\u2212/.test(hh.$('#app').textContent));
+    press(hh, answers(cc.run)[0] === '0' ? '1' : String((+answers(cc.run)[0] + 1) % 10)); // faux : rien ne change
+    check('quotient faux : toujours aucun « − »', !/\u2212/.test(hh.$('#app').textContent) && q(hh, '.crow').length === 2);
+    press(hh, answers(cc.run)[0]);
+    const pr = hh.$('.crow[data-line="product0"]');
+    check('quotient juste : la ligne produit apparaît avec son « − » dans la gouttière (1re cellule, aria-hidden)', !!pr && pr.children[0].classList.contains('gut') && pr.children[0].textContent === '\u2212' && pr.children[0].getAttribute('aria-hidden') === 'true' && pr.children.length === cc.run.grid.width + 1);
+    check('le « − » est le seul de l\'écran : dividende, quotient et autres gouttières vides', gut().filter(x => x.textContent !== '').length === 1 && hh.$('.crow[data-line="dividend"] .gut').textContent === '' && hh.$('.crow[data-line="quotient"] .gut').textContent === '');
+    check('libellé de groupe de la ligne produit : dit « moins »', /moins/.test(lab(pr)) && /^Produit du premier chiffre/.test(lab(pr)), lab(pr));
+    check('la gouttière n\'est pas une case : aucun bouton, pas dans .cell, pas de focus', !pr.children[0].matches('button, .cell') && pr.children[0].tabIndex < 0 && q(hh, '.crow .gut button').length === 0);
+    check('les cases du produit gardent leurs libellés (« Produit du premier chiffre, unités, à remplir »)', lab(hh.$('.cell.active')) === 'Produit du premier chiffre, unités, à remplir', lab(hh.$('.cell.active')));
+    const a = answers(cc.run); const k0 = a.indexOf(a[0]);
+    cc.run.grid.order.forEach((cl, i) => { if (i >= 1 && hh.$('.cell.active') && hh.$('.cell.active').dataset.id === cl.id) press(hh, a[i]); });
+    const labels = q(hh, '.crow').map(r => r.dataset.line + ':' + r.querySelector('.gut').textContent);
+    check('progressivité : chaque ligne product<k> porte « − » dès qu\'elle est dessinée, les autres jamais', labels.every(x => /^product\d+:\u2212$/.test(x) || /^(dividend|quotient|remainder\d+):$/.test(x)), labels.join(' '));
+    for (let i = 0; i < a.length && !cur(hh).run.done(); i++) { const act = hh.$('.cell.active'); if (!act) break; const idx = cc.run.grid.order.findIndex(x => x.id === act.dataset.id); press(hh, a[idx]); }
+    const fin = q(hh, '.crow').map(r => r.dataset.line + ':' + r.querySelector('.gut').textContent);
+    check('957 ÷ 28 terminé : « − » devant chaque produit (2), jamais ailleurs, toutes les lignes ont leur gouttière', hh.$('#csum') && fin.filter(x => /\u2212$/.test(x)).length === 2 && fin.every(x => /^product\d+:\u2212$/.test(x) || /^(dividend|quotient|remainder\d+):$/.test(x)), fin.join(' '));
+    noErr(hh, 'signe moins'); }
+  { /* toutes les divisions de la suite : une seule gouttière par ligne, première, vide hors produit */
+    const hh = await mk(); let bad = [];
+    for (const [a, b, p] of [['504', '5', 3], ['957', '28', 4], ['48392', '28', 5], ['99999', '97', 5], ['72', '8', 2]]) {
+      const cc = await open(hh, a, b, p); answers(cc.run).forEach(d => press(hh, d));
+      q(hh, '.crow').forEach(r => { const gs = [...r.children].filter(x => x.classList.contains('gut')); const isP = /^product/.test(r.dataset.line);
+        if (gs.length !== 1 || r.children[0] !== gs[0] || (isP ? gs[0].textContent !== '\u2212' : gs[0].textContent !== '')) bad.push(a + '÷' + b + ' ' + r.dataset.line); });
+      if (!q(hh, '.crow[data-line^="product"]').length && !/^\d+$/.test('x')) bad.push('pas de produit ' + a); }
+    check('gouttière : une par ligne, en 1re position, « − » uniquement sur les produits (5 divisions)', bad.length === 0, bad.join(' ')); }
+  { const blk = (css.match(/\.cgrid\.div \.crow \{[^}]*\}/) || [''])[0], bk = css.slice(css.indexOf('division posée (3.41)'));
+    const gw = +(/--gut:\s*(\d+)px/.exec(css) || [0, 0])[1];
+    check('CSS : gouttière entre 16 et 20 px (--gut), colonnes de la potence après elle', gw >= 16 && gw <= 20 && /grid-template-columns:\s*var\(--gut\)\s+var\(--cols\)/.test(blk), blk + gw);
+    check('CSS : la gouttière ne capte aucun toucher et reste décorative (pointer-events none, couleur du texte, centrée)', /\.cgrid\.div \.gut \{[^}]*pointer-events: none/.test(bk) && /\.cgrid\.div \.gut \{[^}]*color: var\(--text\)/.test(bk) && /\.cgrid\.div \.gut \{[^}]*text-align: center/.test(bk)); }
 
   /* ---------- feuille de style ---------- */
   { const at = css.indexOf('Atelier de calcul'), blk = css.slice(at);

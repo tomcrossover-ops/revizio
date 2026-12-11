@@ -45,7 +45,11 @@ const { make, check, done } = require('./harness');
   await h.go('#/calcul/div/1');
   check('route #/calcul/div/1 : palier 1', T.atelierCurrent() && T.atelierCurrent().p === 1);
   await h.go('#/calcul/div/4');
-  check('route #/calcul/div/4 verrouillé : retour au hub', h.w.location.hash === '#/calcul' && !T.atelierCurrent(), h.w.location.hash);
+  check('route #/calcul/div/4 (au-dessus du palier 2) : essai libre, pas de retour au hub', h.w.location.hash === '#/calcul/div/4' && T.atelierCurrent() && T.atelierCurrent().p === 4, h.w.location.hash);
+  await h.go('#/calcul/div/6');
+  check('route #/calcul/div/6 : retour au hub', h.w.location.hash === '#/calcul' && !T.atelierCurrent(), h.w.location.hash);
+  await h.go('#/calcul');
+  check('hub : division, les 5 paliers sont des liens, P3 à P5 en essai libre', [1, 2, 3, 4, 5].every(i => !!h.$('#app .atelier-op[data-op="div"] a[href="#/calcul/div/' + i + '"]')) && h.$$('#app .atelier-op[data-op="div"] a.free').length === 3);
   check('aucune erreur jsdom (hub + routes)', h.errors.length === 0, h.errors.join('|'));
 
   /* tuile d'accueil */

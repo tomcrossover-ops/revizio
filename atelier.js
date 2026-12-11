@@ -138,7 +138,7 @@ function atlDivHtml(grid, run, ui) {
     if (label === 'quotient') return 'Quotient';
     const m = /^(product|remainder)(\d+)$/.exec(label); if (!m) return 'Ligne';
     if (m[1] === 'remainder' && label === lastRem && run.done()) return 'Reste';
-    return (m[1] === 'product' ? 'Produit' : 'Différence') + ' du ' + (ATL_ORD[Number(m[2])] || (Number(m[2]) + 1) + 'ᵉ') + ' chiffre';
+    return (m[1] === 'product' ? 'Produit' : 'Différence') + ' du ' + (ATL_ORD[Number(m[2])] || (Number(m[2]) + 1) + 'ᵉ') + ' chiffre' + (m[1] === 'product' ? ', précédé du signe moins' : '');
   };
   const rows = grid.lines.map(line => {
     if (!line.cells.some(c => c && run.visible(c.id))) return ''; // ligne pas encore dessinée
@@ -158,7 +158,7 @@ function atlDivHtml(grid, run, ui) {
       const state = status === 'ok' ? ', juste : ' + s.value : status === 'wrong' ? ', faux : ' + s.value : status === 'revealed' ? ', corrigé : ' + s.value : wasHidden ? ', effacée' : active ? ', à remplir' : '';
       return `<button type="button" class="cell${bar}${active ? ' active' : ''}${cls ? ' ' + cls : ''}${link0 && c === dcells[0] ? ' link0' : ''}${part && part.label === line.label && part.ids.includes(c.id) ? ' part' : ''}${ui.flash === c.id ? ' fresh' : ''}" data-id="${esc(c.id)}" data-kind="${esc(c.kind)}" data-st="${status}"${active ? ' aria-current="true"' : ''}${active ? '' : ' disabled'} aria-label="${esc(name + state)}"><span class="v">${v}</span>${cls ? `<span class="mk" aria-hidden="true">${ATL_MARK[cls]}</span>` : ''}</button>`;
     }).join('');
-    return `<div class="crow" role="group" data-line="${esc(line.label)}" aria-label="${esc(lineName(line.label))}">${cells}</div>`;
+    return `<div class="crow" role="group" data-line="${esc(line.label)}" aria-label="${esc(lineName(line.label))}"><span class="gut" aria-hidden="true">${line.sign ? esc(line.sign) : ''}</span>${cells}</div>`; // gouttière : « − » décoratif devant la ligne produit (la phrase accessible le dit dans le libellé du groupe)
   }).join('');
   return `<div class="cgrid div${n >= 6 ? ' dense' : ''}${n >= 8 ? ' tight' : ''}" data-n="${n}" style="--n:${n};--cols:${cols}">${rows}</div>`;
 }
@@ -177,10 +177,9 @@ function viewAtelier() {
   const card = op => {
     const st = calcState(op), n = Math.min(st.r.length, CALC_SERIES);
     const pals = [1, 2, 3, 4, 5].map(i => {
-      const unlocked = i <= st.p, valid = i < st.p || (i === CALC_MAXP && st.mastered);
-      return unlocked
-        ? `<li><a class="pl${valid ? ' done' : ''}${i === st.p ? ' now' : ''}" href="#/calcul/${op}/${i}" aria-label="${esc('Rejouer le palier ' + i + (valid ? ', maîtrisé' : '') + ' : ' + ATL_PAL[op][i - 1])}">P${i}${valid ? ' <span class="md">Maîtrisé ✔</span>' : ''}</a></li>`
-        : `<li><span class="pl lock">P${i}<span class="sr"> verrouillé</span></span></li>`;
+      const valid = i < st.p || (i === CALC_MAXP && st.mastered), free = i > st.p; // au-dessus du palier débloqué : essai libre (jouable, progression intacte)
+      const lab = free ? 'Essayer le palier ' + i + ' (pas encore débloqué : essai libre, ta progression n’est pas modifiée) : ' + ATL_PAL[op][i - 1] : 'Rejouer le palier ' + i + (valid ? ', maîtrisé' : '') + ' : ' + ATL_PAL[op][i - 1];
+      return `<li><a class="pl${valid ? ' done' : ''}${i === st.p ? ' now' : ''}${free ? ' free' : ''}" href="#/calcul/${op}/${i}" aria-label="${esc(lab)}">P${i}${valid ? ' <span class="md">Maîtrisé ✔</span>' : ''}</a></li>`;
     }).join('');
     return `<section class="card atelier-op" data-op="${op}" aria-label="${ATL_NAMES[op]}">
       <div class="row between"><b class="opname"><span aria-hidden="true">${ATL_ICO[op]}</span> ${ATL_NAMES[op]}</b><span class="chip">${st.mastered ? 'Maîtrisée ✔' : 'Palier ' + st.p + ' sur ' + CALC_MAXP}</span></div>
@@ -200,7 +199,7 @@ function viewAtelier() {
 function viewAtelierRun(op, pArg) {
   atlStop();
   const st = CALC_OPS.includes(op) ? calcState(op) : null, pinned = pArg === undefined || pArg === null ? undefined : Number(pArg);
-  if (!st || (pinned !== undefined && (!Number.isInteger(pinned) || pinned < 1 || pinned > st.p))) { location.replace('#/calcul'); return; } // palier inconnu ou pas encore débloqué
+  if (!st || (pinned !== undefined && (!Number.isInteger(pinned) || pinned < 1 || pinned > CALC_MAXP))) { location.replace('#/calcul'); return; } // palier inconnu ou hors 1..5 (au-dessus du palier débloqué : essai libre)
   atlStart(op, pinned);
 }
 
@@ -212,7 +211,7 @@ function atlStart(op, pinned, focus) {
   const keys = '123456789'.split('').map(d => `<button type="button" class="key" data-k="${d}">${d}</button>`).join('') + '<span aria-hidden="true"></span><button type="button" class="key" data-k="0">0</button><button type="button" class="key back ghost" data-k="back" aria-label="Effacer">⌫</button>';
   $app.innerHTML = `
     <div class="atelier-run" id="arun">
-      <div class="qtop"><button type="button" class="ghost quit" aria-label="Quitter" data-quit="#/calcul" data-msg="Quitter ? Cet exercice ne sera pas compté.">✕</button><h1 class="atl-title">${ATL_NAMES[op]} · palier ${p}</h1><span class="chip atl-series">${pinned !== undefined && pinned !== st0.p ? 'Rejeu' : 'Série ' + st0.r.length + ' / ' + CALC_SERIES}</span></div>
+      <div class="qtop"><button type="button" class="ghost quit" aria-label="Quitter" data-quit="#/calcul" data-msg="Quitter ? Cet exercice ne sera pas compté.">✕</button><h1 class="atl-title">${ATL_NAMES[op]} · palier ${p}</h1><span class="chip atl-series">${pinned !== undefined && pinned > st0.p ? 'Essai libre' : pinned !== undefined && pinned !== st0.p ? 'Rejeu' : 'Série ' + st0.r.length + ' / ' + CALC_SERIES}</span></div>
       <p class="stmt">Pose et calcule : <b>${ex.terms.map(atlNum).join(sym)}</b></p>
       <div class="card cgridwrap" id="cgridwrap"><div id="cgrid"></div></div>
       <p class="muted atl-hint">Les petites cases (retenues, emprunts) sont facultatives : touche-en une pour y écrire.</p>
@@ -276,14 +275,14 @@ function atlStart(op, pinned, focus) {
   });
   const finish = () => {
     inst.finished = true; if (atlOff) atlOff();
-    const res = run.result(), before = calcState(op), series = pinned === undefined || p === before.p;
+    const res = run.result(), before = calcState(op), series = pinned === undefined || p === before.p, free = p > before.p;
     let fin;
     try { fin = calcFinish(op, p, res.ok); } catch (e) { toast('Cet exercice ne peut plus être enregistré.'); location.hash = '#/calcul'; return; }
     const after = calcState(op);
     const good = before.r.reduce((a, b) => a + b, 0) + (res.ok ? 1 : 0);
     const note = fin.series === 'passed' ? (after.mastered ? 'Palier ' + CALC_MAXP + ' validé : l’opération est maîtrisée !' : 'Palier ' + fin.p + ' débloqué !')
       : fin.series === 'failed' ? 'Série terminée : ' + good + ' sur ' + CALC_SERIES + ' (il en faut ' + CALC_PASS + ' pour passer). On repart de zéro sur ce palier.'
-      : series ? 'Série : ' + fin.r.length + ' / ' + CALC_SERIES : 'Rejeu du palier ' + p + ' : ta série en cours n’est pas modifiée.';
+      : series ? 'Série : ' + fin.r.length + ' / ' + CALC_SERIES : free ? 'Essai libre du palier ' + p + ' : ta progression n’est pas modifiée.' : 'Rejeu du palier ' + p + ' : ta série en cours n’est pas modifiée.';
     const I = atlInfo(run.grid), groups = {};
     res.errors.forEach(e => { (groups[e.code] || (groups[e.code] = [])).push(I.where(e.cellId)); });
     const errs = Object.keys(groups).map(code => `<li>${esc(CALC_MSG[code] || CALC_MSG.generic)} <span class="muted">${esc([...new Set(groups[code].filter(Boolean))].join(' ; '))}</span></li>`).join('');

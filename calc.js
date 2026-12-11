@@ -434,7 +434,7 @@ function solveDiv(ex) {
         push(mk('d' + k + '_' + pos, 'digit', v + 10 * out, cleanAlt(v + 10 * out, { 'borrow-forgot': noBin < 0 ? noBin + 10 : noBin, ...(Math.abs(v) <= 9 ? { reversed: Math.abs(v) } : {}) })), rl, e - pos);
       }
       if (rd.slice().reverse().join('') !== rs) throw new Error('Division : différence incohérente');
-      lines.push({ label: 'product' + k, cells: pl }, { label: 'remainder' + k, cells: rl });
+      lines.push({ label: 'product' + k, cells: pl, sign: '\u2212' }, { label: 'remainder' + k, cells: rl }); // `sign` : « − » dessiné dans la gouttière (donnée d'affichage, ni case ni identifiant)
       remLines[k] = rl;
     }
     lastId[k] = prev;
@@ -545,11 +545,11 @@ function calcState(op) {
   const p = Number.isInteger(c.p) ? Math.min(CALC_MAXP, Math.max(1, c.p)) : 1;
   return { p, r: Array.isArray(c.r) ? c.r.filter(x => x === 0 || x === 1).slice(0, CALC_SERIES) : [], done: Number.isInteger(c.done) && c.done > 0 ? c.done : 0, mastered: p === CALC_MAXP && c.m === true };
 }
-/* Un exercice terminé au palier `p` (ok = réussi sans aucune case fausse). Retourne { series, p, r } avec p/r après coup. */
+/* Un exercice terminé au palier `p` (ok = réussi sans aucune case fausse). Tout palier 1..5 est jouable : au-dessus du palier débloqué, c'est un « essai libre ». Retourne { series, p, r } avec p/r après coup. */
 function calcFinish(op, p, ok) {
   calcCheckOp(op);
   const cur = calcState(op);
-  if (!Number.isInteger(p) || p < 1 || p > cur.p) throw new RangeError('Palier non débloqué : ' + p);
+  if (!Number.isInteger(p) || p < 1 || p > CALC_MAXP) throw new RangeError('Palier hors 1..' + CALC_MAXP + ' : ' + p);
   ok = !!ok;
   onQuizAnswered(ok); markActivity(); // XP quizOk si réussi ; l'effort compte pour l'objectif du jour et la série
   if (!db.activity.calc || typeof db.activity.calc !== 'object' || Array.isArray(db.activity.calc)) db.activity.calc = {};
@@ -563,7 +563,7 @@ function calcFinish(op, p, ok) {
       next.r = [];
       if (good >= CALC_PASS) { series = 'passed'; if (cur.p >= CALC_MAXP) next.m = true; else next.p = cur.p + 1; } else series = 'failed';
     }
-  } // palier plus bas déjà débloqué : la série n'est pas touchée, seul `done` avance
+  } // palier plus bas (rejeu) ou plus haut (essai libre, p > cur.p) : la série, le palier et `m` ne bougent pas, seul `done` avance
   db.activity.calc[op] = next;
   save();
   return { series, p: next.p, r: next.r.slice() };

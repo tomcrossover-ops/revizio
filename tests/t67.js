@@ -39,12 +39,14 @@ const css = fs.readFileSync(require('path').join(__dirname, '..', 'styles.css'),
   check('hub : palier 1 et série 0 / 5 par défaut', ops.every(o => /Palier 1\b/.test(o.textContent) && /0 \/ 5/.test(o.textContent)));
   check('hub : lien Commencer vers l\'opération', ops.every(o => { const a = o.querySelector('a[href="#/calcul/' + o.dataset.op + '"]'); return a && /Commencer/.test(a.textContent); }));
   check('hub : pas de mode exercice (menu visible)', !h.w.document.body.classList.contains('focus'));
-  check('hub : aucun palier verrouillé n\'est un lien', ops.every(o => !o.querySelector('a[href$="/2"]')));
+  check('hub : tous les paliers sont des liens (rien de verrouillé), 5 par opération', ops.every(o => [1, 2, 3, 4, 5].every(i => !!o.querySelector('a[href="#/calcul/' + o.dataset.op + '/' + i + '"]')) && !o.querySelector('.lock') && !/verrouill/i.test(o.textContent)));
   T.db.activity.calc = { add: { p: 3, r: [1, 0], done: 7 }, mul: { p: 5, m: true, r: [], done: 30 } };
   T.viewAtelier(); ops = h.$$('#app .atelier-op');
   check('hub : palier courant et barre r.length / 5', /Palier 3\b/.test(ops[0].textContent) && /2 \/ 5/.test(ops[0].textContent) && ops[0].querySelector('[role=progressbar]').getAttribute('aria-valuenow') === '2' && ops[0].querySelector('.qbar > i').style.width === '40%', ops[0].textContent);
   check('hub : « Maîtrisé ✔ » pour chaque palier validé (2 pour p 3)', (ops[0].textContent.match(/Maîtrisé ✔/g) || []).length === 2, ops[0].textContent);
-  check('hub : paliers débloqués = liens, verrouillés = texte', !!ops[0].querySelector('a[href="#/calcul/add/1"]') && !!ops[0].querySelector('a[href="#/calcul/add/3"]') && !ops[0].querySelector('a[href="#/calcul/add/4"]') && /verrouillé/.test(ops[0].querySelector('.pals').textContent));
+  { const a = n => ops[0].querySelector('a[href="#/calcul/add/' + n + '"]'), lab = n => a(n).getAttribute('aria-label');
+    check('hub : paliers 4 et 5 (au-dessus du palier 3) = liens « essai libre » distincts, aria-label explicite', [4, 5].every(n => a(n).classList.contains('free') && /^Essayer le palier \d \(pas encore débloqué : essai libre, ta progression n’est pas modifiée\)/.test(lab(n))) && !a(3).classList.contains('free') && !a(1).classList.contains('free') && /^Rejouer le palier 1/.test(lab(1)), lab(4));
+    check('hub : un palier d\'essai libre garde son numéro lisible (P4) et ne se dit pas verrouillé', /P4/.test(a(4).textContent) && !/verrouill/i.test(ops[0].querySelector('.pals').textContent)); }
   check('hub : opération maîtrisée', /Maîtrisée/.test(ops[2].textContent) && (ops[2].textContent.match(/Maîtrisé ✔/g) || []).length === 5, ops[2].textContent);
   check('hub : l\'opération sans données reste au palier 1', /Palier 1\b/.test(ops[1].textContent));
   noErr(h, 'hub');
@@ -131,7 +133,7 @@ const css = fs.readFileSync(require('path').join(__dirname, '..', 'styles.css'),
 
   /* ---------- série de 5, déblocage ---------- */
   h = await mk(); T = h.t; await h.go('#/calcul/add/2');
-  check('palier 2 avant déblocage : retour au hub', h.w.location.hash === '#/calcul' && h.$$('#app .atelier-op').length === 4 && cur(h) === null, h.w.location.hash);
+  check('palier 2 avant déblocage : essai libre (jouable, p 2)', h.w.location.hash === '#/calcul/add/2' && !!cur(h) && cur(h).p === 2 && T.calcState('add').p === 1, h.w.location.hash);
   for (const bad of ['0', '9', '7']) { await h.go('#/calcul/add/' + bad); check('palier ' + bad + ' hors plage : retour au hub', h.w.location.hash === '#/calcul' && h.$$('#app .atelier-op').length === 4, h.w.location.hash); }
   await h.go('#/calcul/add');
   let prev = null;
@@ -153,6 +155,22 @@ const css = fs.readFileSync(require('path').join(__dirname, '..', 'styles.css'),
   h.$('#cnext').click();
   check('rejeu : « Un autre » reste au palier 1', cur(h).p === 1);
   noErr(h, 'série');
+
+  /* essai libre : palier au-dessus du palier débloqué */
+  { const hh = await mk(base({ activity: { days: [], calc: { add: { p: 2, r: [1, 0], done: 9 } } } })); await hh.go('#/calcul/add/5');
+    check('essai libre : la route #/calcul/add/5 s\'ouvre (palier 2 débloqué)', !!cur(hh) && cur(hh).p === 5 && hh.w.location.hash === '#/calcul/add/5', hh.w.location.hash);
+    check('essai libre : puce « Essai libre », pas « Rejeu » ni « Série »', /Essai libre/.test(hh.$('.atl-series').textContent) && !/Rejeu|Série/.test(hh.$('.atl-series').textContent), hh.$('.atl-series').textContent);
+    const qs0 = hh.t.questState().qs; solve(hh);
+    const st = hh.t.calcState('add');
+    check('essai libre : p/r/m inchangés, done +1, compte pour l\'objectif', st.p === 2 && J(st.r) === '[1,0]' && !st.mastered && st.done === 10 && hh.t.questState().qs === qs0 + 1, J(st));
+    check('essai libre : phrase de fin, ni « Rejeu » ni passage de palier', /Essai libre du palier 5 : ta progression n’est pas modifiée\./.test(sumTxt(hh)) && !/Rejeu|débloqué !|validé/.test(sumTxt(hh)), sumTxt(hh));
+    hh.$('#cnext').click();
+    check('essai libre : « Un autre » rejoue le même palier en essai libre', cur(hh).p === 5 && /Essai libre/.test(hh.$('.atl-series').textContent) && !cur(hh).finished);
+    for (let k = 0; k < 6; k++) { solve(hh); hh.$('#cnext').click(); }
+    check('essai libre : 7 exercices réussis d\'affilée ne débloquent rien', J(hh.t.calcState('add')) === J({ p: 2, r: [1, 0], done: 16, mastered: false }), J(hh.t.calcState('add')));
+    await hh.go('#/calcul/add/6'); check('route palier 6 : retour au hub', hh.w.location.hash === '#/calcul' && !hh.t.atelierCurrent(), hh.w.location.hash);
+    await hh.go('#/calcul/add/0'); check('route palier 0 : retour au hub', hh.w.location.hash === '#/calcul' && !hh.t.atelierCurrent(), hh.w.location.hash);
+    noErr(hh, 'essai libre'); }
 
   /* ---------- quitter en cours ---------- */
   h = await mk(); T = h.t; await h.go('#/calcul/add'); c = cur(h); a = answers(c.run);

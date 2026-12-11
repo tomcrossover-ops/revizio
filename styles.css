@@ -570,7 +570,7 @@ html[data-theme] .collec h2 { padding-left: 0; border-left: 0; }
 .atelier-op .pl { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 12px; border: 2px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--text); font-weight: 700; font-size: .88rem; }
 .atelier-op .pl.now { border-color: var(--primary); }
 .atelier-op .pl.done { border-color: var(--ok); background: color-mix(in srgb, var(--ok) 12%, var(--card)); }
-.atelier-op .pl.lock { border-style: dashed; color: var(--muted); }
+.atelier-op .pl.free { border-style: dashed; border-color: var(--muted); }
 .atelier-op .pl .md { font-weight: 600; font-size: .78rem; }
 .atelier-op .btn { align-self: flex-start; min-height: 44px; padding-top: 12px; padding-bottom: 12px; }
 
@@ -650,7 +650,10 @@ html .pad button.key { background: var(--card); color: var(--text); border: 2px 
 html .pad button.key:hover { background: color-mix(in srgb, var(--primary) 12%, var(--card)); }
 /* division posée (3.41) : la potence se dessine au fur et à mesure ; trait vertical après le dividende, trait horizontal sous le diviseur ; un seul nombre partiel surligné ;
    zéro de liaison estompé une fois validé et suivi d'un chiffre abaissé (la colonne reste ≥ 30 px à 390 px : 9 colonnes au plus, toutes rétrécissables) */
-.cgrid.div { max-width: 100%; }
+.cgrid.div { max-width: 100%; --gut: 18px; }
+/* gouttière à gauche de la potence (3.41.1) : une cellule par ligne, le signe « − » se pose devant la ligne produit, comme sur le papier */
+.cgrid.div .crow { grid-template-columns: var(--gut) var(--cols); }
+.cgrid.div .gut { display: grid; place-items: center; text-align: center; color: var(--text); font-weight: 800; font-size: 1.25rem; line-height: 1; pointer-events: none; user-select: none; }
 .cgrid .cell.vbar { border-left: 3px solid var(--text); border-radius: 0; }
 .cgrid .cell.hbar { border-bottom: 3px solid var(--text); border-radius: 0; }
 .cgrid .cell.part { border-radius: 6px; background: color-mix(in srgb, var(--primary) 22%, var(--card)); box-shadow: inset 0 -3px 0 var(--primary); }

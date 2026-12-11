@@ -18,9 +18,18 @@ const { make, check, done } = require('./harness');
   check('calcState ne crée rien', J(T.db.activity.calc) === '{}');
   let threw = false; try { T.calcFinish('pow', 1, true); } catch (e) { threw = e.name === 'RangeError'; }
   check('calcFinish : opération inconnue lève RangeError', threw);
-  threw = false; try { T.calcFinish('add', 3, true); } catch (e) { threw = e.name === 'RangeError'; }
-  check('calcFinish : palier non débloqué lève RangeError', threw);
+  for (const bad of [0, 6, 2.5, '3', NaN]) { threw = false; try { T.calcFinish('add', bad, true); } catch (e) { threw = e.name === 'RangeError'; } check('calcFinish : palier invalide ' + J(bad) + ' lève RangeError', threw); }
   check('rien touché après les erreurs', J(T.db.activity.calc) === '{}' && T.db.activity.xp === 0);
+  /* essai libre : palier au-dessus du palier débloqué */
+  { const qs0 = T.questState().qs;
+    let r = T.calcFinish('add', 3, true);
+    check('essai libre (p 3 > 1) : ne lève pas, p/r/m inchangés, done +1', r.series === 'continue' && r.p === 1 && J(r.r) === '[]' && J(T.calcState('add')) === J({ p: 1, r: [], done: 1, mastered: false }), J(r) + J(T.calcState('add')));
+    check('essai libre : compte comme un rejeu pour l\'objectif du jour', T.questState().qs === qs0 + 1);
+    T.calcFinish('add', 5, false);
+    check('essai libre p 5 raté : toujours p 1, r [], done 2', J(T.calcState('add')) === J({ p: 1, r: [], done: 2, mastered: false }));
+    T.calcFinish('add', 1, true); T.calcFinish('add', 4, true);
+    check('essai libre au milieu d\'une série : r intact', J(T.calcState('add').r) === '[1]' && T.calcState('add').done === 4 && T.calcState('add').p === 1);
+    T.db.activity.calc = {}; }
 
   /* série en cours */
   let r = T.calcFinish('add', 1, true);
