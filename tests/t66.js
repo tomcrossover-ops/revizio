@@ -16,7 +16,7 @@ const { make, check, done } = require('./harness');
   check('défauts : calcState d\'un db neuf', J(T.calcState('add')) === J({ p: 1, r: [], done: 0, mastered: false }), J(T.calcState('add')));
   check('défauts : db.activity.calc normalisé à {}', J(T.db.activity.calc) === '{}', J(T.db.activity.calc));
   check('calcState ne crée rien', J(T.db.activity.calc) === '{}');
-  let threw = false; try { T.calcFinish('div', 1, true); } catch (e) { threw = e.name === 'RangeError'; }
+  let threw = false; try { T.calcFinish('pow', 1, true); } catch (e) { threw = e.name === 'RangeError'; }
   check('calcFinish : opération inconnue lève RangeError', threw);
   threw = false; try { T.calcFinish('add', 3, true); } catch (e) { threw = e.name === 'RangeError'; }
   check('calcFinish : palier non débloqué lève RangeError', threw);

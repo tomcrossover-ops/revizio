@@ -34,7 +34,7 @@ const css = fs.readFileSync(require('path').join(__dirname, '..', 'styles.css'),
   check('API exposée', ['viewAtelier', 'viewAtelierRun', 'gridHtml', 'atelierCurrent'].every(k => typeof T[k] === 'function'));
   await h.go('#/calcul');
   let ops = h.$$('#app .atelier-op');
-  check('hub : trois opérations dans l\'ordre', J(ops.map(o => o.dataset.op)) === '["add","sub","mul"]', J(ops.map(o => o.dataset.op)));
+  check('hub : quatre opérations dans l\'ordre', J(ops.map(o => o.dataset.op)) === '["add","sub","mul","div"]', J(ops.map(o => o.dataset.op)));
   check('hub : noms français', /Addition/.test(ops[0].textContent) && /Soustraction/.test(ops[1].textContent) && /Multiplication/.test(ops[2].textContent));
   check('hub : palier 1 et série 0 / 5 par défaut', ops.every(o => /Palier 1\b/.test(o.textContent) && /0 \/ 5/.test(o.textContent)));
   check('hub : lien Commencer vers l\'opération', ops.every(o => { const a = o.querySelector('a[href="#/calcul/' + o.dataset.op + '"]'); return a && /Commencer/.test(a.textContent); }));
@@ -131,8 +131,8 @@ const css = fs.readFileSync(require('path').join(__dirname, '..', 'styles.css'),
 
   /* ---------- série de 5, déblocage ---------- */
   h = await mk(); T = h.t; await h.go('#/calcul/add/2');
-  check('palier 2 avant déblocage : retour au hub', h.w.location.hash === '#/calcul' && h.$$('#app .atelier-op').length === 3 && cur(h) === null, h.w.location.hash);
-  for (const bad of ['0', '9', '7']) { await h.go('#/calcul/add/' + bad); check('palier ' + bad + ' hors plage : retour au hub', h.w.location.hash === '#/calcul' && h.$$('#app .atelier-op').length === 3, h.w.location.hash); }
+  check('palier 2 avant déblocage : retour au hub', h.w.location.hash === '#/calcul' && h.$$('#app .atelier-op').length === 4 && cur(h) === null, h.w.location.hash);
+  for (const bad of ['0', '9', '7']) { await h.go('#/calcul/add/' + bad); check('palier ' + bad + ' hors plage : retour au hub', h.w.location.hash === '#/calcul' && h.$$('#app .atelier-op').length === 4, h.w.location.hash); }
   await h.go('#/calcul/add');
   let prev = null;
   for (let i = 0; i < 5; i++) {
@@ -367,7 +367,7 @@ const css = fs.readFileSync(require('path').join(__dirname, '..', 'styles.css'),
     solve(hh); await hh.go('#/calcul'); await hh.go(hh.$('a[href="#/calcul/add/1"]').getAttribute('href')); solve(hh); hh.$('#cnext').click();
     check('rejeu d\'un vrai palier inférieur : « Un autre » reste à ce palier', cur(hh).p === 1 && /Rejeu/.test(hh.$('.atl-series').textContent));
     const hb = await mk(); await hb.go('#/calcul');
-    check('hub : liens et barres nommés par opération', hb.$$('#app .atelier-op a.btn').every(a => /Commencer : /.test(a.getAttribute('aria-label'))) && new Set(hb.$$('#app [role=progressbar]').map(x => x.getAttribute('aria-label'))).size === 3);
+    check('hub : liens et barres nommés par opération', hb.$$('#app .atelier-op a.btn').every(a => /Commencer : /.test(a.getAttribute('aria-label'))) && new Set(hb.$$('#app [role=progressbar]').map(x => x.getAttribute('aria-label'))).size === 4);
     const hm = await mk(); await hm.go('#/calcul/add'); const cm = hm.$('#cmsg');
     check('message de diagnostic : dans le bloc collant du pavé (toujours visible avec lui)', !!cm && cm.parentElement.id === 'cpadwrap' && /sticky/.test(css.slice(css.indexOf('Atelier de calcul')).match(/\.padwrap \{[^}]*\}/)[0]), cm && cm.parentElement.id); }
 

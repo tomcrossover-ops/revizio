@@ -4,7 +4,7 @@
    solve(ex) → Grid { width, lines, order, answer } : la grille attendue (cases requises dans `order`, de droite à gauche). */
 'use strict';
 
-const CALC_OPS = ['add', 'sub', 'mul'], CALC_MAXP = 5, CALC_SERIES = 5, CALC_PASS = 4;
+const CALC_OPS = ['add', 'sub', 'mul', 'div'], CALC_MAXP = 5, CALC_SERIES = 5, CALC_PASS = 4;
 
 /* entier dans [lo, hi] ; tolère un rng dégénéré (0, 0,999…, ≥ 1, NaN) */
 const calcInt = (rng, lo, hi) => { if (hi <= lo) return lo; let r = Number(rng()); r = r >= 1 ? 0.999999 : r > 0 ? r : 0; return lo + Math.min(hi - lo, Math.floor(r * (hi - lo + 1))); };
@@ -113,6 +113,48 @@ function calcOkMul(ex) {
   }
 }
 
+/* Division a ÷ b (quotient entier, reste) : on construit b, un quotient q aux propriétés du palier et un reste r (0 ≤ r < b), puis a = q·b + r.
+   Aucun tirage-filtre : chaque borne est calculée pour que a ait le bon nombre de chiffres. Renvoie [dividende, diviseur] (chaînes). */
+function calcBuildDiv(rng, p) {
+  let b, q, r;
+  if (p === 1) { // sans reste, aucun 0 dans le quotient
+    b = calcInt(rng, 2, 9); r = 0;
+    const nq = calcInt(rng, 1, 2);
+    q = nq === 1 ? calcInt(rng, Math.max(1, Math.ceil(10 / b)), 9) : calcInt(rng, 1, 9) * 10 + calcInt(rng, 1, 9);
+  } else if (p === 2) { // dividende à 3 chiffres, reste > 0
+    b = calcInt(rng, 2, 9); r = calcInt(rng, 1, b - 1);
+    q = calcInt(rng, Math.ceil((100 - r) / b), Math.floor((999 - r) / b));
+  } else if (p === 3) { // quotient avec un 0 hors chiffre de tête
+    b = calcInt(rng, 2, 9); r = calcCoin(rng) ? 0 : calcInt(rng, 1, b - 1);
+    const lead4 = Math.floor((Math.floor((9999 - (b - 1)) / b) - 999) / 1000), nq = lead4 >= 1 ? calcInt(rng, 3, 4) : 3;
+    const ds = [nq === 4 ? calcInt(rng, 1, lead4) : calcInt(rng, 1, 9)];
+    for (let i = 1; i < nq; i++) ds.push(calcInt(rng, 0, 9));
+    ds[calcInt(rng, 1, nq - 1)] = 0;
+    q = Number(ds.join(''));
+  } else if (p === 4) { // diviseur à 2 chiffres, quotient à 1 ou 2 chiffres
+    b = calcInt(rng, 11, 99); r = calcCoin(rng) ? 0 : calcInt(rng, 1, b - 1);
+    q = calcInt(rng, Math.ceil((100 - r) / b), Math.min(99, Math.floor((9999 - r) / b)));
+  } else { // dividende à 4 ou 5 chiffres, quotient à 3 ou 4 chiffres
+    b = calcInt(rng, 2, 99); r = calcCoin(rng) ? 0 : calcInt(rng, 1, b - 1);
+    q = calcInt(rng, Math.max(100, Math.ceil((1000 - r) / b)), Math.min(9999, Math.floor((99999 - r) / b)));
+  }
+  return [String(q * b + r), String(b)];
+}
+function calcOkDiv(ex) {
+  const t = ex.terms;
+  if (!Array.isArray(t) || t.length !== 2 || ex.dec !== 0 || !/^[1-9]\d*$/.test(t[0]) || !/^[1-9]\d*$/.test(t[1])) return false;
+  const a = Number(t[0]), b = Number(t[1]), q = Math.floor(a / b), r = a % b, la = t[0].length, lq = String(q).length;
+  if (!Number.isSafeInteger(a) || b < 2 || a < b) return false;
+  switch (ex.p) {
+    case 1: return calcIn(b, 2, 9) && calcIn(la, 2, 3) && r === 0 && !String(q).includes('0');
+    case 2: return calcIn(b, 2, 9) && la === 3 && r > 0;
+    case 3: return calcIn(b, 2, 9) && calcIn(la, 3, 4) && String(q).slice(1).includes('0');
+    case 4: return calcIn(b, 11, 99) && calcIn(la, 3, 4) && calcIn(lq, 1, 2);
+    case 5: return calcIn(b, 2, 99) && calcIn(la, 4, 5) && calcIn(lq, 3, 4);
+    default: return false;
+  }
+}
+
 /* Compteurs calculés à partir de l'énoncé (validation du générateur). */
 function calcStats(ex) {
   const L = Math.max(...ex.terms.map(t => calcDigitsStr(t).length));
@@ -125,6 +167,7 @@ const calcIn = (n, lo, hi) => n >= lo && n <= hi;
 /* l'énoncé respecte-t-il son palier ? */
 function calcOk(ex) {
   if (ex.op === 'mul') return calcOkMul(ex);
+  if (ex.op === 'div') return calcOkDiv(ex);
   const s = calcStats(ex), l = s.lens, I = l.map(x => x - ex.dec);
   if (!s.pos || ex.terms.some(t => !/^[1-9]\d*(,\d+)?$/.test(t))) return false;
   if (ex.op === 'sub' && s.clash) return false; // chiffre non nul qui prête et emprunte : sa nouvelle valeur aurait deux chiffres
@@ -148,7 +191,8 @@ function calcOk(ex) {
 const CALC_FALLBACK = {
   add: [['123', '456'], ['478', '359'], ['4578', '3764'], ['345', '278', '196'], ['45,36', '27,85']],
   sub: [['789', '345'], ['592', '389'], ['5000', '1234'], ['83507', '25318'], ['58,3', '12,6']],
-  mul: [['213', '3'], ['468', '7'], ['67', '48'], ['3478', '265'], ['12,45', '6']]
+  mul: [['213', '3'], ['468', '7'], ['67', '48'], ['3478', '265'], ['12,45', '6']],
+  div: [['96', '3'], ['487', '6'], ['8125', '4'], ['957', '28'], ['48392', '7']]
 };
 function calcFallback(op, p) { const t = CALC_FALLBACK[op][p - 1]; return { op, p, terms: t.slice(), dec: p === 5 ? (t[0].split(',')[1] || '').length : 0 }; }
 
@@ -158,6 +202,7 @@ function genOp(op, p, rng = Math.random) {
   for (let essai = 0; essai < 50; essai++) {
     let terms, dec = 0;
     if (op === 'mul') { const r = calcBuildMul(rng, p); terms = r.terms; dec = r.dec; }
+    else if (op === 'div') terms = calcBuildDiv(rng, p);
     else if (op === 'add') {
       if (p === 1 || p === 2) terms = calcBuildAdd(rng, [3, 3], 0, p === 1 ? 0 : 1, p === 1);
       else if (p === 3) { const n = calcInt(rng, 4, 5); terms = calcBuildAdd(rng, [n, n], 0, 2, false); }

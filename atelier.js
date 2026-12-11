@@ -5,12 +5,13 @@
    est retiré dès qu'on quitte l'écran ou qu'on recommence. */
 'use strict';
 
-const ATL_NAMES = { add: 'Addition', sub: 'Soustraction', mul: 'Multiplication' };
-const ATL_ICO = { add: '➕', sub: '➖', mul: '✖️' };
+const ATL_NAMES = { add: 'Addition', sub: 'Soustraction', mul: 'Multiplication', div: 'Division' };
+const ATL_ICO = { add: '➕', sub: '➖', mul: '✖️', div: '➗' };
 const ATL_PAL = {
   add: ['Deux nombres de 3 chiffres, sans retenue', 'Deux nombres de 3 chiffres, avec retenues', 'Nombres jusqu’à 5 chiffres', 'Trois nombres', 'Nombres décimaux'],
   sub: ['Trois chiffres, sans emprunt', 'Avec emprunts', 'Emprunts en chaîne (zéros)', 'Nombres jusqu’à 6 chiffres', 'Nombres décimaux'],
   mul: ['Par un chiffre, sans retenue', 'Par un chiffre, avec retenues', 'Par un nombre à 2 chiffres', 'Par un nombre à 2 ou 3 chiffres', 'Nombre décimal par un entier'],
+  div: ['Un chiffre, sans reste', 'Un chiffre, avec reste', 'Quotient avec un zéro', 'Diviseur à 2 chiffres', 'Grands nombres'],
 };
 const ATL_PLACE = ['unités', 'dizaines', 'centaines', 'milliers', 'dizaines de milliers', 'centaines de milliers', 'millions', 'dizaines de millions'];
 const ATL_DEC = ['dixièmes', 'centièmes', 'millièmes', 'dix-millièmes'];

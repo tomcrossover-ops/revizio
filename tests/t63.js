@@ -165,7 +165,7 @@ const { make, check, done } = require('./harness');
 
   /* ---- erreurs ---- */
   const throws = f => { try { f(); return false; } catch (e) { return e; } };
-  check('palier ou opération invalide : lève', !!throws(() => genOp('add', 0)) && !!throws(() => genOp('add', 6)) && !!throws(() => genOp('div', 1)));
+  check('palier ou opération invalide : lève', !!throws(() => genOp('add', 0)) && !!throws(() => genOp('add', 6)) && !!throws(() => genOp('pow', 1)));
 
   /* ---- grilles à la main ---- */
   const cellAt = (g, label, i) => g.lines.find(l => l.label === label).cells[i];
