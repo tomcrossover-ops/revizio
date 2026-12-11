@@ -461,13 +461,17 @@ const CALC_MSG = {
   'shift-zero': 'N’oublie pas le zéro de décalage sur cette ligne.',
   'shift-column': 'Ce chiffre n’est pas dans la bonne colonne : vérifie le décalage de la ligne.',
   'comma': 'La virgule n’est pas à la bonne place : compte les chiffres après la virgule dans l’énoncé.',
+  'quotient-too-big': 'Ce chiffre est trop grand : son produit dépasse le nombre à diviser.',
+  'quotient-too-small': 'Ce chiffre est trop petit : il reste encore assez pour le diviseur.',
+  'zero-forgot': 'Le nombre à diviser est plus petit que le diviseur : le chiffre du quotient est 0.',
+  'sub-wrong': 'Revois ta soustraction pour cette colonne.',
   'generic': 'Revérifie cette colonne.'
 };
 
-/* clé de `cell.alt` dont la valeur égale `typed`, sinon 'generic' */
+/* clé de `cell.alt` dont la valeur égale `typed` (valeur chaîne, ou tableau de chaînes dont l'une égale `typed`), sinon 'generic' */
 function diagnose(cell, typed) {
   const alt = (cell && cell.alt) || {}, v = String(typed);
-  for (const k of Object.keys(alt)) if (String(alt[k]) === v) return k;
+  for (const k of Object.keys(alt)) { const a = alt[k]; if (Array.isArray(a) ? a.some(x => String(x) === v) : String(a) === v) return k; }
   return 'generic';
 }
 
@@ -476,7 +480,9 @@ function diagnose(cell, typed) {
    information pour toute case, y compris la virgule ('comma') : { status: 'pending'|'ok'|'wrong'|'revealed', value }.
    Étape finale P5 (position de la virgule) : `active()` et les `cell` des résultats renvoient un objet NEUTRE { id: 'comma', kind: 'comma-choice', slots }
    (slots = nombre de positions proposées, tapées 1…slots) sans `expected` ni indice de la bonne position : l'écran ne doit surligner ni rendre
-   aucune case de la ligne `comma` d'après la grille. La case réelle de la grille n'est jamais modifiée. */
+   aucune case de la ligne `comma` d'après la grille. La case réelle de la grille n'est jamais modifiée.
+   Division (`layout:'div'`) : `active()` et les `cell` des résultats sont aussi NEUTRES { id, kind } (ni `expected`, ni `alt`, ni `after`) ;
+   `visible(cellId)` = vrai si la case n'a pas de `after` ou si la case `after` est ok/revealed (toujours vrai pour +, −, ×) ; l'écran ne dessine que d'après `visible()`. */
 function createRun(ex) {
   const grid = solve(ex), order = grid.order, errors = [], flagged = new Set(), tries = {}, st = {};
   const optional = {};
@@ -486,7 +492,10 @@ function createRun(ex) {
   const isDigit = d => typeof d === 'string' && /^\d$/.test(d);
   const isComma = c => c.kind === 'comma';
   const expectedOf = c => isComma(c) ? String(grid.comma.after) : c.expected;
-  const view = c => isComma(c) ? { id: 'comma', kind: 'comma-choice', slots } : c;
+  const isDiv = grid.layout === 'div';
+  const byId = {}; if (isDiv) grid.lines.forEach(l => l.cells.forEach(c => { if (c) byId[c.id] = c; }));
+  const view = c => isComma(c) ? { id: 'comma', kind: 'comma-choice', slots } : isDiv ? { id: c.id, kind: c.kind } : c;
+  const codeOf = (c, digit) => { const code = isComma(c) ? 'comma' : diagnose(c, digit); return isDiv && code === 'generic' && /^d\d/.test(c.id) ? 'sub-wrong' : code; };
   const flag = (c, code) => { if (!flagged.has(c.id)) { flagged.add(c.id); errors.push({ cellId: isComma(c) ? 'comma' : c.id, code }); } };
   const mark = (c, status, value) => { st[isComma(c) ? 'comma' : c.id] = { status, value }; if (!isComma(c)) { c.state = status; c.value = value; } };
   const wrongRes = (c, code) => ({ status: 'wrong', code, msg: CALC_MSG[code] || CALC_MSG.generic, cell: view(c) });
@@ -494,12 +503,18 @@ function createRun(ex) {
     grid,
     active: () => idx < order.length ? view(order[idx]) : null,
     done: () => idx >= order.length,
+    visible(cellId) {
+      if (!isDiv) return true;
+      const c = byId[cellId]; if (!c) return false;
+      if (c.after === null || c.after === undefined) return true;
+      const s = st[c.after]; return !!s && (s.status === 'ok' || s.status === 'revealed');
+    },
     state: id => { const s = st[id]; return s ? { status: s.status, value: s.value } : { status: 'pending', value: '' }; },
     type(digit) {
       if (run.done() || !isDigit(digit)) return { status: 'ignored' };
       const c = order[idx], want = expectedOf(c);
       if (digit === want) { mark(c, 'ok', digit); idx++; return { status: run.done() ? 'done' : 'ok', cell: view(c) }; }
-      const code = isComma(c) ? 'comma' : diagnose(c, digit);
+      const code = codeOf(c, digit);
       flag(c, code);
       tries[c.id] = (tries[c.id] || 0) + 1;
       if (tries[c.id] >= 2) { mark(c, 'revealed', want); idx++; return { status: 'revealed', code, msg: CALC_MSG[code] || CALC_MSG.generic, cell: view(c) }; }

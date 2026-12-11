@@ -149,7 +149,7 @@ const { make, check, done } = require('./harness');
       if (bad) break;
       // le run se déroule jusqu'au bout avec les bonnes réponses
       const run = createRun(e); let guard = 0;
-      while (!run.done() && guard++ < 200) run.type(run.active().expected);
+      while (!run.done() && guard++ < 200) run.type(cells.find(c => c.id === run.active().id).expected); // active() est neutre (tâche 3)
       if (!run.done() || !run.result().ok) { bad = tag + 'run non terminé sans erreur'; break; }
       n++;
     }
