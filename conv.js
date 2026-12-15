@@ -10,7 +10,11 @@
    Rangs : l'indice dans CONV_UNITS[famille] (0 = plus grande unité) ; chaque colonne vaut 10 fois la suivante (le tableau des masses compte q et mag entre t et kg).
 
    CONTRAT DU RUN (createConvRun), dans l'ordre :
-   1. PLACER : une case par colonne, de gauche à droite : type(chiffre). Zéros de complément = cases à « 0 ».
+   0. COLONNE DU PREMIER CHIFFRE : typeStart(i), i = 0..cols-1 parmi TOUTES les colonnes affichées (au moins 3 : hasard ≤ 1/3). La bonne est la colonne du chiffre le plus à
+      gauche du nombre de DÉPART (c'est la première case de « Placer »). active() = { id:'start', kind:'start', slots } : neutre, aucune colonne n'est désignée avant ce choix.
+      Une mauvaise colonne porte 'start-unit' (colonne de l'unité de départ prise pour celle du premier chiffre) ou 'shift-column' (colonne voisine), sinon 'generic' ;
+      deux essais, le second échec révèle (même règle que la frontière). type(), typeFrontier() et finish() sont ignorés tant que ce choix n'est pas fait.
+   1. PLACER (la première case est alors celle de la colonne choisie) : une case par colonne, de gauche à droite : type(chiffre). Zéros de complément = cases à « 0 ».
    2. FRONTIÈRE (toujours, même si le résultat est entier) : typeFrontier(i), i = 0..slots-1 parmi TOUTES les frontières du tableau (n colonnes → n+1 frontières,
       donc au moins 3 : hasard ≤ 1/3). La bonne est à droite de la colonne de l'unité d'arrivée. active() = { id:'frontier', kind:'frontier', slots }.
    3. LIRE : type(chiffre), un chiffre à la fois, de gauche à droite : les chiffres à gauche de la virgule, puis ceux à droite ; le « 0 » de tête n'est jamais pré-saisi.
@@ -29,7 +33,8 @@ const CONV_FAMILIES = Object.freeze(['length', 'mass', 'capacity']);
 const CONV_SKIP = Object.freeze(['q', 'mag']); // dans le tableau (quintal, myriagramme), mais jamais unité de départ ni d'arrivée
 const CONV_SERIES = 5, CONV_PASS = 4, CONV_MAXP = 5, CONV_MAXR = CONV_SERIES - 1; // séries de 5 (4 réussies pour monter) ; core.js (normConv) en garde des littéraux 5 et 4, vérifiés par tests/t86.js
 const CONV_LIVEP = 3, CONV_MAXCOLS = 7, CONV_MAXDIGITS = 5; // CONV_MAXCOLS : colonnes de placement au plus
-const CONV_PAD = Object.freeze({ left: 1, right: 2 }), CONV_MAXWIN = 8; // colonnes vides ajoutées (au plus) et largeur maximale affichée (8 × 44 px tiennent à 390 px)
+const CONV_PAD = Object.freeze({ left: 1, right: 2 }), CONV_MAXWIN = 8, CONV_MINCOLS = 3; // CONV_MINCOLS : tableau d'au moins 3 colonnes, pour que le choix de la colonne du premier chiffre se devine au plus 1 fois sur 3
+// // colonnes vides ajoutées (au plus) et largeur maximale affichée (8 × 44 px tiennent à 390 px)
 
 /* entier dans [lo, hi] ; tolère un rng dégénéré (0, 0,999…, ≥ 1, NaN, non numérique) */
 const convInt = (rng, lo, hi) => { if (hi <= lo) return lo; let r = Number(rng()); r = r >= 1 ? 0.999999 : r > 0 ? r : 0; return lo + Math.min(hi - lo, Math.floor(r * (hi - lo + 1))); };
@@ -85,7 +90,7 @@ function convOk(ex) {
   let g; try { g = convGeom(ex); } catch (e) { return false; }
   const p = ex.p, { I, F, s, down, res } = g;
   if (!Number.isInteger(p) || p < 1 || p > CONV_LIVEP || ex.digits !== I.length + F.length || ex.cols !== g.cols) return false;
-  if (res.replace(',', '').length > CONV_MAXDIGITS || g.baseCols > CONV_MAXCOLS) return false;
+  if (res.replace(',', '').length > CONV_MAXDIGITS || g.baseCols > CONV_MAXCOLS || g.cols < CONV_MINCOLS) return false;
   const dec = F.length > 0, resDec = res.includes(',');
   if (p < 3) {
     if ((p === 1) !== (ex.family === 'length') || dec || I.length > 3 || s < 1 || s > 3) return false;
@@ -123,7 +128,12 @@ function convDraw(rng, p) {
     }
   }
   const pad = { left: convInt(rng, 0, CONV_PAD.left), right: convInt(rng, 0, CONV_PAD.right) }; // indépendant du résultat : ne dit rien de la bonne frontière
-  try { return convMake(p, family, value, rf, rt, pad); } catch (e) { return null; }
+  const mk = pd => { try { return convMake(p, family, value, rf, rt, pd); } catch (e) { return null; } };
+  let ex = mk(pad);
+  if (ex && ex.cols < CONV_MINCOLS) { // tableau trop étroit pour que le choix de la colonne du premier chiffre se devine au plus 1 fois sur 3 : on ajoute des colonnes vides
+    for (const pd of [{ left: pad.left, right: Math.max(pad.right, 1) }, { left: 1, right: pad.right }, { left: 1, right: Math.max(pad.right, 1) }, { left: 1, right: CONV_PAD.right }]) { const e2 = mk(pd); if (e2 && e2.cols >= CONV_MINCOLS) { ex = e2; break; } }
+  }
+  return ex;
 }
 
 /* Replis déterministes (jamais tirés au hasard) si 50 essais n'ont rien donné. */
@@ -182,6 +192,10 @@ function solveConv(ex) {
     (frontAlt[code] = frontAlt[code] || []).push(String(f));
   }
   const frontier = { id: 'frontier', kind: 'frontier', expected: String(after), alt: frontAlt, slots, after };
+  /* 0. Colonne du premier chiffre (chiffre le plus à gauche du nombre de DÉPART = première case de « Placer ») : toutes les colonnes affichées. */
+  const sc = place[0].col, startAlt = {};
+  for (let i = 0; i < cols.length; i++) { if (i === sc) continue; const code = i === rf - lo ? 'start-unit' : Math.abs(i - sc) === 1 ? 'shift-column' : 'generic'; if (code !== 'generic') (startAlt[code] = startAlt[code] || []).push(String(i)); }
+  const start = { id: 'start', kind: 'start', expected: String(place[0].col), slots: cols.length, alt: startAlt };
   /* 3. Lire : les chiffres du résultat canonique. Une lecture fautive complète (sens inverse, nombre de départ, bonne valeur décalée d'un rang) n'étiquette
      un chiffre que si les chiffres déjà posés suivent cette lecture et que ce chiffre est le premier à s'écarter de la bonne. */
   const D = res.replace(',', ''), dg = x => x.replace(',', '');
@@ -191,7 +205,7 @@ function solveConv(ex) {
     return D.includes(t) ? 'wrong-digit' : (t === '0' || e === '0') ? 'zero-forgot' : 'generic';
   }) }));
   return {
-    family: ex.family, cols, fromCol: rf - lo, toCol: rt - lo, place, frontier, read, intLen: res.includes(',') ? res.indexOf(',') : res.length, answer: res,
+    family: ex.family, cols, fromCol: rf - lo, toCol: rt - lo, place, start, frontier, read, intLen: res.includes(',') ? res.indexOf(',') : res.length, answer: res,
     explain: 'De ' + U[rf] + ' à ' + U[rt] + ', on se déplace de ' + g.s + ' colonne' + (g.s > 1 ? 's' : '') + ' vers la ' + (g.down ? 'droite' : 'gauche') + ' : la virgule se place juste après la colonne ' + U[rt] + ', et on lit le nombre à partir de là.'
   };
 }
@@ -200,10 +214,11 @@ function solveConv(ex) {
 /* Messages nommés : jamais la bonne valeur (ni aucun chiffre, ni aucun nombre en lettres). */
 const CONV_MSG = {
   'shift-column': 'Ce chiffre est celui de la colonne voisine : vérifie dans quelle colonne tu le lis ou le places.',
+  'start-unit': 'Tu as choisi la colonne de l’unité de départ : cherche plutôt la colonne du chiffre le plus à gauche du nombre.',
   'zero-forgot': 'Vérifie les colonnes vides : celles que le nombre ne remplit pas se complètent, celles qu’il remplit gardent leur chiffre.',
   'wrong-digit': 'Ce chiffre fait partie du nombre, mais pas de cette colonne : relis le tableau de gauche à droite.',
   'unit-confused': 'Tu es resté dans l’unité de départ : repère bien la colonne de l’unité d’arrivée.',
-  'comma': 'La virgule n’est pas à la bonne place : elle se met juste après la colonne de l’unité d’arrivée.',
+  'comma': 'Ta virgule n’est pas au bon endroit : relis l’unité demandée dans l’énoncé et repère sa colonne dans le tableau.',
   'reversed-direction': 'Vérifie le sens de la conversion : vers l’unité plus petite le nombre grandit, vers l’unité plus grande il diminue.',
   'too-few': 'Il manque encore des chiffres : relis le tableau jusqu’au bout avant de terminer.',
   'too-many': 'Il n’y a plus de chiffre à lire : appuie sur Terminé.',
@@ -221,8 +236,8 @@ function convDiagnose(cell, typed) {
    sont NEUTRES : ni `expected`, ni `alt`, ni nombre de chiffres du résultat. */
 function createConvRun(ex) {
   const grid = solveConv(ex), n = grid.read.length, errors = [], flagged = new Set(), tries = {}, st = {};
-  let phase = 'place', idx = 0, k = 0; // phase : place → frontier → read → done
-  const view = c => c.kind === 'frontier' ? { id: 'frontier', kind: 'frontier', slots: c.slots } : c.kind === 'place' ? { id: c.id, kind: 'place', col: c.col } : { id: c.id, kind: 'read', side: Number(c.id.slice(1)) < grid.intLen ? 'left' : 'right' };
+  let phase = 'start', idx = 0, k = 0; // phase : start → place → frontier → read → done
+  const view = c => c.kind === 'start' ? { id: 'start', kind: 'start', slots: c.slots } : c.kind === 'frontier' ? { id: 'frontier', kind: 'frontier', slots: c.slots } : c.kind === 'place' ? { id: c.id, kind: 'place', col: c.col } : { id: c.id, kind: 'read', side: Number(c.id.slice(1)) < grid.intLen ? 'left' : 'right' };
   const mark = (c, status, value) => { st[c.id] = { status, value }; };
   const flag = (id, code) => { const key = id === 'finish' ? id + ':' + code : id; if (!flagged.has(key)) { flagged.add(key); errors.push({ cellId: id, code }); } }; // une erreur par case ; par code pour « Terminé »
   const refuse = code => { flag('finish', code); return { status: 'refused', code, msg: CONV_MSG[code] }; };
@@ -237,7 +252,7 @@ function createConvRun(ex) {
   };
   const run = {
     layout: { family: grid.family, cols: grid.cols.map(c => ({ unit: c.unit })), fromCol: grid.fromCol, toCol: grid.toCol, place: grid.place.map(c => ({ id: c.id, col: c.col })) },
-    active: () => phase === 'place' ? view(grid.place[idx]) : phase === 'frontier' ? view(grid.frontier) : phase === 'read' ? (k < n ? view(grid.read[k]) : { id: 'r' + k, kind: 'read', side: k < grid.intLen ? 'left' : 'right' }) : null,
+    active: () => phase === 'start' ? view(grid.start) : phase === 'place' ? view(grid.place[idx]) : phase === 'frontier' ? view(grid.frontier) : phase === 'read' ? (k < n ? view(grid.read[k]) : { id: 'r' + k, kind: 'read', side: k < grid.intLen ? 'left' : 'right' }) : null,
     done: () => phase === 'done',
     state: id => { const s = Object.prototype.hasOwnProperty.call(st, id) ? st[id] : null; return s ? { status: s.status, value: s.value } : { status: 'pending', value: '' }; },
     type(digit) {
@@ -246,6 +261,10 @@ function createConvRun(ex) {
       if (phase !== 'read') return { status: 'ignored' };
       if (k >= n) return refuse('too-many');
       const c = grid.read[k]; return attempt(c, digit, convDiagnose(c, digit), () => { k++; });
+    },
+    typeStart(i) {
+      if (phase !== 'start' || !Number.isInteger(i) || i < 0 || i >= grid.start.slots) return { status: 'ignored' };
+      return attempt(grid.start, String(i), convDiagnose(grid.start, i), () => { phase = 'place'; });
     },
     typeFrontier(i) {
       if (phase !== 'frontier' || !Number.isInteger(i) || i < 0 || i >= grid.frontier.slots) return { status: 'ignored' };

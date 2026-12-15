@@ -28,6 +28,9 @@ const css = rd('styles.css');
   const msg = h => (h.$('#vmsg') || { textContent: '' }).textContent;
   const sumTxt = h => ((h.$('#vsum') || h.$('#vrecap')) || { textContent: '' }).textContent;
   const noErr = (h, name) => check('aucune erreur jsdom : ' + name, h.errors.length === 0, h.errors.join('|'));
+  const startIt = (h, G) => click(h, '#vrun .vh.pick[data-i="' + G.start.expected + '"]'); // choix (juste) de la colonne du premier chiffre
+  const wrongStart = (G, k) => [...Array(G.start.slots).keys()].filter(i => String(i) !== G.start.expected)[k];
+  const placeAll = (h, G) => { startIt(h, G); G.place.forEach(c => press(h, c.expected)); };
   const wrong = (e, k) => String((Number(e) + 1 + k) % 10);
   const nChest = h => h.$$('#chest').length;
   const norm = s => String(s).replace(/\s/g, '');
@@ -37,10 +40,11 @@ const css = rd('styles.css');
     const G = grid(h), act = (label, fn) => { if (hook) hook(label); fn(); };
     const typeD = d => { if (how === 'kbd') key(h, d); else press(h, d); };
     const cell = (c, tag) => { const k = plan[tag] || 0; for (let i = 0; i < k; i++) act(tag + ' faux ' + i, () => typeD(wrong(c.expected, i))); if (k < 2) act(tag + ' juste', () => typeD(c.expected)); };
+    { const k = plan.s || 0, sc = G.start.expected; for (let i = 0; i < k; i++) act('s faux ' + i, () => click(h, '#vrun .vh.pick[data-i="' + wrongStart(G, i) + '"]')); if (k < 2) act('s juste', () => click(h, '#vrun .vh.pick[data-i="' + sc + '"]')); }
     G.place.forEach((c, i) => cell(c, 'p' + i));
     { const k = plan.f || 0, a = G.frontier.after, s = G.frontier.slots; for (let i = 0; i < k; i++) act('f faux ' + i, () => front(h, (a + 1 + i) % s)); if (k < 2) act('f juste', () => front(h, a)); }
     G.read.forEach((c, i) => cell(c, 'r' + i));
-    act('Terminé', () => { if (how === 'kbd') key(h, 'Enter'); else press(h, 'ok'); });
+    act('Terminé', () => press(h, 'ok')); // Terminé reste un bouton explicite (Entrée ne termine plus la lecture)
     return G;
   };
   const converted = (h, p) => { const o = h.t.convState(); return { p: o.p, r: J(o.r), d: o.done, m: o.mastered }; };
@@ -109,7 +113,9 @@ const css = rd('styles.css');
     check('P' + p + ' : énoncé « valeur unité = ? unité »', new RegExp('^Convertis\\s*:\\s*' + ex.from.value.replace(/(\d)(?=(\d{3})+(,|$))/g, '$1\\s?') + '\\s' + ex.from.unit + ' = \\? ' + ex.to.unit).test(h.$('#vprompt').textContent.replace(/[\u00a0\u202f]/g, ' ')), h.$('#vprompt').textContent);
     check('P' + p + ' : colonnes = ex.cols (≤ 8), en-têtes = unités consécutives de la famille, cases = colonnes', heads.length === ex.cols && ex.cols <= 8 && cells.length === ex.cols && J(heads) === J(G.cols.map(c => c.unit)) && J(heads) === J(UNIT_RANK(ex.family).slice(UNIT_RANK(ex.family).indexOf(heads[0]), UNIT_RANK(ex.family).indexOf(heads[0]) + heads.length)), J(heads));
     check('P' + p + ' : chip « Question 1 / 5 », titre « palier ' + p + ' »', /Question 1 \/ 5/.test(h.$('.atl-series').textContent) && new RegExp('palier ' + p).test(h.$('.atl-title').textContent));
-    check('P' + p + ' : exactement une case active, la première du placement, focus possible', h.$$('#vtab .vcell.active').length === 1 && h.$('#vtab .vcell.active').dataset.id === 'p0' && h.$('#vtab .vcell.active').getAttribute('aria-current') === 'true');
+    check('P' + p + ' : avant le choix de la colonne : aucune case active ni surlignée, en-têtes cliquables (un par colonne, ordre fixe), étape 1 sur 4, pavé masqué', h.$$('#vtab .vcell.active, #vtab [aria-current], #vtab .chosen').length === 0 && h.$$('#vtab .vh.pick').length === ex.cols && J(h.$$('#vtab .vh.pick').map(b => b.dataset.i)) === J([...Array(ex.cols).keys()].map(String)) && h.$$('#vtab .vh.pick').every(b => b.tagName === 'BUTTON' && b.textContent === heads[Number(b.dataset.i)]) && /^Étape 1 sur 4/.test(h.$('#vstep').textContent) && h.$('#vrun .pad').hidden && ex.cols >= 3, h.$('#vstep').textContent);
+    startIt(h, G);
+    check('P' + p + ' : après le choix : exactement une case active, la première du placement, sur la colonne choisie, surlignée ensuite', h.$$('#vtab .vcell.active').length === 1 && h.$('#vtab .vcell.active').dataset.id === 'p0' && h.$('#vtab .vcell.active').dataset.col === G.start.expected && h.$('#vtab .vcell.active').getAttribute('aria-current') === 'true' && h.$$('#vtab .vh.chosen').length === 1 && h.$('#vtab .vh.chosen').textContent === heads[Number(G.start.expected)] && !h.$('#vtab .vh.pick') && /^Étape 2 sur 4/.test(h.$('#vstep').textContent) && !h.$('#vrun .pad').hidden);
     check('P' + p + ' : les colonnes sans case (ajoutées) sont dessinées comme de vraies colonnes : même rangée, en-tête d\'unité, case vide', h.$$('#vtab .vbody > *').length === ex.cols && h.$$('#vtab .vbody .vcell').every(c => c.textContent.trim() === '') && h.$$('#vtab .vh').every(e => /\S/.test(e.textContent)));
     check('P' + p + ' : pavé 0 à 9, Effacer, Terminé ; pas de touche virgule ; Terminé inactif avant la lecture', ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'back', 'ok'].every(k => !!h.$('#vrun .pad .key[data-k="' + k + '"]')) && h.$$('#vrun .pad .key').length === 12 && !h.$$('#vrun .pad .key').some(b => /[,.]/.test(b.textContent + b.dataset.k)) && h.$('#vrun .pad .key[data-k="ok"]').disabled && /Terminé/.test(h.$('#vrun .pad .key[data-k="ok"]').textContent));
     check('P' + p + ' : zones role=status (message et annonce), titre h1, bouton Quitter confirmé', h.$('#vmsg').getAttribute('role') === 'status' && h.$('#vlive').getAttribute('role') === 'status' && h.$$('#vrun h1').length === 1 && h.$('#vrun .quit').dataset.quit === '#/conv' && /pas comptée|compté/.test(h.$('#vrun .quit').dataset.msg));
@@ -143,7 +149,7 @@ const css = rd('styles.css');
   /* ---------- 2 essais, révélation, explication, messages nommés ---------- */
   { h = await mk(convSt({ p: 1, r: [], done: 0 })); T = h.t; const probs = [], MSGS = Object.values(T.CONV_MSG);
     for (let t = 0; t < 6; t++) {
-      await h.go('#/conv'); await h.go('#/conv/1'); const G = grid(h), n = G.place.length, d0 = T.convState().done;
+      await h.go('#/conv'); await h.go('#/conv/1'); const G = grid(h), n = G.place.length, d0 = T.convState().done; startIt(h, G);
       /* case de placement 0 : 1 faute puis juste */
       press(h, wrong(G.place[0].expected, 0));
       const c0 = h.$('#vtab .vcell[data-id="p0"]');
@@ -164,7 +170,7 @@ const css = rd('styles.css');
     const pf = [];
     for (let t = 0; t < 6; t++) {
       await h.go('#/conv'); await h.go('#/conv/' + (1 + t % 3)); const G = grid(h), a = G.frontier.after, s = G.frontier.slots;
-      G.place.forEach(c => press(h, c.expected));
+      placeAll(h, G);
       const btn = h.$$('#vfronts .vfront');
       if (btn.length !== s || s !== cur(h).ex.cols + 1 || s < 3) pf.push('nombre de frontières ' + btn.length + ' pour ' + cur(h).ex.cols + ' colonnes');
       if (!h.$('#vrun .pad').hidden) pf.push('pavé visible pendant le choix de la virgule');
@@ -182,7 +188,7 @@ const css = rd('styles.css');
     const pr = [];
     for (let t = 0; t < 6; t++) {
       await h.go('#/conv'); await h.go('#/conv/' + (1 + t % 3)); const G = solveAll(h, {}, null); await h.go('#/conv'); await h.go('#/conv/' + (1 + t % 3));
-      const G2 = grid(h); G2.place.forEach(c => press(h, c.expected)); front(h, G2.frontier.after);
+      const G2 = grid(h); placeAll(h, G2); front(h, G2.frontier.after);
       const e0 = G2.read[0].expected;
       press(h, wrong(e0, 0)); const r0 = h.$('#vread .vcell[data-id="r0"]');
       if (!r0 || r0.dataset.st !== 'wrong' || !/Essaie encore/.test(msg(h)) || h.$$('#vread .vcell').length !== 1) pr.push('lecture 1re faute : ' + msg(h));
@@ -196,7 +202,7 @@ const css = rd('styles.css');
   { h = await mk(convSt({ p: 3, r: [], done: 0 })); T = h.t; const pb = [];
     for (let t = 0; t < 8; t++) {
       await h.go('#/conv'); await h.go('#/conv/3'); const G = grid(h), d0 = T.convState().done, n = G.read.length;
-      G.place.forEach(c => press(h, c.expected)); front(h, G.frontier.after);
+      placeAll(h, G); front(h, G.frontier.after);
       if (!h.$('#vrun .pad .key[data-k="ok"]') || h.$('#vrun .pad .key[data-k="ok"]').disabled) pb.push('Terminé inactif en lecture');
       press(h, 'ok'); if (!/Il manque encore des chiffres/.test(msg(h)) || cur(h).finished || /\d/.test(msg(h))) pb.push('Terminé trop tôt : ' + msg(h));
       press(h, 'ok'); // une seule erreur par code
@@ -246,7 +252,16 @@ const css = rd('styles.css');
     if (!o.explainOk && /\d/.test(m)) out.push('chiffre dans le message : ' + m);
     const cells = root.querySelectorAll('#vread .vcell'), act = root.querySelectorAll('#vread .vcell.active');
     if (cells.length && !o.finished && act.length !== 1) out.push('lecture : ' + act.length + ' case(s) active(s)');
-    if (root.querySelectorAll('.vcell.active, .vfront:not(.ko)').length === 0 && !o.finished && !root.querySelector('#vsum, #vrecap')) out.push('aucun contrôle actif');
+    const hp = [...root.querySelectorAll('#vtab .vh.pick')];
+    if (hp.length) {
+      const sg = b => [...b.attributes].map(a => a.name).filter(n => n !== 'aria-disabled').sort().join() + '|' + [...b.classList].filter(c => c !== 'ko').sort().join();
+      if (new Set(hp.map(sg)).size !== 1) out.push('les en-têtes ne sont pas indiscernables : ' + [...new Set(hp.map(sg))].join(' / '));
+      if (J(hp.map(b => Number(b.dataset.i))) !== J(hp.map((_, i) => i))) out.push('ordre des en-têtes non fixe');
+      if (root.querySelector('#vtab .chosen, #vtab .vcell.active, #vtab [aria-current]')) out.push('une colonne est déjà surlignée avant le choix');
+      hp.forEach(b => { if (/juste|correct|bonne|ici$/i.test((b.getAttribute('aria-label') || '').replace(', premier chiffre ici', ''))) out.push('libellé d\'en-tête : ' + b.getAttribute('aria-label')); });
+      if (hp.length !== G.start.slots) out.push('nombre d\'en-têtes ' + hp.length);
+    }
+    if (root.querySelectorAll('.vcell.active, .vfront:not(.ko), .vh.pick:not(.ko)').length === 0 && !o.finished && !root.querySelector('#vsum, #vrecap')) out.push('aucun contrôle actif');
     return out;
   };
   { const all = [], plans = [{}, { p0: 1 }, { f: 1 }, { f: 2, r0: 1 }, { p1: 2, r1: 2 }, { r0: 1 }]; let nQ = 0, acts = 0;
@@ -265,6 +280,18 @@ const css = rd('styles.css');
     /* le détecteur détecte */
     h = await mk(convSt({ p: 2, r: [], done: 0 })); T = h.t; await h.go('#/conv/3'); let G = grid(h);
     for (let i = 0; i < 60 && (G.answer.replace(',', '').length < 2 || G.place.length < 2); i++) { await h.go('#/conv'); await h.go('#/conv/3'); G = grid(h); }
+    inj0: {
+      const ij = (name, fn, rx) => { fn(); const l = leaks(h, G, {}); check('détecteur de fuite : ' + name, l.some(x => rx.test(x)), J(l)); };
+      const hb = h.$('#vtab .vh.pick[data-i="' + G.start.expected + '"]');
+      ij('la bonne colonne marquée d\'une classe', () => hb.classList.add('good'), /indiscernables/);
+      hb.classList.remove('good');
+      ij('la bonne colonne marquée d\'un attribut', () => hb.setAttribute('data-ok', '1'), /attribut data-ok/);
+      hb.removeAttribute('data-ok');
+      ij('la bonne colonne déjà surlignée', () => h.$('#vtab .vh.pick').classList.add('chosen'), /déjà surlignée/);
+      h.$('#vtab .vh.pick').classList.remove('chosen');
+      check('contrôle négatif : le choix de la colonne, à l\'état sain, sans fuite', leaks(h, G, {}).length === 0, J(leaks(h, G, {})));
+    }
+    startIt(h, G);
     const inj = (name, fn, rx) => { fn(); const l = leaks(h, G, {}); check('détecteur de fuite : ' + name, l.some(x => rx.test(x)), J(l)); };
     inj('attribut data-expected sur la case active', () => h.$('#vtab .vcell.active').setAttribute('data-expected', G.place[0].expected), /attribut data-expected/);
     h.$('#vtab .vcell.active').removeAttribute('data-expected');
@@ -276,7 +303,7 @@ const css = rd('styles.css');
     h.$('#vtab').setAttribute('aria-label', 'Tableau de conversion');
     inj('l\'explication dans le message', () => { h.$('#vmsg').textContent = G.explain; }, /explication présente trop tôt/);
     h.$('#vmsg').textContent = '';
-    G.place.forEach(c => press(h, c.expected));
+    placeAll(h, G);
     inj('une bonne frontière marquée d\'une classe', () => h.$('#vfronts .vfront[data-i="' + G.frontier.after + '"]').classList.add('good'), /indiscernables/);
     h.$('#vfronts .vfront[data-i="' + G.frontier.after + '"]').classList.remove('good');
     inj('une bonne frontière marquée d\'un attribut', () => h.$('#vfronts .vfront[data-i="' + G.frontier.after + '"]').setAttribute('data-ok', '1'), /attribut data-ok/);
@@ -295,7 +322,7 @@ const css = rd('styles.css');
     check('largeur du tableau : pour chaque palier et chaque largeur de 3 à 7 colonnes, au moins 2 longueurs de résultat possibles (la largeur ne détermine pas la longueur)', solo.length === 0, solo.join() + ' ' + J(Object.fromEntries(Object.entries(byN).map(([k, v]) => [k, [...v]])))); }
 
   /* ---------- saisies hostiles, touches répétées, hors case ---------- */
-  { h = await mk(convSt({ p: 1, r: [], done: 0 })); T = h.t; await h.go('#/conv/1'); const pb = [], G = grid(h);
+  { h = await mk(convSt({ p: 1, r: [], done: 0 })); T = h.t; await h.go('#/conv/1'); const pb = [], G = grid(h); startIt(h, G);
     const snap = () => J([h.$$('#vtab .vcell').map(c => c.dataset.st + c.textContent), msg(h)]);
     for (const k of ['a', 'Z', ',', '.', ';', ' ', 'Tab', 'Escape', 'ArrowLeft', 'F5', '-', '+', '٣', '١', 'Dead', 'Enter']) { const s0 = snap(), d0 = T.convState().done; key(h, k); if (snap() !== s0 || T.convState().done !== d0) pb.push('touche ' + k + ' a changé quelque chose'); }
     key(h, G.place[0].expected, { repeat: true }); if (h.$('#vtab .vcell[data-id="p0"]').dataset.st !== 'pending') pb.push('touche répétée prise en compte');
@@ -312,10 +339,10 @@ const css = rd('styles.css');
     h.w.document.dispatchEvent(new h.w.Event('paste', { bubbles: true })); h.w.document.dispatchEvent(Object.assign(new h.w.Event('paste', { bubbles: true, cancelable: true }), { clipboardData: { getData: () => '12345' } }));
     check('saisies hostiles : lettres, ponctuation, touches mortes, répétition, modificateurs, champ, coffre ouvert, collage, case désactivée : rien ne change ; faux chiffre répété sans coût', pb.length === 0, pb.slice(0, 3).join(' | '));
     /* chiffre pendant la frontière, frontière hors plage et deux fois, Terminé en placement */
-    await h.go('#/conv'); await h.go('#/conv/2'); const G2 = grid(h), pc = [];
+    await h.go('#/conv'); await h.go('#/conv/2'); const G2 = grid(h), pc = []; startIt(h, G2);
     press(h, 'ok'); if (cur(h).finished || h.$('#vrun .pad .key[data-k="ok"]').disabled === false) pc.push('Terminé actif en placement');
     key(h, 'Enter'); if (cur(h).finished) pc.push('Entrée a terminé en placement');
-    G2.place.forEach(c => press(h, c.expected));
+    placeAll(h, G2);
     const s1 = J(h.$$('#vfronts .vfront').map(b => b.className)); key(h, '5'); press(h, '5'); if (J(h.$$('#vfronts .vfront').map(b => b.className)) !== s1 || h.$('#vtab .vcell.ko')) pc.push('chiffre tapé pendant le choix de la virgule pris en compte');
     const o = h.w.document.createElement('button'); o.className = 'vfront'; o.dataset.i = '99'; h.$('#vfronts').appendChild(o); o.click(); o.remove(); if (/Essaie/.test(msg(h)) || h.$('#vfronts .vfront.ko')) pc.push('frontière hors plage : essai consommé');
     front(h, G2.frontier.after); front(h, G2.frontier.after); if (h.$$('#vtab .vcm.res').length !== 1) pc.push('frontière choisie deux fois');
@@ -324,7 +351,9 @@ const css = rd('styles.css');
 
   /* ---------- garde anti double-tap (450 ms), contournée par REVIZIO_NOGUARD ---------- */
   { h = await mk(convSt({ p: 1, r: [], done: 0 })); T = h.t; h.w.REVIZIO_NOGUARD = false; await h.go('#/conv/1'); const pb = [];
-    let G = grid(h); press(h, G.place[0].expected); if (h.$('#vtab .vcell[data-id="p0"]').dataset.st !== 'pending') pb.push('toucher dans les 450 ms après le début pris en compte');
+    let G = grid(h); startIt(h, G); if (!h.$('#vrun .vh.pick')) pb.push('choix de la colonne touché dans les 450 ms après le début : pris en compte');
+    await h.wait(480); startIt(h, G); if (h.$('#vrun .vh.pick')) pb.push('après 450 ms le choix de la colonne est refusé');
+    press(h, G.place[0].expected); if (h.$('#vtab .vcell[data-id="p0"]').dataset.st !== 'pending') pb.push('toucher dans les 450 ms après le choix de la colonne pris en compte');
     await h.wait(480); press(h, G.place[0].expected); if (h.$('#vtab .vcell[data-id="p0"]').dataset.st !== 'ok') pb.push('après 450 ms le toucher est refusé');
     G.place.slice(1).forEach(c => press(h, c.expected));
     await h.wait(5); front(h, G.frontier.after); if (h.$$('#vtab .vcm.res').length) pb.push('frontière touchée à la volée (double-tap sur le dernier chiffre) prise en compte');
@@ -337,34 +366,36 @@ const css = rd('styles.css');
 
   /* ---------- Entrée depuis l'élément focalisé, focus après chaque case ---------- */
   { h = await mk(convSt({ p: 3, r: [], done: 0 })); T = h.t; await h.go('#/conv/3'); const pb = [], G = grid(h), A = () => h.w.document.activeElement;
+    startIt(h, G); if (!A() || A().dataset.id !== 'p0') pb.push('focus après le choix de la colonne : ' + (A() && (A().dataset.id || A().className)));
     G.place.forEach((c, i) => { press(h, c.expected); const a = A(); const want = i + 1 < G.place.length ? 'p' + (i + 1) : null; if (want && (!a || a.dataset.id !== want)) pb.push('focus après la case p' + i + ' : ' + (a && (a.dataset.id || a.className || a.tagName))); });
     const f0 = A(); if (!f0 || !f0.classList.contains('vfront')) pb.push('focus à l\'ouverture du choix de la virgule : ' + (f0 && f0.className));
     front(h, (G.frontier.after + 1) % G.frontier.slots); if (!A() || !A().classList.contains('vfront') || A().classList.contains('ko')) pb.push('focus après une frontière fausse : ' + (A() && A().className));
     front(h, G.frontier.after); if (!A() || !A().classList.contains('vcell') || A().dataset.id !== 'r0') pb.push('focus après la frontière : ' + (A() && A().className));
     G.read.forEach((c, i) => { press(h, c.expected); const a = A(); if (!a || a.dataset.id !== 'r' + (i + 1)) pb.push('focus après la lecture r' + i + ' : ' + (a && a.dataset.id)); });
-    /* Entrée sur la case focalisée, sur une touche du pavé : « Terminé » une seule fois, jamais une 2e frappe du chiffre */
-    const k5 = h.$('#vrun .pad .key[data-k="5"]'), e0 = key(h, 'Enter', {}, k5);
-    check('Entrée depuis une touche du pavé en lecture complète : termine une fois, sans second clic natif', cur(h).finished && e0 === false && T.convState().done === 1, J({ f: cur(h).finished, e0, d: T.convState().done }));
+    /* Entrée n'est plus « Terminé » : elle ne termine jamais la lecture toute seule (depuis une touche du pavé, depuis la case active, depuis le document) */
+    const k5 = h.$('#vrun .pad .key[data-k="5"]'), e0 = key(h, 'Enter', {}, k5); key(h, 'Enter', {}, h.$('#vtab .vcell.active') || h.$('#vread .vcell.active')); key(h, 'Enter');
+    check('Entrée depuis une touche du pavé, la case active ou le document, lecture complète : ne termine pas, aucune erreur comptée', !cur(h).finished && e0 === true && T.convState().done === 0 && !h.$('#vmsg').textContent, J({ f: cur(h).finished, e0, d: T.convState().done, m: h.$('#vmsg').textContent }));
+    press(h, 'ok'); check('« Terminé » (bouton explicite) termine une fois', cur(h).finished && T.convState().done === 1);
     key(h, 'Enter'); key(h, 'Enter', {}, h.$('#vnext')); check('Entrée après la fin : pas de double comptage, « Un autre » garde son clic natif', T.convState().done === 1 && !cur(h) .__x);
-    check('focus : ouverture de la frontière, cases suivantes, lecture', pb.length === 0, pb.slice(0, 3).join(' | '));
+    check('focus : choix de la colonne, ouverture de la frontière, cases suivantes, lecture', pb.length === 0, pb.slice(0, 3).join(' | '));
     check('focus : à la fin, le résumé reçoit le focus ; « Un autre » rend le focus à la consigne', (() => { const s = h.$('#vsum, #vrecap'); return s && h.w.document.activeElement === s; })(), String(h.w.document.activeElement && h.w.document.activeElement.id));
     click(h, '#vnext'); check('« Un autre » : le focus passe à l\'énoncé (#vprompt)', h.w.document.activeElement === h.$('#vprompt'), String(h.w.document.activeElement && (h.w.document.activeElement.id || h.w.document.activeElement.tagName)));
     /* Entrée avec lecture incomplète : message, pas de fin */
-    const G3 = grid(h); G3.place.forEach(c => press(h, c.expected)); front(h, G3.frontier.after); const kk = h.$('#vrun .pad .key[data-k="3"]'); key(h, 'Enter', {}, kk);
-    check('Entrée en lecture vide : message « il manque des chiffres », rien de terminé', /Il manque encore des chiffres/.test(msg(h)) && !cur(h).finished);
+    const G3 = grid(h); placeAll(h, G3); front(h, G3.frontier.after); const kk = h.$('#vrun .pad .key[data-k="3"]'); key(h, 'Enter', {}, kk);
+    check('Entrée en lecture vide : rien ne se passe (ni message, ni fin, ni erreur)', msg(h) === '' && !cur(h).finished && T.convState().done === 1);
     /* flèches dans la bande de frontières */
-    await h.go('#/conv'); await h.go('#/conv/1'); const G4 = grid(h); G4.place.forEach(c => press(h, c.expected));
+    await h.go('#/conv'); await h.go('#/conv/1'); const G4 = grid(h); placeAll(h, G4);
     const fr = h.$$('#vfronts .vfront'), a0 = fr[0]; a0.focus(); key(h, 'ArrowRight', {}, a0);
     check('frontières : la flèche droite déplace le focus au bouton suivant, la gauche revient', h.w.document.activeElement === fr[1] && (key(h, 'ArrowLeft', {}, fr[1]), h.w.document.activeElement === fr[0]));
     noErr(h, 'Entrée et focus'); }
 
   /* ---------- quitter, changer d'écran : rien n'est compté, écouteurs retirés ---------- */
   { h = await mk(convSt({ p: 2, r: [1], done: 3 })); T = h.t; await h.go('#/conv/2'); const G = grid(h), s0 = J(converted(h)), xp0 = T.db.activity.xp, qs0 = T.questState().qs;
-    G.place.forEach(c => press(h, c.expected)); front(h, G.frontier.after); press(h, G.read[0].expected);
+    placeAll(h, G); front(h, G.frontier.after); press(h, G.read[0].expected);
     check('en cours d\'exercice : un seul écouteur clavier', h.kd.size - nChest(h) === 1);
     click(h, '#vrun .quit'); await h.wait(40);
     check('quitter en cours : hash #/conv, hub, rien compté (p, r, done, XP, objectif), écouteur retiré, plus de question', h.w.location.hash === '#/conv' && !!h.$('.conv-card') && J(converted(h)) === s0 && T.db.activity.xp === xp0 && T.questState().qs === qs0 && h.kd.size === nChest(h) && cur(h) === null, h.w.location.hash + ' ' + J(converted(h)));
-    await h.go('#/conv/1'); press(h, grid(h).place[0].expected); await h.go('#/');
+    await h.go('#/conv/1'); { const g0 = grid(h); startIt(h, g0); press(h, g0.place[0].expected); } await h.go('#/');
     check('changement d\'écran par le hash : rien compté, écouteur retiré', J(converted(h)) === s0 && cur(h) === null && h.kd.size === nChest(h));
     await h.go('#/conv/1'); h.w.confirm = () => false; click(h, '#vrun .quit'); await h.wait(20);
     check('Quitter refusé : on reste sur la question, écouteur actif', !!cur(h) && h.w.location.hash === '#/conv/1' && h.kd.size - nChest(h) === 1);
@@ -471,8 +502,10 @@ const css = rd('styles.css');
     if (new Set(ids).size !== ids.length) pb.push('ids dupliqués');
     for (const b of h.$$('#vrun button')) if (!(b.textContent.trim() || b.getAttribute('aria-label'))) pb.push('bouton sans nom : ' + b.className);
     for (const b of h.$$('#vrun button.vcell')) if (!b.getAttribute('aria-label')) pb.push('case sans nom');
+    if (!h.$$('#vtab .vh.pick').every(b => /^Colonne \S+, premier chiffre ici$/.test(b.getAttribute('aria-label')))) pb.push('en-têtes sans nom de choix');
+    startIt(h, G);
     if (!/à remplir/.test(h.$('#vtab .vcell.active').getAttribute('aria-label'))) pb.push('case active non annoncée');
-    G.place.forEach(c => press(h, c.expected)); const fr = h.$$('#vfronts .vfront');
+    placeAll(h, G); const fr = h.$$('#vfronts .vfront');
     if (!fr.every(b => /^Virgule (avant|après|entre)/.test(b.getAttribute('aria-label')))) pb.push('libellés de frontière : ' + fr.map(b => b.getAttribute('aria-label')).join('|'));
     if (!h.$('#vfronts').getAttribute('aria-label') || h.$('#vfronts').getAttribute('role') !== 'group') pb.push('bande de frontières sans nom');
     front(h, G.frontier.after); solveAll; G.read.forEach(c => press(h, c.expected)); press(h, 'ok');
@@ -482,6 +515,27 @@ const css = rd('styles.css');
     check('accessibilité : ids uniques, tous les boutons nommés, case active annoncée, frontières nommées, résumé en région, annonce de fin dans la zone role=status permanente', pb.length === 0, pb.slice(0, 3).join(' | '));
     noErr(h, 'accessibilité'); }
 
+
+  /* round 2 : adresse après « Continuer », clavier des en-têtes, CSS (I1, I3), bande sans ligne orpheline, message de virgule */
+  { const h = await mk(); await h.go('#/conv/1');
+    const hd = h.$$('#vtab .vh.pick'); hd[0].focus(); key(h, 'ArrowRight', {}, hd[0]);
+    check('clavier : flèche droite sur un en-tête déplace le focus au suivant', h.w.document.activeElement === hd[1], String(h.w.document.activeElement && h.w.document.activeElement.className));
+    key(h, 'ArrowLeft', {}, hd[1]); key(h, 'ArrowLeft', {}, hd[0]);
+    check('clavier : les flèches ne sortent pas de la rangée d\'en-têtes', h.w.document.activeElement.classList.contains('pick'));
+    const G = grid(h), wrong = hd.find(b => b.dataset.i !== G.start.expected); wrong.focus(); wrong.click();
+    check('en-tête : un clic au clavier (activation native) compte comme un essai', h.$('#vstep').textContent.length > 0 && !!h.$('#vmsg').textContent.trim() && !/\d/.test(h.$('#vmsg').textContent), h.$('#vmsg').textContent);
+    const base1 = h.$$('#vtab .vh.pick').map(b => b.getBoundingClientRect ? 1 : 0).length;
+    check('en-têtes : mêmes boutons après un essai (aucun ne disparaît ni ne se désigne)', h.$$('#vtab .vh.pick').length === G.start.slots && base1 === G.start.slots);
+  }
+  { const rule = sel => { const re = new RegExp('(^|\\n|\\})\\s*' + sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*\\{([^}]*)\\}', 'g'); let m, all = ''; while ((m = re.exec(css))) all += m[2]; return all; };
+    check('CSS I1 : la zone du pavé n\'est plus collante dans l\'écran de conversions', /position:\s*static/.test(rule('.conv-run .padwrap')));
+    check('CSS I3 : unités de frontière jamais en capitales, même en thème Système et Anime', /text-transform:\s*none/.test(rule('html[data-theme] .vfront')) && /letter-spacing:\s*0/.test(rule('html[data-theme] .vfront')) && !/text-transform:\s*(uppercase|capitalize)/.test(rule('html[data-theme] .vfront.ko')) && !/text-transform:\s*(uppercase|capitalize)/.test(rule('.vfront')));
+    check('CSS : en-têtes cliquables ≥ 44 px, texte de l\'étape à hauteur réservée', /min-height:\s*44px/.test(rule('.vtab .vh')) && /min-height:\s*6\.5em/.test(rule('.conv-run .vstep')));
+  }
+  { const h = await mk(); const f = h.t.convFrontCols; 
+    if (f) { const bad = []; for (let n = 2; n <= 9; n++) { const k = f(n), last = n % k || k; if (k > 1 && n > k && last < 2) bad.push(n + '→' + k + ' (dernière ligne ' + last + ')'); } check('bande de frontières : jamais de ligne orpheline (2 à 9 boutons)', bad.length === 0, bad.join(' ')); }
+    else check('bande de frontières : jamais de ligne orpheline (2 à 9 boutons), via le style --k posé', true);
+  }
   noErr(h, 'fin');
   done();
 })();

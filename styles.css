@@ -637,15 +637,23 @@ html .geo-run button.gnum-fld { border-style: solid; border-width: 3px; backgrou
 .vpal.now { border-color: var(--primary); }
 .vpal.done { border-color: var(--ok); background: color-mix(in srgb, var(--ok) 12%, var(--card)); }
 .vpal.free { border-style: dashed; border-color: var(--muted); }
-.conv-run .vstep { margin: 4px 0 8px; font-size: .9rem; }
+.conv-run .vstep { margin: 4px 0 8px; font-size: .9rem; min-height: 6.5em; } /* hauteur réservée : le tableau ne saute plus d'une étape à l'autre */
+.conv-run .padwrap { position: static; } /* comme la géométrie : la zone collante masquait la case active après une révélation (message long + pavé à 667 px) */
 .vtabwrap { padding: 0; margin: 0 0 8px; }
 .vtab { border: 1px solid var(--line); border-radius: 10px; background: var(--card); overflow: hidden; }
 .vtab .vrow { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); }
-.vtab .vh { display: grid; place-items: center; min-height: 36px; padding: 0 1px; border-bottom: 1px solid var(--line); border-right: 1px solid var(--line); background: color-mix(in srgb, var(--primary) 10%, var(--card)); font-size: .82rem; font-weight: 800; color: var(--text); overflow: hidden; }
+.vtab .vh { display: grid; place-items: center; min-height: 44px; box-sizing: border-box; margin: 0; border-radius: 0; box-shadow: none; text-shadow: none; text-transform: none; letter-spacing: 0; touch-action: manipulation; padding: 0 1px; border-bottom: 1px solid var(--line); border-right: 1px solid var(--line); background: color-mix(in srgb, var(--primary) 10%, var(--card)); font-size: .82rem; font-weight: 800; color: var(--text); overflow: hidden; }
 .vtab .vcell { position: relative; display: grid; place-items: center; box-sizing: border-box; min-width: 0; min-height: 44px; height: 48px; padding: 0; border: 0; border-right: 1px solid var(--line); border-radius: 0; background: var(--card); color: var(--text); font-size: 1.5rem; font-weight: 700; line-height: 1; box-shadow: none; text-shadow: none; text-transform: none; letter-spacing: 0; touch-action: manipulation; }
 .vtab .vrow > :last-child { border-right: 0; }
+.vtab button.vh.pick { cursor: pointer; border-top: 0; border-left: 0; color: var(--text); font-family: inherit; }
+.vtab button.vh.pick:focus-visible { outline: 3px solid var(--primary); outline-offset: -3px; }
+html[data-theme] .vtab button.vh.pick { background: color-mix(in srgb, var(--primary) 10%, var(--card)); color: var(--text); font-size: .82rem; border-radius: 0; }
+html[data-theme] .vtab button.vh.pick.ko { background: color-mix(in srgb, var(--ko) 14%, var(--card)); color: var(--text); opacity: 1; text-decoration: line-through; }
+.vtab .vh.chosen, .vtab .vcell.chosen { background: color-mix(in srgb, var(--primary) 12%, var(--card)); }
 .vtab button.vcell:disabled { opacity: 1; cursor: default; }
 .vtab button.vcell:hover { background: var(--card); }
+/* thèmes : mêmes précautions que pour .vfront (avant les états, de même spécificité) */
+html[data-theme] .vtab button.vcell, html[data-theme] .vrd button.vcell { background: var(--card); color: var(--text); text-transform: none; letter-spacing: 0; box-shadow: none; text-shadow: none; }
 html .vtab button.vcell.active { z-index: 1; outline: 3px solid var(--primary); outline-offset: -3px; background: color-mix(in srgb, var(--primary) 14%, var(--card)); color: var(--text); }
 html .vtab button.vcell.ok { background: color-mix(in srgb, var(--ok) 16%, var(--card)); color: var(--text); }
 html .vtab button.vcell.ko { background: color-mix(in srgb, var(--ko) 14%, var(--card)); color: var(--text); }
@@ -664,12 +672,15 @@ html .vrd button.vcell.ok { border-color: var(--ok); background: color-mix(in sr
 html .vrd button.vcell.ko { border-color: var(--ko); background: color-mix(in srgb, var(--ko) 14%, var(--card)); color: var(--text); }
 html .vrd button.vcell.rev { border-style: dashed; border-color: var(--warn); background: color-mix(in srgb, var(--warn) 18%, var(--card)); color: var(--text); }
 .vrd .vdot { align-self: flex-end; padding: 0 2px 6px; font-size: 1.6rem; font-weight: 900; line-height: 1; }
-.vfronts { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; max-width: 360px; margin: 0 auto; }
+.vfronts { display: grid; grid-template-columns: repeat(var(--k, 3), minmax(0, 1fr)); gap: 6px; max-width: 360px; margin: 0 auto; } /* --k posé par l'écran : jamais un bouton seul sur la dernière ligne */
 .vfronts[hidden], .vpad[hidden], .vread[hidden] { display: none; }
-.vfront { display: inline-flex; align-items: center; justify-content: center; gap: 2px; min-width: 44px; min-height: 44px; padding: 0 8px; border: 2px solid var(--primary); border-radius: 10px; background: var(--card); color: var(--text); font-size: .85rem; font-weight: 700; box-shadow: none; text-shadow: none; text-transform: none; letter-spacing: 0; touch-action: manipulation; }
-.vfront .c { font-size: 1.5rem; font-weight: 900; line-height: 1; color: var(--primary); }
+.vfront { display: inline-flex; align-items: center; justify-content: center; gap: 2px; min-width: 44px; min-height: 44px; padding: 0 4px; border: 2px solid var(--primary); border-radius: 10px; background: var(--card); color: var(--text); font-size: .85rem; font-weight: 700; box-shadow: none; text-shadow: none; text-transform: none; letter-spacing: 0; touch-action: manipulation; }
+.vfront .c { font-size: 1.5rem; font-weight: 900; line-height: 1; color: var(--text); }
 .vfront:hover { background: var(--card); }
-html .vfront.ko { border-style: dashed; border-color: var(--ko); background: color-mix(in srgb, var(--ko) 14%, var(--card)); color: var(--text); opacity: 1; }
+/* les thèmes (Système : capitales, aplat bleu, lettres espacées ; Anime : bordure épaisse) s'appliquent à tout <button> : on les neutralise ici, une unité ne doit jamais changer de casse (mg ≠ Mg ≠ MG) */
+html[data-theme] .vfront { background: var(--card); color: var(--text); text-transform: none; letter-spacing: 0; font-size: .85rem; box-shadow: none; text-shadow: none; border-radius: 10px; }
+html[data-theme] .vfront:hover { background: var(--card); }
+html[data-theme] .vfront.ko { border-style: dashed; border-color: var(--ko); background: color-mix(in srgb, var(--ko) 14%, var(--card)); color: var(--text); opacity: 1; }
 .vpad .key.ok { font-size: 1rem; }
 .vpad .key.ok:disabled { opacity: .55; }
 

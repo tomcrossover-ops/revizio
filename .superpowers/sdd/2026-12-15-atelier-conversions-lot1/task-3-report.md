@@ -28,7 +28,17 @@ Base 844c911, appli restée en 3.43 (version non touchée). Fichiers : `convscre
 6. L'explication (`explain`) n'apparaît qu'après un second échec (message du moment + « À retenir » du récapitulatif) ; une 2ᵉ tentative réussie n'en affiche pas (différence voulue avec le géométrie, qui l'affiche dès une erreur).
 7. La virgule du résultat peut tomber dans une colonne sans case (conversion vers une unité plus grande que la colonne du premier chiffre) : elle est dessinée dans cette colonne vide (trouvé par t87 : première version la perdait).
 8. Garde 450 ms (contournée par `REVIZIO_NOGUARD`) sur les chiffres du pavé, la bande de frontières, « Un autre » / « Rejouer », réarmée à chaque changement d'étape et à la fin ; le clavier physique n'est pas gardé.
-9. Hash non mis à jour par « Continuer au palier N » (comme la géométrie) : recharger la page rouvre le palier de l'URL.
+9. (corrigé au tour 2) le hash suit désormais « Continuer au palier N » via `history.replaceState`, sans nouveau rendu.
 
 ## Non vérifié
 Rendu réel (390 px, 8 colonnes, bande de frontières sur 2 lignes, hauteur de la zone collante à 667 px, contrastes des 4 thèmes + système sombre) : tâche 4. CSS ajouté avant le bloc « Atelier de calcul » : 83,5 % de la feuille (t67 OK).
+
+
+## Tour 2 (revue de la tâche 3 : I1, I2 variante E, I3, mineurs)
+- **I1** : `.conv-run .padwrap { position: static; }` ; sonde Chromium `file://` (390x667 et 360x640, thèmes Système, Anime, Clair, paliers 1 à 3, cases actives après chaque révélation, `elementFromPoint`) : 0 case active masquée (sur ~40 mesures), `position` calculée `static`. Test t87 : texte CSS.
+- **I3** : `html[data-theme] .vfront` (+ `:hover`, `.ko`) placé après les règles de thème : `text-transform: none`, `letter-spacing: 0`. Sonde : `text-transform` calculé `none` et `letter-spacing` normal en Système, Anime, Clair ; contraste de `.vfront.ko` (texte sur fond) 13,7:1 Système, 13,8:1 Anime ; la bande est une grille `repeat(var(--k),1fr)` (`convFrontCols` : 5, 6, 9 boutons sur 3 colonnes, sinon 4) : aucune ligne orpheline mesurée (4+3, 3+3, 3+3+3, 4+1 évité...), t87 vérifie 2 à 9 boutons.
+- **I2, variante E** : nouvelle étape 0 « colonne du premier chiffre » (conv.js : phase `start`, `typeStart(i)`, `grid.start`, `active()` neutre, `start-unit` / `shift-column` ; **nouveau code `start-unit`** car le message `unit-confused` cite l'unité d'arrivée) ; tableau d'au moins 3 colonnes imposé (`CONV_MINCOLS`, remplissage `pad` à la génération) : chance mesurée sur 20 000 tirages par palier, pire cas 33,3 %, moyenne 21 à 23 % ; en-têtes boutons ≥ 44 px, ordre fixe, indiscernables, 2 essais, révélation, `role=status`, focus, flèches. Aucune colonne surlignée avant le choix ; la bonne reste surlignée ensuite. Contrat mis à jour (en-tête de conv.js et plan, Décisions étape 0). Message `comma` reformulé (ne donne plus la règle).
+- **Mineurs** : Entrée ne termine plus la lecture (« Terminé » reste un bouton explicite) ; hash suivi après « Continuer » ; 1er message d'erreur de frontière dit ce que l'élève a fait ; hauteur du texte d'étape réservée (6,5 em, mesure : le haut du tableau reste à la même position entre étape 1 et 2).
+- Non fait : variante B (lot 2) ; M1/M3/M7/M8 comme arbitrés en revue (M3 : `.vfront .c` en `var(--text)` fait).
+- Tests : t85 (étape 0, chance, alt, mutants), t87 (solveAll avec l'action, aucune bonne colonne dans le DOM avant la fin, détecteurs de fuite sur les en-têtes, clavier, CSS).
+- Inquiétudes : nouveaux tests CSS/clavier ajoutés avec le code (pas tous vus rouges un à un) ; en phase Frontière, le focus fait défiler la page de quelques dizaines de pixels sur petit écran (défilement, pas de saut de mise en page).

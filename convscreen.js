@@ -12,9 +12,10 @@
 const CONV_PAL = ['Longueurs : nombres entiers', 'Masses et capacités : nombres entiers', 'Nombres décimaux, dans les deux sens, pour toutes les grandeurs'];
 const CONV_MARK = { ok: '✓', ko: '✗', rev: '!' };
 const CONV_STEP = {
-  place: 'Étape 1 sur 3 : place le nombre dans le tableau, un chiffre par colonne, de gauche à droite. Complète avec des 0 quand le nombre ne remplit pas la colonne.',
-  frontier: 'Étape 2 sur 3 : où se place la virgule du résultat ? Choisis sa position entre deux colonnes.',
-  read: 'Étape 3 sur 3 : lis le résultat dans le tableau, chiffre par chiffre, de gauche à droite. Appuie sur Terminé quand tu as fini.'
+  start: 'Étape 1 sur 4 : dans quelle colonne tombe le premier chiffre du nombre, celui le plus à gauche ? Touche le haut de cette colonne.',
+  place: 'Étape 2 sur 4 : place le nombre dans le tableau, un chiffre par colonne, de gauche à droite. Complète avec des 0 quand le nombre ne remplit pas la colonne.',
+  frontier: 'Étape 3 sur 4 : où se place la virgule du résultat ? Choisis sa position entre deux colonnes.',
+  read: 'Étape 4 sur 4 : lis le résultat dans le tableau, chiffre par chiffre, de gauche à droite. Appuie sur Terminé quand tu as fini.'
 };
 /* nombre décimal (chaîne) → affichage, partie entière groupée par trois avec une espace insécable */
 const convNum = t => { const [i, d] = String(t).split(','); return i.replace(/\B(?=(\d{3})+$)/g, ' ') + (d !== undefined ? ',' + d : ''); };
@@ -25,18 +26,22 @@ const convNum = t => { const [i, d] = String(t).split(','); return i.replace(/\B
 function convTableHtml(run, ui) {
   ui = ui || {};
   const hidden = ui.hidden || new Set(), L = run.layout, act = run.active(), byCol = new Map(L.place.map(c => [c.col, c.id]));
-  const showStart = !act || act.kind !== 'place';           // la virgule du nombre de départ n'est dessinée qu'une fois l'étape « Placer » terminée
+  const showStart = !act || act.kind === 'frontier' || act.kind === 'read'; // la virgule du nombre de départ n'est dessinée qu'une fois l'étape « Placer » terminée
+  const ss = run.state('start'), scol = (ss.status === 'ok' || ss.status === 'revealed') && /^\d+$/.test(ss.value) ? Number(ss.value) : -1; // colonne du premier chiffre, une fois trouvée : elle reste surlignée
+  const picking = !!act && act.kind === 'start', badStart = ss.status === 'wrong' ? ss.value : '';
   const fs = run.state('frontier'), fcol = (fs.status === 'ok' || fs.status === 'revealed') && /^\d+$/.test(fs.value) ? Number(fs.value) - 1 : -1;
-  const head = L.cols.map(c => `<span class="vh">${esc(c.unit)}</span>`).join('');
+  const head = L.cols.map((c, i) => picking
+    ? `<button type="button" class="vh pick${String(i) === badStart ? ' ko' : ''}" data-i="${i}"${String(i) === badStart ? ' aria-disabled="true"' : ''} aria-label="${esc('Colonne ' + c.unit + ', premier chiffre ici' + (String(i) === badStart ? ', essayée : faux' : ''))}">${esc(c.unit)}</button>` // tous les en-têtes sont des choix indiscernables
+    : `<span class="vh${i === scol ? ' chosen' : ''}">${esc(c.unit)}</span>`).join('');
   const body = L.cols.map((c, i) => {
     const id = byCol.get(i), start = showStart && i === L.fromCol, res = i === fcol;
     const cm = (start ? '<span class="vcm start" aria-hidden="true">,</span>' : '') + (res ? '<span class="vcm res" aria-hidden="true">,</span>' : '');
-    if (id === undefined) return res ? `<span class="vcell vx" data-col="${i}" role="img" aria-label="${esc('Colonne ' + c.unit + ', vide, virgule du résultat à droite')}">${cm}</span>` : `<span class="vcell vx" data-col="${i}" aria-hidden="true">${cm}</span>`; // la virgule du résultat peut tomber dans une colonne que le nombre ne remplit pas (conversion vers une unité plus grande)
+    if (id === undefined) return res ? `<span class="vcell vx${i === scol ? ' chosen' : ''}" data-col="${i}" role="img" aria-label="${esc('Colonne ' + c.unit + ', vide, virgule du résultat à droite')}">${cm}</span>` : `<span class="vcell vx${i === scol ? ' chosen' : ''}" data-col="${i}" aria-hidden="true">${cm}</span>`; // la virgule du résultat peut tomber dans une colonne que le nombre ne remplit pas (conversion vers une unité plus grande)
     const s = run.state(id), wasHidden = hidden.has(id) && s.status === 'wrong', status = wasHidden ? 'pending' : s.status, v = status === 'pending' ? '' : esc(s.value);
     const cls = status === 'ok' ? 'ok' : status === 'wrong' ? 'ko' : status === 'revealed' ? 'rev' : '', active = !!act && act.id === id;
     const state = status === 'ok' ? ', juste : ' + s.value : status === 'wrong' ? ', faux : ' + s.value : status === 'revealed' ? ', corrigé : ' + s.value : wasHidden ? ', effacée' : active ? ', à remplir' : ', vide';
     const label = 'Colonne ' + c.unit + state + (start ? ', virgule du nombre de départ à droite' : '') + (res ? ', virgule du résultat à droite' : '');
-    return `<button type="button" class="vcell${active ? ' active' : ''}${cls ? ' ' + cls : ''}" data-id="${esc(id)}" data-col="${i}" data-st="${status}"${active ? ' aria-current="true"' : ' disabled'} aria-label="${esc(label)}"><span class="v">${v}</span>${cm}${cls ? `<span class="mk" aria-hidden="true">${CONV_MARK[cls]}</span>` : ''}</button>`;
+    return `<button type="button" class="vcell${active ? ' active' : ''}${i === scol ? ' chosen' : ''}${cls ? ' ' + cls : ''}" data-id="${esc(id)}" data-col="${i}" data-st="${status}"${active ? ' aria-current="true"' : ' disabled'} aria-label="${esc(label)}"><span class="v">${v}</span>${cm}${cls ? `<span class="mk" aria-hidden="true">${CONV_MARK[cls]}</span>` : ''}</button>`;
   }).join('');
   return `<div class="vrow vhead">${head}</div><div class="vrow vbody">${body}</div>`;
 }
@@ -69,6 +74,8 @@ function convFrontHtml(run) {
   }
   return out;
 }
+/* nombre de boutons par ligne de la bande de frontières : jamais un bouton seul sur la dernière ligne */
+const convFrontCols = slots => slots <= 4 ? slots : slots === 5 || slots === 6 || slots === 9 ? 3 : 4;
 
 /* ---------- État de l'écran ---------- */
 let convCur = null, convOff = null, convPrevKey = '';
@@ -128,7 +135,7 @@ function convStart(pinned, carry, focus) {
   convStop();
   const st0 = convState(), p = pinned, series = p === st0.p, free = p > st0.p; // série seulement au palier courant ; au-dessus : essai libre ; en dessous (ou sauvegarde plus récente) : rejeu
   const ex = convNextEx(p), run = createConvRun(ex), n = ex.cols;
-  const inst = { p, pinned, series, free, ex, run, finished: false, msg: '', hidden: new Set(), sides: [], explain: '', root: null, tg: Date.now(), n: carry.n, good: carry.good, carry: null, isSeries: series, phase: 'place' };
+  const inst = { p, pinned, series, free, ex, run, finished: false, msg: '', hidden: new Set(), sides: [], explain: '', root: null, tg: Date.now(), n: carry.n, good: carry.good, carry: null, isSeries: series, phase: 'start' };
   const chip = series ? 'Question ' + (st0.r.length + 1) + ' / ' + CONV_SERIES : (free ? 'Essai libre' : 'Rejeu') + ' · ' + (carry.n + 1) + ' / ' + CONV_SERIES;
   const keys = '123456789'.split('').map(d => `<button type="button" class="key" data-k="${d}">${d}</button>`).join('')
     + '<button type="button" class="key back ghost" data-k="back" aria-label="Effacer">⌫</button><button type="button" class="key" data-k="0">0</button><button type="button" class="key ok" data-k="ok" disabled>Terminé</button>';
@@ -143,6 +150,7 @@ function convStart(pinned, carry, focus) {
     </div>`;
   inst.root = document.getElementById('vrun');
   convCur = inst;
+  if (location.hash !== '#/conv/' + p) { try { history.replaceState(null, '', '#/conv/' + p); } catch (e) { /* facultatif */ } } // « Continuer au palier N » : l'adresse suit le palier joué (sans hashchange)
   const $ = s => inst.root.querySelector(s);
   const live = () => convCur === inst && !inst.finished;
   const phaseOf = () => { const a = run.active(); return run.done() ? 'done' : a ? a.kind : ''; };
@@ -155,13 +163,13 @@ function convStart(pinned, carry, focus) {
     if (act && act.kind === 'read') inst.sides[Number(act.id.slice(1))] = act.side;
     $('#vtab').innerHTML = convTableHtml(run, inst);
     const rd = $('#vread'); rd.hidden = ph !== 'read' && ph !== 'done'; rd.innerHTML = ph === 'read' || ph === 'done' ? convReadHtml(run, inst) : '';
-    const fr = $('#vfronts'); fr.hidden = ph !== 'frontier'; fr.innerHTML = ph === 'frontier' ? convFrontHtml(run) : '';
-    const pad = $('.vpad'); if (pad) { pad.hidden = ph === 'frontier'; const ok = pad.querySelector('.key.ok'); if (ok) ok.disabled = ph !== 'read'; }
+    const fr = $('#vfronts'); fr.hidden = ph !== 'frontier'; fr.innerHTML = ph === 'frontier' ? convFrontHtml(run) : ''; if (act && act.kind === 'frontier') fr.style.setProperty('--k', convFrontCols(act.slots));
+    const pad = $('.vpad'); if (pad) { pad.hidden = ph === 'frontier' || ph === 'start'; const ok = pad.querySelector('.key.ok'); if (ok) ok.disabled = ph !== 'read'; }
     const st = $('#vstep'); if (st) st.textContent = CONV_STEP[ph] || '';
     const mg = $('#vmsg'); if (mg) mg.textContent = inst.msg;
     if (ph !== inst.phase) { inst.phase = ph; inst.tg = Date.now(); const lv = $('#vlive'); if (lv && CONV_STEP[ph]) lv.textContent = CONV_STEP[ph]; } // nouveaux contrôles : garde anti double-tap, étape annoncée
     if (refocus && ph !== 'done') { // focus après chaque case
-      const el = ph === 'frontier' ? $('.vfront:not(.ko)') : $('.vcell.active');
+      const el = ph === 'frontier' ? $('.vfront:not(.ko)') : ph === 'start' ? $('.vh.pick:not(.ko)') : $('.vcell.active');
       if (el && el.focus) el.focus({ preventScroll: true });
     }
   };
@@ -184,7 +192,7 @@ function convStart(pinned, carry, focus) {
         note = '';
       } else title = (isFree ? 'Essai libre terminé' : 'Rejeu terminé') + ' : ' + localGood + ' sur ' + CONV_SERIES + ' réussies du premier coup.';
     }
-    const L = run.layout, where = id => id === 'frontier' ? 'la virgule du résultat' : id === 'finish' ? 'le bouton Terminé' : /^r\d+$/.test(id) ? 'chiffre ' + (Number(id.slice(1)) + 1) + ' du résultat' : (() => { const c = L.place.find(x => x.id === id); return c ? 'colonne ' + L.cols[c.col].unit : ''; })();
+    const L = run.layout, where = id => id === 'start' ? 'colonne du premier chiffre' : id === 'frontier' ? 'la virgule du résultat' : id === 'finish' ? 'le bouton Terminé' : /^r\d+$/.test(id) ? 'chiffre ' + (Number(id.slice(1)) + 1) + ' du résultat' : (() => { const c = L.place.find(x => x.id === id); return c ? 'colonne ' + L.cols[c.col].unit : ''; })();
     const groups = {}; res.errors.forEach(e => { (groups[e.code] || (groups[e.code] = [])).push(where(e.cellId)); });
     const errs = Object.keys(groups).map(code => `<li>${esc(CONV_MSG[code] || CONV_MSG.generic)} <span class="muted">${esc([...new Set(groups[code].filter(Boolean))].join(' ; '))}</span></li>`).join('');
     const answer = run.answer(), eq = convNum(ex.from.value) + ' ' + ex.from.unit + ' = ' + convNum(answer) + ' ' + ex.to.unit;
@@ -215,7 +223,7 @@ function convStart(pinned, carry, focus) {
   const press = d => {
     if (!live() || !/^\d$/.test(String(d))) return;
     d = String(d);
-    const a = run.active(); if (!a || a.kind === 'frontier') return; // chiffre pendant le choix de la virgule : ignoré
+    const a = run.active(); if (!a || a.kind === 'frontier' || a.kind === 'start') return; // chiffre pendant un choix de colonne ou de virgule : ignoré
     const s = run.state(a.id);
     if (s.status === 'wrong' && s.value === d) { inst.msg = 'Tu as déjà essayé ce chiffre : change-le avant de continuer.'; paint(true); return; } // une touche répétée ne brûle pas l'essai
     const r = run.type(d);
@@ -223,6 +231,16 @@ function convStart(pinned, carry, focus) {
     inst.hidden.delete(a.id);
     if (r.status === 'refused') { inst.msg = r.msg; paint(true); return; }
     announce(r, 'Essaie encore.', 'La bonne valeur est affichée, on continue.');
+    paint(true);
+  };
+  const chooseStart = i => {
+    if (!live()) return;
+    const a = run.active(); if (!a || a.kind !== 'start' || !Number.isInteger(i) || i < 0 || i >= a.slots) return;
+    const s = run.state('start');
+    if (s.status === 'wrong' && s.value === String(i)) { inst.msg = 'Tu as déjà essayé cette colonne : choisis-en une autre.'; paint(true); return; }
+    const r = run.typeStart(i);
+    if (r.status === 'ignored') return;
+    announce(r, 'Essaie encore.', 'La bonne colonne est affichée, on continue.');
     paint(true);
   };
   const chooseFront = i => {
@@ -245,7 +263,7 @@ function convStart(pinned, carry, focus) {
   };
   const erase = () => {
     if (!live()) return;
-    const a = run.active(); if (!a || a.kind === 'frontier') return;
+    const a = run.active(); if (!a || a.kind === 'frontier' || a.kind === 'start') return;
     if (run.state(a.id).status === 'wrong') inst.hidden.add(a.id); // seule la saisie fausse s'efface ; l'essai déjà fait reste compté
     inst.msg = ''; paint(true);
   };
@@ -262,32 +280,27 @@ function convStart(pinned, carry, focus) {
     if (!live() || fresh()) return;
     if (b.classList.contains('key')) { const k = b.dataset.k; if (k === 'back') erase(); else if (k === 'ok') finishRead(); else press(k); }
     else if (b.classList.contains('vfront')) chooseFront(Number(b.dataset.i));
+    else if (b.classList.contains('pick')) chooseStart(Number(b.dataset.i));
   });
   const onKey = e => {
     if (convCur !== inst || !inst.root.isConnected) { document.removeEventListener('keydown', onKey); return; }
     if (inst.finished || e.isComposing || e.ctrlKey || e.metaKey || e.altKey || document.body.classList.contains('chest-open')) return;
     const t = e.target; if (t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable)) return;
-    const k = e.key, ph = phaseOf();
+    const k = e.key;
     if (/^\d$/.test(k)) { e.preventDefault(); if (!e.repeat) press(k); return; }
     if (k === 'Backspace') { e.preventDefault(); if (!e.repeat) erase(); return; }
-    if (ph === 'frontier' && t && t.classList && t.classList.contains('vfront') && /^Arrow(Left|Right|Up|Down)$/.test(k)) { // flèches : d'une frontière à l'autre
+    const grp = t && t.classList ? (t.classList.contains('vfront') ? '.vfront' : t.classList.contains('pick') ? '.vh.pick' : '') : '';
+    if (grp && /^Arrow(Left|Right|Up|Down)$/.test(k)) { // flèches : d'un choix à l'autre (colonnes du premier chiffre, frontières)
       e.preventDefault();
-      const all = [...inst.root.querySelectorAll('.vfront')], i = all.indexOf(t), j = Math.max(0, Math.min(all.length - 1, i + (k === 'ArrowRight' || k === 'ArrowDown' ? 1 : -1)));
+      const all = [...inst.root.querySelectorAll(grp)], i = all.indexOf(t), j = Math.max(0, Math.min(all.length - 1, i + (k === 'ArrowRight' || k === 'ArrowDown' ? 1 : -1)));
       if (all[j] && all[j].focus) all[j].focus({ preventScroll: true });
       return;
     }
-    /* Entrée : les boutons d'action (frontières, Terminé, Quitter, liens) gardent leur clic natif ; sur une touche du pavé ou une case, Entrée termine la lecture
-       (preventDefault : pas de second clic natif qui retaperait le chiffre) */
-    if (k === 'Enter') {
-      const native = !!(t && t.closest && t.closest('a, .quit, .vfront, .key.ok'));
-      if (native) return;
-      if (t && t.closest && t.closest('button')) e.preventDefault();
-      if (ph === 'read' && !e.repeat) { e.preventDefault(); finishRead(); }
-    }
+    /* Entrée garde le clic natif de l'élément focalisé (en-tête, frontière, Terminé, lien) : elle ne termine jamais la lecture toute seule, « Terminé » est un bouton explicite */
   };
   document.addEventListener('keydown', onKey);
   convOff = () => document.removeEventListener('keydown', onKey);
   paint(false);
-  const lv = $('#vlive'); if (lv) lv.textContent = CONV_STEP.place;
+  const lv = $('#vlive'); if (lv) lv.textContent = CONV_STEP.start;
   if (focus) { const f = $('#vprompt'); if (f && f.focus) f.focus({ preventScroll: true }); } // nouvel exercice : la consigne est lue, puis Tab mène aux contrôles
 }
