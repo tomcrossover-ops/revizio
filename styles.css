@@ -599,6 +599,19 @@ html[data-theme="systeme"] .geo-card .btn:not(.ghost):hover, html[data-theme="sy
   .geo-run button.gfld, .geo-run button.gchoice { transition: background-color .15s, border-color .15s; }
 }
 
+/* ---------- Atelier de géométrie : angles et droites étiquetées (3.43) ----------
+   Figures par et bis (classe gfig-2). Couleurs = variables du thème. La sélection change de forme (trait plus épais + halo en pointillés) ET de couleur (--g-sel = orange sombri, ≥ 3:1 sur la carte dans les 4 thèmes, teinte distincte de --g-obj). */
+.gfig-2 { --g-sel: color-mix(in srgb, var(--warn) 72%, var(--text)); }
+.gfig-2 .gfig-o.sel .gfig-stroke { stroke: var(--g-sel); }
+.gfig-2 .gfig-o.sel .gfig-arrow { fill: var(--g-sel); }
+.gfig-2 .gfig-o.sel .gfig-halo { stroke: var(--g-sel); stroke-opacity: .45; }
+.gfig-tag { fill: var(--text); font-weight: 800; font-style: italic; paint-order: stroke; stroke: var(--card); stroke-width: 3px; stroke-linejoin: round; }
+.gfig-arc, .gfig-rt, .gfig-pc { fill: none; stroke: var(--text); stroke-linecap: round; stroke-linejoin: round; }
+.gfig-hash { stroke: var(--text); fill: none; stroke-linecap: round; }
+.gfig-deg { fill: var(--text); font-weight: 800; paint-order: stroke; stroke: var(--card); stroke-width: 4px; stroke-linejoin: round; font-variant-numeric: tabular-nums; }
+.gfig-sola { fill: none; stroke: var(--g-sol); stroke-linecap: round; }
+.gfig-2 .gfig-solt { paint-order: stroke; stroke: var(--card); stroke-width: 4px; stroke-linejoin: round; }
+/* fin angles et droites étiquetées */
 /* ---------- Atelier de calcul : hub, grille posée, pavé numérique (couleurs = variables du thème) ---------- */
 .atl-intro { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
 .atl-intro p { margin: 0; }
