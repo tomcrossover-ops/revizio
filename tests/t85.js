@@ -7,42 +7,54 @@ const dir = path.join(__dirname, '..') + '/';
 const lcg = seed => { let s = seed >>> 0; return () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; }; };
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const rangeErr = f => { try { f(); } catch (e) { return !!e && e.name === 'RangeError'; } return false; };
-const UN = { length: ['km', 'hm', 'dam', 'm', 'dm', 'cm', 'mm'], mass: ['t', 'q', 'kg', 'hg', 'dag', 'g', 'dg', 'cg', 'mg'], capacity: ['hL', 'daL', 'L', 'dL', 'cL', 'mL'] };
+const UN = { length: ['km', 'hm', 'dam', 'm', 'dm', 'cm', 'mm'], mass: ['t', 'q', 'mag', 'kg', 'hg', 'dag', 'g', 'dg', 'cg', 'mg'], capacity: ['hL', 'daL', 'L', 'dL', 'cL', 'mL'] };
 const FAMS = Object.keys(UN);
+/* exposants absolus (base : m, g, L) : écrits ici, sans lien avec les indices du moteur */
+const EXP = { km: 3, hm: 2, dam: 1, m: 0, dm: -1, cm: -2, mm: -3, t: 6, q: 5, mag: 4, kg: 3, hg: 2, dag: 1, g: 0, dg: -1, cg: -2, mg: -3, hL: 2, daL: 1, L: 0, dL: -1, cL: -2, mL: -3 };
+const SKIPPED = ['q', 'mag'];
 const CANON = /^(0|[1-9]\d*)(,\d*[1-9])?$/;
-const CODES = ['shift-column', 'zero-forgot', 'wrong-digit', 'unit-confused', 'comma', 'reversed-direction', 'generic'];
+const CODES = ['shift-column', 'zero-forgot', 'wrong-digit', 'unit-confused', 'comma', 'reversed-direction', 'too-few', 'too-many', 'generic'];
 
-/* ---------- référence indépendante : décimaux exacts en BigInt ---------- */
+/* ---------- référence indépendante : décimaux exacts en BigInt, exposants absolus ---------- */
 const canon = (n, dec) => { let s = n.toString(); if (dec <= 0) return s; s = s.padStart(dec + 1, '0'); const i = s.slice(0, -dec), f = s.slice(-dec).replace(/0+$/, ''); return f ? i + ',' + f : i; };
 const refShift = (v, k) => { const [i, f = ''] = v.split(','), n = BigInt(i + f), e = k - f.length; return e >= 0 ? canon(n * 10n ** BigInt(e), 0) : canon(n, -e); }; // v × 10^k
+const refCmp = (a, b) => { const [ai, af = ''] = a.split(','), [bi, bf = ''] = b.split(','), n = Math.max(af.length, bf.length), x = BigInt(ai + af.padEnd(n, '0')), y = BigInt(bi + bf.padEnd(n, '0')); return x < y ? -1 : x > y ? 1 : 0; };
 const digitsOf = s => s.replace(',', '');
-/* tout ce que le test sait d'une question */
+/* tout ce que le test sait d'une question ; le résultat vient des EXPOSANTS (jamais des rangs du moteur) */
 function refOf(ex) {
   const U = UN[ex.family], rf = U.indexOf(ex.from.unit), rt = U.indexOf(ex.to.unit), v = ex.from.value, [I, F = ''] = v.split(',');
   const dAt = o => o <= 0 ? (I.length - 1 + o >= 0 ? I[I.length - 1 + o] : '0') : (o <= F.length ? F[o - 1] : '0'); // chiffre à `o` colonnes de l'unité de départ (0 hors du nombre)
   const left = rf - (I.length - 1), right = rf + F.length, last = U.length - 1, lo = Math.min(left, rt), hi = Math.max(right, rt);
-  const R = refShift(v, rt - rf), D = digitsOf(R), RV = digitsOf(refShift(v, rf - rt)), Ud = digitsOf(v);
+  const R = refShift(v, EXP[ex.from.unit] - EXP[ex.to.unit]), D = digitsOf(R), Ud = digitsOf(v);
+  const RV = digitsOf(refShift(v, EXP[ex.to.unit] - EXP[ex.from.unit])), S1 = digitsOf(refShift(R, 1)), S2 = digitsOf(refShift(R, -1));
   const place = []; for (let r = left; r <= hi; r++) place.push(dAt(r - rf));
-  return { U, rf, rt, v, I, F, dAt, left, right, last, lo, hi, cols: hi - lo + 1, R, D, RV, Ud, place, s: Math.abs(rt - rf), down: rt > rf, commaAfter: R.includes(',') ? R.indexOf(',') : -1 };
+  return { U, rf, rt, v, I, F, dAt, left, right, last, lo, hi, cols: hi - lo + 1, R, D, RV, Ud, S1, S2, place, s: Math.abs(rt - rf), down: rt > rf, slots: hi - lo + 2, after: rt - lo + 1, intLen: R.includes(',') ? R.indexOf(',') : R.length };
 }
-/* classification attendue d'un chiffre faux `t` dans la case d'indice `i` de la séquence place + lecture (écrite ici, d'après les décisions du lot) */
-function refCode(ref, kind, i, t) {
-  if (kind === 'place') {
-    const e = ref.place[i], o = ref.left - ref.rf + i;
-    if (t === '0') return 'zero-forgot';
-    if (t === ref.dAt(o - 1) || t === ref.dAt(o + 1)) return 'shift-column';
-    if (ref.Ud.includes(t)) return 'wrong-digit';
-    if (e === '0') return 'zero-forgot';
-    return 'generic';
-  }
-  const e = ref.D[i];
-  if (i < ref.RV.length && t === ref.RV[i]) return 'reversed-direction';
-  if (i < ref.Ud.length && t === ref.Ud[i]) return 'unit-confused';
-  if (t === ref.D[i - 1] || t === ref.D[i + 1]) return 'shift-column';
-  if (ref.D.includes(t)) return 'wrong-digit';
-  if (t === '0' || e === '0') return 'zero-forgot';
+/* code attendu d'un chiffre faux `t` dans la case de placement `i` */
+function refPlaceCode(ref, i, t) {
+  const e = ref.place[i], o = ref.left - ref.rf + i;
+  if (t === '0') return 'zero-forgot';
+  if (t === ref.dAt(o - 1) || t === ref.dAt(o + 1)) return 'shift-column';
+  if (ref.Ud.includes(t)) return 'wrong-digit';
+  if (e === '0') return 'zero-forgot';
   return 'generic';
 }
+/* code attendu d'un chiffre faux `t` à la lecture du chiffre k : lectures fautives complètes, préfixe cohérent, premier écart */
+function refReadCode(ref, k, t) {
+  const P = ref.D.slice(0, k);
+  for (const [code, W] of [['reversed-direction', ref.RV], ['unit-confused', ref.Ud], ['shift-column', ref.S1], ['shift-column', ref.S2]]) if (W.slice(0, k) === P && W[k] === t && W[k] !== ref.D[k]) return code;
+  if (ref.D.includes(t)) return 'wrong-digit';
+  return t === '0' || ref.D[k] === '0' ? 'zero-forgot' : 'generic';
+}
+/* code attendu d'une mauvaise frontière f : d'après la valeur composée (unité = colonne à gauche de la frontière) */
+function refFrontCode(ref, f) {
+  const expCu = EXP[ref.U[ref.lo]] - (f - 1), comp = refShift(ref.v, EXP[ref.U[ref.rf]] - expCu); // exposant de la colonne à gauche de la frontière f
+  if (comp === ref.v) return 'unit-confused';
+  if (comp === refShift(ref.R, 1) || comp === refShift(ref.R, -1)) return 'comma';
+  return (refCmp(comp, ref.v) > 0) !== (refCmp(ref.R, ref.v) > 0) ? 'reversed-direction' : 'comma';
+}
+/* étiquette que porte le moteur pour la valeur `t` dans `alt` */
+const labelOf = (alt, t) => { for (const k of Object.keys(alt)) if (alt[k].includes(t)) return k; return 'generic'; };
 
 function suite(api, N) {
   const fails = new Map(), seen = [];
@@ -68,7 +80,7 @@ function suite(api, N) {
     'null': null, 'chaîne': 'x', 'sans from': withEx(e => { delete e.from; }), 'sans to': withEx(e => { delete e.to; }),
     'famille inconnue': withEx(e => { e.family = 'time'; }), 'famille __proto__': withEx(e => { e.family = '__proto__'; }), 'famille constructor': withEx(e => { e.family = 'constructor'; }),
     'unité d’une autre famille': withEx(e => { e.to.unit = 'g'; }), 'unités identiques': withEx(e => { e.to.unit = 'cm'; }), 'unité inconnue': withEx(e => { e.to.unit = 'x'; }),
-    'quintal au départ': withEx(e => { e.family = 'mass'; e.from.unit = 'q'; e.to.unit = 'kg'; }), 'quintal à l’arrivée': withEx(e => { e.family = 'mass'; e.from.unit = 'kg'; e.to.unit = 'q'; }),
+    'quintal au départ': withEx(e => { e.family = 'mass'; e.from.unit = 'q'; e.to.unit = 'kg'; }), 'quintal à l’arrivée': withEx(e => { e.family = 'mass'; e.from.unit = 'kg'; e.to.unit = 'q'; }), 'myriagramme au départ': withEx(e => { e.family = 'mass'; e.from.unit = 'mag'; e.to.unit = 'kg'; }), 'myriagramme à l’arrivée': withEx(e => { e.family = 'mass'; e.from.unit = 'kg'; e.to.unit = 'mag'; }),
     'zéro final': withEx(e => { e.from.value = '4,50'; }), 'zéro de tête': withEx(e => { e.from.value = '04'; }), 'valeur nulle': withEx(e => { e.from.value = '0'; }), 'valeur nulle décimale': withEx(e => { e.from.value = '0,0'; }),
     'virgule finale': withEx(e => { e.from.value = '4,'; }), 'point décimal': withEx(e => { e.from.value = '4.5'; }), 'valeur nombre': withEx(e => { e.from.value = 450; }), 'valeur vide': withEx(e => { e.from.value = ''; }),
     'chiffres à gauche du tableau': withEx(e => { e.from.unit = 'km'; e.to.unit = 'm'; e.from.value = '99'; }),
@@ -91,7 +103,7 @@ function suite(api, N) {
     ok('forme { p, family, from:{value,unit}, to:{unit}, digits, cols }', shape, w); if (!shape) return null;
     ok('aucune clé superflue (ni réponse, ni résultat dans la question)', Object.keys(ex).sort().join() === 'cols,digits,family,from,p,to' && Object.keys(ex.from).sort().join() === 'unit,value' && Object.keys(ex.to).join() === 'unit', w);
     const U = UN[ex.family], rf = U.indexOf(ex.from.unit), rt = U.indexOf(ex.to.unit);
-    ok('unités de la même famille, distinctes, jamais le quintal', rf >= 0 && rt >= 0 && rf !== rt && ex.from.unit !== 'q' && ex.to.unit !== 'q', w);
+    ok('unités de la même famille, distinctes, jamais le quintal ni le myriagramme', rf >= 0 && rt >= 0 && rf !== rt && !SKIPPED.includes(ex.from.unit) && !SKIPPED.includes(ex.to.unit), w);
     ok('valeur de départ canonique (pas de zéro final, un seul zéro de tête avant « 0, »)', CANON.test(ex.from.value) && /[1-9]/.test(ex.from.value), w);
     if (rf < 0 || rt < 0 || rf === rt || !CANON.test(ex.from.value)) return null;
     const ref = refOf(ex), { I, F, s, down, R, D } = ref;
@@ -120,23 +132,26 @@ function suite(api, N) {
     ok('place : zéros de complément = cases à 0', g.place.slice(ref.right - ref.left + 1).every(c => c.expected === '0') && g.place.length - (ref.right - ref.left + 1) === Math.max(0, ref.rt - ref.right), w);
     ok('place : les cases sont des chiffres, ids distincts', g.place.every(c => /^\d$/.test(c.expected) && typeof c.id === 'string' && c.kind === 'place'), w);
     ok('read : chiffres du résultat canonique de gauche à droite', g.read.map(c => c.expected).join('') === D && g.read.every(c => c.kind === 'read'), w);
-    ok('comma seulement si le résultat est décimal ; position et nombre de positions', resDec ? (g.comma && g.comma.after === R.indexOf(',') && g.comma.slots === D.length + 1 && g.comma.slots >= 3) : !g.comma, w + JSON.stringify(g.comma));
-    const ids = g.place.concat(g.read).map(c => c.id).concat(g.comma ? ['comma'] : []);
+    const fr = g.frontier;
+    ok('frontière : toujours présente, toutes les frontières du tableau (colonnes + 1 ≥ 3), la bonne à droite de la colonne d’arrivée', !!fr && fr.slots === ref.cols + 1 && fr.slots >= 3 && fr.after === ref.rt - ref.lo + 1 && g.toCol + 1 === fr.after, w + JSON.stringify(fr && { slots: fr.slots, after: fr.after }));
+    ok('intLen = chiffres à gauche de la virgule du résultat', g.intLen === ref.intLen, w);
+    const ids = g.place.concat(g.read).map(c => c.id).concat(['frontier']);
     ok('ids de cases distincts', new Set(ids).size === ids.length, w);
-    /* alt : chaque valeur fausse annoncée porte le code attendu ; aucune ne vaut la bonne valeur */
-    const altOk = (cells, kind, off) => cells.every((c, i) => {
+    /* alt : chaque valeur fausse annoncée porte le code attendu ; aucune ne vaut la bonne valeur ; tout chiffre sans alt est « generic » */
+    const altOk = (cells, ref2) => cells.every((c, i) => {
       const seenD = new Set();
-      return c.alt && typeof c.alt === 'object' && Object.keys(c.alt).every(code => CODES.includes(code) && code !== 'generic' && (Array.isArray(c.alt[code]) ? c.alt[code] : [c.alt[code]]).every(t => { const dup = seenD.has(t); seenD.add(t); return !dup && /^\d$/.test(t) && t !== c.expected && refCode(ref, kind, i, t) === code; }))
-        && [...'0123456789'].every(t => t === c.expected || seenD.has(t) || refCode(ref, kind, i, t) === 'generic');
+      return c.alt && typeof c.alt === 'object' && Object.keys(c.alt).every(code => CODES.includes(code) && code !== 'generic' && Array.isArray(c.alt[code]) && c.alt[code].every(t => { const dup = seenD.has(t); seenD.add(t); return !dup && /^\d$/.test(t) && t !== c.expected && ref2(i, t) === code; }))
+        && [...'0123456789'].every(t => t === c.expected || seenD.has(t) || ref2(i, t) === 'generic');
     });
-    ok('place.alt : codes et valeurs conformes à la classification indépendante', altOk(g.place, 'place'), w);
-    ok('read.alt : codes et valeurs conformes à la classification indépendante', altOk(g.read, 'read'), w);
-    ok('Grid.explain : texte non vide, seulement des unités visibles', typeof g.explain === 'string' && g.explain.length > 20 && (g.explain.match(/\b(km|hm|dam|dm|cm|mm|kg|hg|dag|dg|cg|mg|daL|hL|dL|cL|mL|t|q|m|g|L)\b/g) || []).every(u => g.cols.some(c => c.unit === u)), w + ' ' + g.explain);
+    ok('place.alt : codes et valeurs conformes à la classification indépendante', altOk(g.place, (i, t) => refPlaceCode(ref, i, t)), w);
+    ok('read.alt : codes conformes aux lectures fautives complètes (préfixe + premier écart)', altOk(g.read, (i, t) => refReadCode(ref, i, t)), w);
+    ok('frontier.alt : toute mauvaise frontière porte le code déduit de la valeur composée', Array.from({ length: fr.slots }, (_, f) => f).every(f => f === fr.after || labelOf(fr.alt, String(f)) === refFrontCode(ref, f)) && !(fr.alt.generic) && !Object.values(fr.alt).flat().includes(String(fr.after)), w + JSON.stringify(fr.alt));
+    ok('Grid.explain : texte non vide, seulement des unités visibles', typeof g.explain === 'string' && g.explain.length > 20 && (g.explain.match(/\b(km|hm|dam|dm|cm|mm|kg|hg|dag|dg|cg|mg|daL|hL|dL|cL|mL|t|q|mag|m|g|L)\b/g) || []).every(u => g.cols.some(c => c.unit === u)), w + ' ' + g.explain);
     ok('Grid.explain : bon sens et bon nombre de colonnes', g.explain.includes(down ? 'droite' : 'gauche') && !g.explain.includes(down ? 'gauche' : 'droite') && g.explain.includes(' ' + s + ' colonne'), w + ' ' + g.explain);
     if (/graine/.test(tag)) { // répartition : seulement les tirages à graine (les rng dégénérés ne comptent pas)
       bump(p, down ? 'down' : 'up'); bump(p, 'fam:' + ex.family); bump(p, 's' + s); bump(p, resDec ? 'resDec' : 'resInt'); bump(p, dec ? 'startDec' : 'startInt'); bump(p, 'frac' + F.length);
       if (dec && up) bump(p, 'decUp'); if (dec && down) bump(p, 'decDown'); if (!dec && up && resDec) bump(p, 'intUpDec');
-      bump(p, 'int' + I.length); bump(p, 'pair:' + ex.from.unit + '>' + ex.to.unit); if (g.comma) bump(p, 'after' + g.comma.after);
+      bump(p, 'int' + I.length); bump(p, 'pair:' + ex.from.unit + '>' + ex.to.unit); bump(p, 'cols' + ref.cols);
       if (ex.family === 'mass' && ref.lo <= 1 && ref.hi >= 1) bump(p, 'qShown');
     }
     return { g, ref };
@@ -187,84 +202,122 @@ function suite(api, N) {
   ok('P3 : entier au départ, sens montant, résultat décimal', S[3].intUpDec > 0, JSON.stringify(S[3]));
   ok('P3 : 1, 2 et 3 décimales ; écarts de 1 à 4', S[3].frac1 > 0 && S[3].frac2 > 0 && S[3].frac3 > 0 && S[3].s1 > 0 && S[3].s2 > 0 && S[3].s3 > 0 && S[3].s4 > 0, '');
   ok('P3 : résultats entiers et décimaux (étape virgule présente et absente)', S[3].resDec > 0 && S[3].resInt > 0, '');
-  ok('P3 : la position de la virgule varie (au moins 3 valeurs de « after »)', Object.keys(S[3]).filter(k => /^after\d/.test(k)).length >= 3, Object.keys(S[3]).filter(k => /^after/.test(k)).join());
+  ok('P3 : tableaux de 2 à 6 colonnes au moins quatre largeurs différentes', Object.keys(S[3]).filter(k => /^cols\d/.test(k)).length >= 4, Object.keys(S[3]).filter(k => /^cols/.test(k)).join());
 
   /* ---------- run : parcours, unicité, diagnostics ---------- */
-  const NEUTRAL = new Set(['id', 'kind', 'col', 'slots']);
-  const neutral = v => v && typeof v === 'object' && Object.keys(v).every(k => NEUTRAL.has(k)) && typeof v.id === 'string' && ['place', 'read', 'comma-choice'].includes(v.kind) && !/expected|alt|answer/.test(JSON.stringify(v));
-  const seqOf = ref => ref.place.map(e => ({ kind: 'place', e })).concat([...ref.D].map(e => ({ kind: 'read', e })));
-  /* avance un run neuf jusqu'à la case d'indice i (bonnes réponses) */
-  const runTo = (ex, ref, i) => { const run = createConvRun(ex), sq = seqOf(ref); for (let k = 0; k < i; k++) run.type(sq[k].e); return run; };
+  const NEUTRAL = new Set(['id', 'kind', 'col', 'slots', 'side']);
+  const neutral = v => v && typeof v === 'object' && Object.keys(v).every(k => NEUTRAL.has(k)) && typeof v.id === 'string' && ['place', 'frontier', 'read'].includes(v.kind) && !/expected|alt|answer/.test(JSON.stringify(v));
+  /* séquence des cases : placement, frontière, lecture */
+  const seqOf = ref => ref.place.map(e => ({ kind: 'place', e })).concat([{ kind: 'frontier', e: ref.after }], [...ref.D].map(e => ({ kind: 'read', e })));
+  const step = (run, it) => it.kind === 'frontier' ? run.typeFrontier(it.e) : run.type(it.e);
+  /* avance un run neuf jusqu'à la case d'indice i de la séquence (bonnes réponses) */
+  const runTo = (ex, ref, i) => { const run = createConvRun(ex), sq = seqOf(ref); for (let q = 0; q < i; q++) step(run, sq[q]); return run; };
   const hit = {}; const markSeen = (kind, code) => { hit[kind + ':' + code] = 1; };
   const M = Math.min(N, 120);
+  const wrongDigits = e => [...'0123456789'].filter(t => t !== e);
   for (let p = 1; p <= LIVE; p++) {
-    let fullOk = 0, nCells = 0;
+    let fullOk = 0;
     for (const { ex, r } of pool[p].slice(0, M)) {
-      const { g, ref } = r, sq = seqOf(ref), L = sq.length, hasComma = ref.commaAfter >= 0;
+      const { g, ref } = r, sq = seqOf(ref), L = sq.length, nP = ref.place.length, iF = nP;
       const run = createConvRun(ex);
-      ok('run : pas de clé grid/expected/answer exposée ; layout neutre', !('grid' in run) && !/expected|alt|answer|comma|read/.test(JSON.stringify(run.layout)) && same(Object.keys(run.layout).sort(), ['cols', 'family', 'fromCol', 'place', 'toCol']) && run.layout.place.length === ref.place.length && run.layout.cols.map(c => c.unit).join() === g.cols.map(c => c.unit).join(), JSON.stringify(run.layout));
+      ok('run : pas de clé grid/expected/answer exposée ; layout neutre (ni lecture, ni frontière)', !('grid' in run) && !/expected|alt|answer|comma|read|frontier/.test(JSON.stringify(run.layout)) && same(Object.keys(run.layout).sort(), ['cols', 'family', 'fromCol', 'place', 'toCol']) && run.layout.place.length === nP && run.layout.cols.map(c => c.unit).join() === g.cols.map(c => c.unit).join(), JSON.stringify(run.layout));
       ok('run : answer() absent avant la fin', run.answer() === null && !run.done(), '');
+      /* mauvaise phase : ignoré, rien n'est consommé */
+      ok('run : frontière, « Terminé » et chiffre de lecture avant leur tour : ignorés', run.typeFrontier(ref.after).status === 'ignored' && run.finish().status === 'ignored', '');
       /* parcours complet réussi */
-      let last = null, steps = 0, activeOk = true, order = [];
-      while (!run.done() && steps++ < 40) {
+      let activeOk = true, order = [], sideOk = true;
+      for (let q = 0; q < L; q++) {
         const a = run.active(); if (!neutral(a)) { activeOk = false; break; } order.push(a.kind);
-        if (a.kind === 'comma-choice') { ok('comma-choice : slots = chiffres + 1 (≥ 3)', a.slots === ref.D.length + 1 && a.slots >= 3, JSON.stringify(a)); last = run.typeComma(ref.commaAfter); }
-        else last = run.type(sq[steps - 1].e);
-        ok('run : bonne réponse → ok, puis done à la dernière case', last.status === (run.done() ? 'done' : 'ok') && neutral(last.cell) && last.code === undefined, JSON.stringify(last));
+        if (a.kind === 'frontier') { ok('frontière : slots = colonnes + 1 (≥ 3)', a.slots === ref.cols + 1 && a.slots >= 3, JSON.stringify(a)); if (run.type('3').status !== 'ignored') activeOk = false; }
+        if (a.kind === 'read') { const k = q - nP - 1; if (a.side !== (k < ref.intLen ? 'left' : 'right') || a.id !== 'r' + k) sideOk = false; }
+        const x = step(run, sq[q]);
+        ok('run : bonne réponse → ok (jamais done avant « Terminé »)', x.status === 'ok' && neutral(x.cell) && x.code === undefined && !run.done(), JSON.stringify(x));
       }
-      ok('run : active() neutre à chaque étape (ni expected, ni alt)', activeOk, '');
-      ok('run : ordre place → read → virgule', order.join() === [...Array(ref.place.length).fill('place'), ...Array(ref.D.length).fill('read'), ...(hasComma ? ['comma-choice'] : [])].join(), order.join());
-      ok('run : parcours réussi → done, result ok, aucune erreur, answer() = résultat', run.done() && run.active() === null && same(run.result(), { ok: true, errors: [] }) && run.answer() === ref.R, JSON.stringify(run.result()));
-      if (run.done() && run.result().ok) fullOk++;
-      ok('run : après la fin, la saisie est ignorée', run.type('1').status === 'ignored' && run.typeComma(0).status === 'ignored', '');
-      ok('run : state() des cases saisies', g.place.every((c, i) => run.state(c.id).status === 'ok' && run.state(c.id).value === ref.place[i]) && run.state('zzz').status === 'pending', '');
+      const ph = run.active();
+      ok('run : active() neutre à chaque étape (ni expected, ni alt)', activeOk && neutral(ph), '');
+      ok('run : côté gauche/droite de la virgule correct, ids r<k>', sideOk && ph.kind === 'read' && ph.side === 'right' && ph.id === 'r' + ref.D.length, JSON.stringify(ph));
+      ok('run : ordre place → frontière → lecture, sans fin automatique', order.join() === [...Array(nP).fill('place'), 'frontier', ...Array(ref.D.length).fill('read')].join() && !run.done(), order.join());
+      ok('run : tous les chiffres posés, la lecture reste ouverte : chiffre en trop refusé sans essai consommé', (() => { const y = run.type('4'), y2 = run.type('4'); return y.status === 'refused' && y.code === 'too-many' && y.msg === CONV_MSG['too-many'] && y2.status === 'refused' && !run.done() && run.state('r' + ref.D.length).status === 'pending'; })(), '');
+      const fin = run.finish();
+      ok('run : « Terminé » accepté quand tout est lu → done, answer() = résultat', fin.status === 'done' && run.done() && run.active() === null && run.answer() === ref.R && run.finish().status === 'ignored', JSON.stringify(fin));
+      ok('run : le refus « en trop » est enregistré une fois (cellId finish) et la réussite n’est pas parfaite', same(run.result(), { ok: false, errors: [{ cellId: 'finish', code: 'too-many' }] }), JSON.stringify(run.result()));
+      /* parcours parfait */
+      const rp = createConvRun(ex); for (const it of sq) step(rp, it);
+      ok('run : parcours parfait + « Terminé » → result ok, aucune erreur', rp.finish().status === 'done' && same(rp.result(), { ok: true, errors: [] }) && rp.answer() === ref.R, JSON.stringify(rp.result()));
+      if (rp.result().ok) fullOk++;
+      ok('run : après la fin, tout est ignoré', rp.type('1').status === 'ignored' && rp.typeFrontier(0).status === 'ignored' && rp.finish().status === 'ignored', '');
+      ok('run : state() des cases saisies', g.place.every((c, i) => rp.state(c.id).status === 'ok' && rp.state(c.id).value === ref.place[i]) && rp.state('frontier').status === 'ok' && rp.state('frontier').value === String(ref.after) && rp.state('zzz').status === 'pending', '');
+      /* « Terminé » trop tôt : refusé, aucun essai consommé, une seule erreur enregistrée */
+      const rf2 = runTo(ex, ref, iF + 1), a0 = rf2.active(), t1 = rf2.finish(), t2 = rf2.finish();
+      ok('« Terminé » trop tôt : refusé (too-few), message, aucune case consommée, même case active', t1.status === 'refused' && t1.code === 'too-few' && t1.msg === CONV_MSG['too-few'] && t2.status === 'refused' && same(rf2.active(), a0) && rf2.state(a0.id).status === 'pending' && !rf2.done(), JSON.stringify([t1, t2]));
+      ok('« Terminé » trop tôt : erreur enregistrée une fois par code ; ok = false après la réussite', (() => { for (const it of sq.slice(iF + 1)) rf2.type(it.e); const f = rf2.finish(); return f.status === 'done' && same(rf2.result(), { ok: false, errors: [{ cellId: 'finish', code: 'too-few' }] }); })(), '');
+      if (ref.D.length > 1) ok('« Terminé » après quelques chiffres seulement : refusé tant qu’il en manque', (() => { const q = runTo(ex, ref, iF + 1 + ref.D.length - 1); return q.finish().status === 'refused' && q.type(ref.D[ref.D.length - 1]).status === 'ok' && q.finish().status === 'done'; })(), '');
       /* entrées invalides : jamais d'essai consommé */
       const r2 = createConvRun(ex), junk = ['', 'a', '12', null, undefined, 5, ' ', '٣', '-1', {}, [], '1.5'];
-      ok('run : entrées invalides ignorées (chiffre hors case, vide, nombre, objet)', junk.every(x => r2.type(x).status === 'ignored') && [0, 1, -1, 2.5, '1', NaN, null].every(x => r2.typeComma(x).status === 'ignored'), '');
+      ok('run : entrées invalides ignorées (chiffre hors case, vide, nombre, objet)', junk.every(x => r2.type(x).status === 'ignored') && [0, 1, -1, 2.5, '1', NaN, null].every(x => r2.typeFrontier(x).status === 'ignored'), '');
       ok('run : state() d’un id étranger (constructor, __proto__, toString) = en attente', ['constructor', '__proto__', 'toString', 'hasOwnProperty'].every(k => r2.state(k).status === 'pending' && r2.state(k).value === ''), '');
-      ok('run : entrées ignorées sans effet', r2.result().errors.length === 0 && r2.type(ref.place[0]).status === (L === 1 ? 'done' : 'ok'), '');
+      ok('run : entrées ignorées sans effet', r2.result().errors.length === 0 && r2.type(ref.place[0]).status === 'ok', '');
       /* chaque case : un seul chiffre accepté, chaque faux chiffre porte son code, 2ᵉ échec révèle */
       for (let i = 0; i < L; i++) {
-        const { kind, e } = sq[i], j = kind === 'place' ? i : i - ref.place.length; nCells++;
-        const accepted = [...'0123456789'].filter(t => runTo(ex, ref, i).type(t).status !== 'wrong' && runTo(ex, ref, i).type(t).status !== 'ignored');
+        const { kind, e } = sq[i];
+        if (kind === 'frontier') {
+          const accC = []; for (let f = 0; f < ref.slots; f++) if (runTo(ex, ref, i).typeFrontier(f).status === 'ok') accC.push(f);
+          ok('aucune réponse ambiguë : une seule frontière acceptée', same(accC, [ref.after]), p + ' ' + accC + ' après ' + ref.after);
+          for (let f = 0; f < ref.slots; f++) {
+            if (f === ref.after) continue; const q = runTo(ex, ref, i), want = refFrontCode(ref, f), x = q.typeFrontier(f); markSeen('frontier', want);
+            ok('frontière fausse : status wrong, code déduit de la valeur composée, message du code, cellule neutre', x.status === 'wrong' && x.code === want && x.msg === CONV_MSG[want] && neutral(x.cell) && x.cell.id === 'frontier' && x.explain === undefined && q.active().id === 'frontier', JSON.stringify(x) + ' attendu ' + want);
+            ok('codes de frontière : seulement comma, unit-confused, reversed-direction', ['comma', 'unit-confused', 'reversed-direction'].includes(want), want);
+            const y = q.typeFrontier(f);
+            ok('frontière : 2ᵉ échec révèle, explication, la lecture commence', y.status === 'revealed' && y.code === want && typeof y.explain === 'string' && y.explain === g.explain && q.state('frontier').status === 'revealed' && q.state('frontier').value === String(ref.after) && q.active().kind === 'read' && q.active().id === 'r0' && same(q.result().errors, [{ cellId: 'frontier', code: want }]), JSON.stringify(y));
+          }
+          const q1 = runTo(ex, ref, i); [ref.slots, ref.slots + 3, -1].forEach(f => q1.typeFrontier(f));
+          ok('frontière : position hors bornes ignorée, aucun essai consommé', q1.result().errors.length === 0 && q1.typeFrontier(ref.after).status === 'ok', '');
+          continue;
+        }
+        const j = kind === 'place' ? i : i - nP - 1, id = kind === 'place' ? g.place[j].id : g.read[j].id;
+        const accepted = wrongDigits('x').filter(t => runTo(ex, ref, i).type(t).status === 'ok');
         ok('aucune réponse ambiguë : un seul chiffre accepté par case', accepted.length === 1 && accepted[0] === e, p + ' ' + i + ' ' + accepted);
-        for (const t of [...'0123456789']) {
-          if (t === e) continue;
-          const rn = runTo(ex, ref, i), act = rn.active(), want = refCode(ref, kind, j, t), x = rn.type(t);
+        for (const t of wrongDigits(e)) {
+          const rn = runTo(ex, ref, i), act = rn.active(), want = kind === 'place' ? refPlaceCode(ref, j, t) : refReadCode(ref, j, t), x = rn.type(t);
           markSeen(kind, want);
-          ok('faux chiffre : status wrong, code attendu, message du code, cellule neutre', x.status === 'wrong' && x.code === want && x.msg === CONV_MSG[want] && neutral(x.cell) && x.cell.id === act.id && x.explain === undefined, p + ' ' + kind + i + ' t=' + t + ' ' + JSON.stringify(x) + ' attendu ' + want);
+          ok('faux chiffre : status wrong, code attendu, message du code, cellule neutre', x.status === 'wrong' && x.code === want && x.msg === CONV_MSG[want] && neutral(x.cell) && x.cell.id === act.id && x.explain === undefined, p + ' ' + kind + j + ' t=' + t + ' ' + JSON.stringify(x) + ' attendu ' + want);
           ok('faux chiffre : active() ne change pas, la case n’est pas révélée', rn.active().id === act.id && rn.state(act.id).status === 'wrong' && rn.state(act.id).value === t, '');
           ok('codes cohérents avec le type de case (lecture seulement : unit-confused, reversed-direction)', !(kind === 'place' && (want === 'unit-confused' || want === 'reversed-direction')), want);
-          if (t === [...'0123456789'].find(d => d !== e) || want !== 'generic' && i % 3 === 0) {
+          if (t === wrongDigits(e)[0] || (want !== 'generic' && i % 3 === 0)) {
             const y = rn.type(t);
-            ok('2ᵉ échec : révélée, même code, explication présente, valeur montrée, case suivante', y.status === 'revealed' && y.code === want && y.msg === CONV_MSG[want] && typeof y.explain === 'string' && y.explain === g.explain && rn.state(act.id).status === 'revealed' && rn.state(act.id).value === e && (i === L - 1 && !hasComma ? rn.done() : rn.active().id !== act.id), JSON.stringify(y));
+            ok('2ᵉ échec : révélée, même code, explication présente, valeur montrée, case suivante', y.status === 'revealed' && y.code === want && y.msg === CONV_MSG[want] && typeof y.explain === 'string' && y.explain === g.explain && rn.state(act.id).status === 'revealed' && rn.state(act.id).value === e && rn.active().id !== act.id, JSON.stringify(y));
             ok('2ᵉ échec : une seule erreur enregistrée pour la case, run non réussi', same(rn.result().errors, [{ cellId: act.id, code: want }]) && rn.result().ok === false, JSON.stringify(rn.result()));
           }
         }
         /* faux puis bon : la case est validée mais l'erreur est comptée */
         const rw = runTo(ex, ref, i); rw.type(e === '0' ? '1' : '0'); const z = rw.type(e);
-        ok('faux puis bon : ok, erreur comptée, run non réussi', (z.status === 'ok' || z.status === 'done') && rw.result().errors.length === 1 && rw.result().ok === false && rw.state(sq[i].kind === 'place' ? g.place[i].id : g.read[i - g.place.length].id).status === 'ok', JSON.stringify(z));
-      }
-      /* étape de la virgule */
-      if (hasComma) {
-        const rn0 = () => { const q = runTo(ex, ref, L); return q; };
-        const q0 = rn0(), a0 = q0.active();
-        ok('virgule : case neutre comma-choice (id comma), sans indice', neutral(a0) && a0.id === 'comma' && a0.kind === 'comma-choice' && a0.slots === ref.D.length + 1 && q0.type('3').status === 'ignored', JSON.stringify(a0));
-        const accC = []; for (let j = 0; j < a0.slots; j++) { const q = rn0(), x = q.typeComma(j); if (x.status === 'ok' || x.status === 'done') accC.push(j); }
-        ok('aucune réponse ambiguë : une seule position de virgule acceptée', same(accC, [ref.commaAfter]), p + ' ' + accC + ' after ' + ref.commaAfter);
-        for (let j = 0; j < a0.slots; j++) {
-          if (j === ref.commaAfter) continue; const q = rn0(), x = q.typeComma(j), y = q.typeComma(j); markSeen('comma', x.code);
-          ok('virgule fausse : code comma, message, puis 2ᵉ échec révèle avec explication', x.status === 'wrong' && x.code === 'comma' && x.msg === CONV_MSG.comma && neutral(x.cell) && x.cell.id === 'comma' && y.status === 'revealed' && y.code === 'comma' && typeof y.explain === 'string' && q.done() && q.state('comma').status === 'revealed' && q.answer() === ref.R && same(q.result(), { ok: false, errors: [{ cellId: 'comma', code: 'comma' }] }), JSON.stringify([x, y]));
-        }
-        const q1 = rn0(); [a0.slots, a0.slots + 3, -1].forEach(j => q1.typeComma(j));
-        ok('virgule : position hors bornes ignorée, aucun essai consommé', q1.result().errors.length === 0 && q1.typeComma(ref.commaAfter).status === 'done', '');
+        ok('faux puis bon : ok, erreur comptée, run non réussi', z.status === 'ok' && rw.result().errors.length === 1 && rw.result().ok === false && rw.state(id).status === 'ok', JSON.stringify(z));
       }
     }
     ok('P' + p + ' : tous les parcours réussis menés à terme', fullOk === Math.min(M, pool[p].length) && fullOk > 0, fullOk);
   }
-  const wantSeen = ['place:zero-forgot', 'place:shift-column', 'place:wrong-digit', 'place:generic', 'read:reversed-direction', 'read:unit-confused', 'read:shift-column', 'read:wrong-digit', 'read:zero-forgot', 'read:generic', 'comma:comma'];
+  const wantSeen = ['place:zero-forgot', 'place:shift-column', 'place:wrong-digit', 'place:generic', 'read:reversed-direction', 'read:wrong-digit', 'read:zero-forgot', 'read:generic', 'frontier:comma', 'frontier:unit-confused', 'frontier:reversed-direction'];
   ok('tous les codes de diagnostic sont atteints sur l’échantillon', wantSeen.every(k => hit[k]), wantSeen.filter(k => !hit[k]).join());
   return { fails, seen };
+}
+
+/* Sonde sur de grands tirages : hasard de la frontière et cohérence de TOUS les diagnostics avec la classification indépendante */
+function probe(api, n) {
+  const res = { bad: [], worst: 0, codes: {}, info: [] };
+  for (let p = 1; p <= 3; p++) {
+    const rng = lcg(1000 + p); let sumGuess = 0, rightEnd = 0, labelled = 0;
+    for (let i = 0; i < n; i++) {
+      const ex = api.genConv(p, rng), ref = refOf(ex), g = api.solveConv(ex), bump = k => { res.codes[k] = (res.codes[k] || 0) + 1; };
+      res.worst = Math.max(res.worst, 1 / g.frontier.slots); sumGuess += 1 / g.frontier.slots; if (g.frontier.after === g.frontier.slots - 1) rightEnd++;
+      const chk = (kind, cell, want, t) => { const lab = labelOf(cell.alt, t); labelled++; bump(kind + ':' + lab); if (lab !== want && res.bad.length < 5) res.bad.push(kind + ' P' + p + ' ' + JSON.stringify(ex) + ' t=' + t + ' ' + lab + ' ≠ ' + want); };
+      g.place.forEach((c, k) => { for (const t of [...'0123456789']) if (t !== c.expected) chk('place', c, refPlaceCode(ref, k, t), t); });
+      g.read.forEach((c, k) => { for (const t of [...'0123456789']) if (t !== c.expected) chk('read', c, refReadCode(ref, k, t), t); });
+      for (let f = 0; f < g.frontier.slots; f++) if (f !== g.frontier.after) chk('frontier', g.frontier, refFrontCode(ref, f), String(f));
+    }
+    res.info.push('P' + p + ' : hasard moyen sur la frontière ' + (100 * sumGuess / n).toFixed(1) + ' %, pire cas ' + (100 * res.worst).toFixed(1) + ' %, bonne frontière tout à droite dans ' + (100 * rightEnd / n).toFixed(1) + ' % des questions');
+    res['worstP' + p] = res.worst; res.worst = 0;
+  }
+  return res;
 }
 
 (async () => {
@@ -288,51 +341,73 @@ function suite(api, N) {
   try { real = suite(T, 1000); } catch (e) { check('batterie sur le vrai moteur : pas d’exception', false, e.stack); }
   if (real) for (const n of real.seen) check(n, !real.fails.has(n), real.fails.get(n));
 
+  /* ---- sonde : 20 000 questions par palier ---- */
+  const t0 = Date.now(), pr = probe(T, 20000);
+  pr.info.forEach(l => console.log('INFO ' + l + ' (' + ((Date.now() - t0) / 1000).toFixed(1) + ' s)'));
+  check('frontière : au hasard, jamais plus d’une chance sur trois (20 000 questions par palier)', pr.worstP1 <= 1 / 3 && pr.worstP2 <= 1 / 3 && pr.worstP3 <= 1 / 3, pr.worstP1 + ' ' + pr.worstP2 + ' ' + pr.worstP3);
+  check('diagnostics : 0 étiquette incohérente sur 20 000 questions par palier (place, lecture, frontière)', pr.bad.length === 0, pr.bad.join(' | '));
+  const wantCodes = ['place:zero-forgot', 'place:shift-column', 'place:wrong-digit', 'place:generic', 'read:reversed-direction', 'read:unit-confused', 'read:shift-column', 'read:wrong-digit', 'read:zero-forgot', 'read:generic', 'frontier:comma', 'frontier:unit-confused', 'frontier:reversed-direction'];
+  check('diagnostics : chaque code a des cas où il se déclenche légitimement', wantCodes.every(k => pr.codes[k] > 0), wantCodes.filter(k => !pr.codes[k]).join() + ' ' + JSON.stringify(pr.codes));
+
   /* ---- mutants : chacun doit faire échouer la batterie ---- */
   const mutants = [
   /* [nom, motif exact dans conv.js, remplacement] */
+  ['masses : colonne du myriagramme absente', "'t', 'q', 'mag', 'kg'", "'t', 'q', 'kg'"],
+  ['masses : le myriagramme devient unité de départ ou d’arrivée', "Object.freeze(['q', 'mag'])", "Object.freeze(['q'])"],
+  ['le quintal et le myriagramme deviennent unités de départ ou d’arrivée', "const CONV_SKIP = Object.freeze(['q', 'mag'])", 'const CONV_SKIP = Object.freeze([])'],
   ['place : s’arrête à l’unité d’arrivée (chiffres du nombre oubliés en sens montant)', 'for (let r = left; r <= hi; r++) {\n    const o', 'for (let r = left; r <= rt; r++) {\n    const o'],
   ['place : commence à la colonne d’arrivée (colonnes à gauche du nombre demandées)', 'for (let r = left; r <= hi; r++) {\n    const o', 'for (let r = lo; r <= hi; r++) {\n    const o'],
   ['place : zéros de complément remplacés par un autre chiffre', ": (o <= F.length ? F[o - 1] : '0')", ": (o <= F.length ? F[o - 1] : '1')"],
   ['décalage : le résultat garde un zéro final après la virgule', ".slice(pt).replace(/0+$/, '')", '.slice(pt)'],
   ['décalage : zéro de tête conservé', ".slice(0, pt).replace(/^0+(?=\\d)/, '')", '.slice(0, pt)'],
   ['décalage : mauvais exposant en sens montant', 'let ds = I + F, pt = I.length + k;', 'let ds = I + F, pt = I.length + (k < 0 ? k + 1 : k);'],
-  ['virgule : seulement les positions intérieures (moins de 3 choix)', 'slots: D.length + 1', 'slots: D.length - 1'],
-  ['virgule : bonne position décalée', 'after: res.indexOf(\',\') }', 'after: res.indexOf(\',\') + 1 }'],
-  ['virgule : étape supprimée', "if (res.includes(',')) grid.comma", 'if (false) grid.comma'],
-  ['fuite : active() de lecture porte expected', "{ id: c.id, kind: 'read' }", "{ id: c.id, kind: 'read', expected: c.expected }"],
+  ['frontière : seulement les frontières intérieures (moins de 3 choix)', 'const slots = cols.length + 1,', 'const slots = cols.length,'],
+  ['frontière : une frontière de trop', 'const slots = cols.length + 1,', 'const slots = cols.length + 2,'],
+  ['frontière : bonne position décalée', 'after = rt - lo + 1,', 'after = rt - lo,'],
+  ['frontière : valeur de départ non reconnue (unit-confused → comma)', "comp === v ? 'unit-confused'", "comp === v ? 'comma'"],
+  ['frontière : mauvais sens jamais reconnu', "(convCmp(comp, v) > 0) !== startUp ? 'reversed-direction'", "false ? 'reversed-direction'"],
+  ['frontière : comparaison de décimaux inversée', "return x.I.length < y.I.length ? -1 : 1;", "return x.I.length < y.I.length ? 1 : -1;"],
+  ['frontière : valeur composée mal décalée', 'convShift(v, lo + f - 1 - rf)', 'convShift(v, lo + f - rf)'],
+  ['frontière : toute mauvaise frontière décalée dans alt', '.push(String(f));', '.push(String(f + 1));'],
+  ['fuite : active() de lecture porte expected', "{ id: c.id, kind: 'read', side: Number", "{ id: c.id, kind: 'read', expected: c.expected, side: Number"],
   ['fuite : active() de placement porte alt', 'col: c.col } : {', 'col: c.col, alt: c.alt } : {'],
-  ['fuite : choix de virgule porte la bonne position', "kind: 'comma-choice', slots: c.slots }", "kind: 'comma-choice', slots: c.slots, after: c.expected }"],
+  ['fuite : la frontière porte la bonne position', "kind: 'frontier', slots: c.slots }", "kind: 'frontier', slots: c.slots, after: c.expected }"],
   ['fuite : layout porte les chiffres attendus', 'place: grid.place.map(c => ({ id: c.id, col: c.col }))', 'place: grid.place.map(c => ({ id: c.id, col: c.col, expected: c.expected }))'],
   ['fuite : le run expose la grille', 'layout: { family: grid.family', 'grid, layout: { family: grid.family'],
-  ['fuite : answer() disponible avant la fin', 'answer: () => run.done() ? grid.answer : null', 'answer: () => grid.answer'],
+  ['fuite : answer() disponible avant la fin', "answer: () => phase === 'done' ? grid.answer : null", 'answer: () => grid.answer'],
   ['essais : la valeur est révélée au 3ᵉ échec', 'tries[c.id] >= 2', 'tries[c.id] >= 3'],
   ['essais : la valeur est révélée au 1er échec', 'tries[c.id] >= 2', 'tries[c.id] >= 1'],
-  ['essais : l’erreur est enregistrée à chaque tentative', 'if (!flagged.has(c.id)) {', 'if (true) {'],
+  ['essais : l’erreur est enregistrée à chaque tentative', 'if (!flagged.has(key)) {', 'if (true) {'],
   ['révélation : la valeur montrée est celle tapée', "mark(c, 'revealed', c.expected)", "mark(c, 'revealed', typed)"],
-  ['fin : la dernière case ne renvoie pas done', "idx >= cells.length ? 'done' : 'ok'", "'ok'"],
+  ['lecture : fin automatique après le dernier chiffre', '() => { k++; }', "() => { k++; if (k >= n) phase = 'done'; }"],
+  ['« Terminé » accepté alors qu’il manque des chiffres', "if (k < n) return refuse('too-few');", ''],
+  ['chiffre en trop ignoré au lieu d’être refusé', "if (k >= n) return refuse('too-many');", "if (k >= n) return { status: 'ignored' };"],
+  ['refus de « Terminé » non enregistré', "const refuse = code => { flag('finish', code); return", 'const refuse = code => { return'],
+  ['côté de la virgule : bascule un chiffre trop tard', "Number(c.id.slice(1)) < grid.intLen ? 'left' : 'right' }", "Number(c.id.slice(1)) <= grid.intLen ? 'left' : 'right' }"],
+  ['chiffres entiers du résultat décimal mal comptés', "res.includes(',') ? res.indexOf(',') : res.length", 'res.length'],
+  ['étape de frontière sautée', "if (idx >= grid.place.length) phase = 'frontier';", "if (idx >= grid.place.length) phase = 'read';"],
+  ['frontière : la lecture ne commence jamais', "() => { phase = 'read'; }", "() => { phase = 'frontier'; }"],
+  ['phase : un chiffre est accepté pendant le choix de la frontière', "if (phase !== 'read') return { status: 'ignored' };\n      if (k >= n)", "if (phase === 'done') return { status: 'ignored' };\n      if (k >= n)"],
+  ['phase : « Terminé » accepté hors lecture', "if (phase !== 'read') return { status: 'ignored' };\n      if (k < n)", "if (phase === 'done') return { status: 'ignored' };\n      if (k < n)"],
+  ['saisie : un nombre est accepté comme chiffre', "typeof digit !== 'string' || ", ''],
+  ['saisie : frontière hors bornes (= slots) acceptée', 'i >= grid.frontier.slots', 'i > grid.frontier.slots'],
   ['explication donnée dès le premier échec', "return { status: 'wrong', code, msg, cell: view(c) };", "return { status: 'wrong', code, msg, explain: grid.explain, cell: view(c) };"],
   ['explication : sens inversé', "(g.down ? 'droite' : 'gauche')", "(g.down ? 'gauche' : 'droite')"],
   ['explication : mauvais nombre de colonnes', "g.s + ' colonne'", "(g.s + 1) + ' colonne'"],
-  ['message de virgule : donne un chiffre', "elle se met juste à droite du chiffre de la colonne", "elle se met après le chiffre 3 de la colonne"],
-  ['message générique : donne la valeur', "'Revérifie ce chiffre en relisant le tableau.'", "'Revérifie ce chiffre : ce n’est pas le 7.'"],
+  ['message de virgule : donne un chiffre', "elle se met juste après la colonne", "elle se met après la colonne 3 de"],
+  ['message générique : donne un chiffre', "'Revérifie ce chiffre en relisant le tableau.'", "'Revérifie ce chiffre : ce n’est pas le 7.'"],
   ['message de zéro : annonce zéro', "celles que le nombre ne remplit pas se complètent", "celles que le nombre ne remplit pas se complètent par zéro"],
   ['place : le zéro tapé ne prime plus sur la colonne voisine', "t => t === '0' ? 'zero-forgot' : (t === dAt(o - 1) || t === dAt(o + 1)) ? 'shift-column'", "t => (t === dAt(o - 1) || t === dAt(o + 1)) ? 'shift-column' : t === '0' ? 'zero-forgot'"],
   ['place : seule la colonne de gauche compte pour shift-column', '(t === dAt(o - 1) || t === dAt(o + 1))', '(t === dAt(o - 1))'],
   ['place : wrong-digit supprimé', 'own.includes(t) ? \'wrong-digit\'', 'false ? \'wrong-digit\''],
-  ['lecture : reversed-direction étiqueté unit-confused', "? 'reversed-direction' :", "? 'unit-confused' :"],
-  ['lecture : sens inverse confondu avec le bon sens', 'RV = convShift(ex.from.value, rf - rt)', 'RV = convShift(ex.from.value, rt - rf)'],
-  ['lecture : unit-confused décalé', 't === Ud[i])', 't === Ud[i + 1])'],
+  ['lecture : préfixe déjà tapé ignoré (étiquette incohérente)', 'W.slice(0, k) === D.slice(0, k) && ', ''],
+  ['lecture : sens inverse confondu avec la bonne lecture', "['reversed-direction', dg(convShift(v, rf - rt))]", "['reversed-direction', dg(convShift(v, rt - rf))]"],
+  ['lecture : nombre de départ remplacé par la bonne valeur décalée', "['unit-confused', dg(v)]", "['unit-confused', dg(up)]"],
+  ['lecture : décalage d’un rang d’un seul côté', ", ['shift-column', dg(dn)]", ''],
   ['lecture : wrong-digit supprimé', "D.includes(t) ? 'wrong-digit'", "false ? 'wrong-digit'"],
-  ['virgule fausse : code generic', "attempt(comma, String(i), 'comma')", "attempt(comma, String(i), 'generic')"],
-  ['virgule : la position hors bornes (= slots) est acceptée', 'i >= comma.slots', 'i > comma.slots'],
-  ['saisie : un nombre est accepté comme chiffre', "typeof digit !== 'string' || ", ''],
-  ['saisie : la virgule est saisie comme un chiffre', " || cells[idx].kind === 'comma-choice') return { status: 'ignored' };\n      return attempt(cells[idx], digit", ") return { status: 'ignored' };\n      return attempt(cells[idx], digit"],
-  ['saisie : après la fin la saisie n’est pas ignorée', 'if (run.done() || typeof digit', 'if (typeof digit'],
   ['état : un id étranger n’est pas en attente', 'Object.prototype.hasOwnProperty.call(st, id) ? st[id] : null', 'st[id] || null'],
   ['diagnostic : une seule valeur de la liste suffit → toutes', 'alt[k].some(x', 'alt[k].every(x'],
   ['diagnostic : la bonne valeur figure dans alt', 'if (t === expected) continue;', ''],
-  ['le quintal devient unité de départ ou d’arrivée', "const CONV_SKIP = Object.freeze(['q'])", 'const CONV_SKIP = Object.freeze([])'],
   ['repli tiré à tous les coups', 'if (ex && convOk(ex))', 'if (false && convOk(ex))'],
   ['aucun filtre de palier', 'if (ex && convOk(ex))', 'if (ex)'],
   ['un seul essai de génération', 'essai < 50', 'essai < 1'],
@@ -346,12 +421,12 @@ function suite(api, N) {
   const load = text => { const ctx = vm.createContext({}); return vm.runInContext(text + '\n;({ genConv, solveConv, createConvRun, CONV_MSG, convFallback, CONV_UNITS, CONV_LIVEP })', ctx); };
   const vmReal = load(src);
   check('contrôle : conv.js chargé seul (vm) donne les mêmes questions que le harnais', same(vmReal.genConv(3, lcg(5)), T.genConv(3, lcg(5))) && same(vmReal.genConv(1, lcg(9)), T.genConv(1, lcg(9))), '');
-  const base60 = suite(vmReal, 60).fails; // les propriétés statistiques peuvent échouer à 60 tirages sur le vrai moteur : un mutant doit en faire échouer d'autres
+  const base60 = suite(vmReal, 40).fails; // les propriétés statistiques peuvent échouer à 60 tirages sur le vrai moteur : un mutant doit en faire échouer d'autres
   for (const [name, from, to] of mutants) {
     const n = src.split(from).length - 1;
     if (n !== 1) { check('mutant « ' + name + ' » : motif trouvé exactement une fois', false, n + ' occurrences'); continue; }
     let killed = false, how = '';
-    try { const r = suite(load(src.replace(from, to)), 60); how = [...r.fails.keys()].find(k => !base60.has(k)); killed = !!how; } catch (e) { killed = true; how = 'exception : ' + e.message; }
+    try { const r = suite(load(src.replace(from, to)), 40); how = [...r.fails.keys()].find(k => !base60.has(k)); killed = !!how; } catch (e) { killed = true; how = 'exception : ' + e.message; }
     check('mutant tué : ' + name, killed, 'SURVIVANT');
   }
   done();

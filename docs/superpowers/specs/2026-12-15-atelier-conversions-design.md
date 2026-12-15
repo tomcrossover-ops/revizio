@@ -10,7 +10,7 @@ Tom (15/12) : « Un atelier sur les conversions serait cool », **avec le tablea
 
 ## Objectifs
 1. Écran « Atelier de conversions » : une seule progression à paliers (comme une opération du calcul), séries de 5, 4 réussies pour monter.
-2. Le **tableau** : une colonne par unité (km hm dam m dm cm mm ; t q kg hg dag g dg cg mg ; hL daL L dL cL mL) ; on place le nombre de départ, on lit dans l'unité d'arrivée.
+2. Le **tableau** : une colonne par unité (km hm dam m dm cm mm ; t q mag kg hg dag g dg cg mg ; hL daL L dL cL mL) ; on place le nombre de départ, on lit dans l'unité d'arrivée.
 3. Correction par case avec diagnostic nommé ; 2 essais par case ; au second échec la bonne valeur est montrée.
 4. Chaque exercice terminé compte comme une question de quiz (XP, objectif du jour, série).
 5. Corrigé calculé : nombres décimaux traités **en chaîne de chiffres** (jamais en flottants) ; zéro risque de corrigé faux.
@@ -36,7 +36,7 @@ Tom (15/12) : « Un atelier sur les conversions serait cool », **avec le tablea
 - **P5 Aires et volumes** : tableau à 2 colonnes par unité (m² ↔ cm², ha ↔ m², L ↔ dm³, m³ ↔ L). Ex. 3 m² = ? cm².
 
 ### Le tableau (P1–P3, P5)
-Étape 1 « Place le nombre » : chaque chiffre du nombre de départ est tapé dans la colonne qui convient (le chiffre des unités sous l'unité de départ ; la virgule se place à sa droite : on ne la tape pas, elle est montrée *après* l'étape). Case vide acceptée seulement pour une colonne hors du nombre. Étape 2 « Complète avec des zéros » jusqu'à l'unité d'arrivée. Étape 3 « Lis le résultat » : taper le nombre lu dans l'unité d'arrivée, au pavé avec virgule (virgule = touche dédiée). Chaque case est vérifiée dès qu'elle est remplie.
+Étape 1 « Place le nombre » : chaque chiffre du nombre de départ est tapé dans la colonne qui convient (le chiffre des unités sous l'unité de départ ; la virgule se place à sa droite : on ne la tape pas, elle est montrée *après* l'étape). Case vide acceptée seulement pour une colonne hors du nombre. Étape 2 « Complète avec des zéros » jusqu'à l'unité d'arrivée. Étape 3 « Place la virgule » : choisir la frontière entre colonnes à droite de l'unité d'arrivée (toujours, même pour un résultat entier). Étape 4 « Lis le résultat » : taper les chiffres un par un, puis « Terminé » (pas de touche virgule). Un chiffre par colonne : un départ en km, hL ou t n'a qu'un chiffre entier. Chaque case est vérifiée dès qu'elle est remplie.
 Diagnostics (messages nommés, sans donner la valeur) : chiffre dans la mauvaise colonne, décalage d'un rang (unité d'arrivée confondue avec la voisine), zéro oublié, virgule mal placée, nombre lu dans l'unité de départ, sens inversé (multiplié au lieu de diviser), confusion d'unité (m ↔ dm, g ↔ dag).
 
 ### Génération et lisibilité
