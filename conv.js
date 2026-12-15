@@ -27,6 +27,7 @@ const CONV_UNITS = Object.freeze({
 });
 const CONV_FAMILIES = Object.freeze(['length', 'mass', 'capacity']);
 const CONV_SKIP = Object.freeze(['q', 'mag']); // dans le tableau (quintal, myriagramme), mais jamais unité de départ ni d'arrivée
+const CONV_SERIES = 5, CONV_PASS = 4, CONV_MAXP = 5, CONV_MAXR = CONV_SERIES - 1; // séries de 5 (4 réussies pour monter) ; core.js (normConv) en garde des littéraux 5 et 4, vérifiés par tests/t86.js
 const CONV_LIVEP = 3, CONV_MAXCOLS = 7, CONV_MAXDIGITS = 5; // CONV_MAXCOLS : colonnes de placement au plus
 const CONV_PAD = Object.freeze({ left: 1, right: 2 }), CONV_MAXWIN = 8; // colonnes vides ajoutées (au plus) et largeur maximale affichée (8 × 44 px tiennent à 390 px)
 
@@ -259,4 +260,40 @@ function createConvRun(ex) {
     result: () => ({ ok: phase === 'done' && errors.length === 0, errors: errors.map(e => ({ cellId: e.cellId, code: e.code })) })
   };
   return run;
+}
+
+/* ---------- État : paliers et séries (seule section qui lit `db`) ----------
+   db.activity.conv = { p, r, done, m? } : UNE seule progression (pas une famille par clé comme calc/geo) ; absent ou {} = { p: 1, r: [], done: 0 }.
+   Mêmes règles que calcState/calcFinish : série de CONV_SERIES, passage à CONV_PASS, r ≤ CONV_MAXR (normalisé dans migrate, fusionné dans applyBackup via core.js).
+   `m` (maîtrisé) n'existe qu'à p === CONV_MAXP, donc jamais posé au lot 1 (les paliers 4 et 5 n'existent pas : CONV_LIVEP = 3).
+   PLAFOND DU LOT 1 : quand la série du palier courant est réussie et que ce palier est CONV_LIVEP (ou plus), p ne monte pas (il n'y a pas de palier suivant jouable) :
+   series = 'passed' (« palier 3 validé »), r repart à zéro, p reste CONV_LIVEP, l'enfant n'est jamais bloqué sur un palier inexistant. Livrer les paliers 4–5 = changer CONV_LIVEP (le plafond se lève seul).
+   Un p > CONV_LIVEP ne peut venir que d'une sauvegarde d'un lot ultérieur : il est lu tel quel (rien ne se perd) et tous les paliers jouables sont alors des rejeux. */
+function convState() {
+  const c = db.activity && db.activity.conv;
+  if (!c || typeof c !== 'object' || Array.isArray(c)) return { p: 1, r: [], done: 0, mastered: false };
+  const p = Number.isInteger(c.p) ? Math.min(CONV_MAXP, Math.max(1, c.p)) : 1;
+  return { p, r: Array.isArray(c.r) ? c.r.filter(x => x === 0 || x === 1).slice(0, CONV_MAXR) : [], done: Number.isInteger(c.done) && c.done > 0 ? c.done : 0, mastered: p === CONV_MAXP && c.m === true };
+}
+/* Un exercice terminé au palier `p` (ok = réussi sans aucune case fausse). Tout palier 1..CONV_LIVEP est jouable : au-dessus du palier débloqué, c'est un « essai libre ».
+   Retourne { series, p, r } avec p/r après coup ; series : 'continue' | 'passed' | 'failed' ('mastered' n'existe pas au lot 1). */
+function convFinish(p, ok) {
+  if (!Number.isInteger(p) || p < 1 || p > CONV_LIVEP) throw new RangeError('Palier hors 1..' + CONV_LIVEP + ' : ' + p);
+  const cur = convState();
+  ok = !!ok;
+  onQuizAnswered(ok); markActivity(); // XP quizOk si réussi ; l'effort compte pour l'objectif du jour et la série (une seule fois par appel)
+  const next = { p: cur.p, r: cur.r.slice(), done: cur.done + 1 };
+  if (cur.mastered) next.m = true;
+  let series = 'continue';
+  if (p === cur.p) {
+    next.r.push(ok ? 1 : 0);
+    if (next.r.length >= CONV_SERIES) {
+      const good = next.r.reduce((a, b) => a + b, 0);
+      next.r = [];
+      if (good >= CONV_PASS) { series = 'passed'; if (cur.p >= CONV_MAXP) next.m = true; else if (cur.p < CONV_LIVEP) next.p = cur.p + 1; /* sinon : plafond du lot 1, p reste */ } else series = 'failed';
+    }
+  } // palier plus bas (rejeu) ou plus haut (essai libre, p > cur.p) : la série, le palier et `m` ne bougent pas, seul `done` avance
+  db.activity.conv = next;
+  save();
+  return { series, p: next.p, r: next.r.slice() };
 }

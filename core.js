@@ -108,6 +108,7 @@ function migrate(d) {
   Object.keys(A.weeks).forEach(k => { A.weeks[k] = fin(A.weeks[k]); });
   A.calc = normCalc(A.calc); // Atelier de calcul : paliers de maîtrise (voir calc.js, section « état »)
   A.geo = normGeo(A.geo); // Atelier de géométrie : idem (voir geo.js, section « état »)
+  A.conv = normConv(A.conv); // Atelier de conversions : une seule progression (voir conv.js, section « état »)
   d.courses.forEach(c => {
     c.scores = c.scores || []; c.questions = c.questions || []; c.keyPoints = c.keyPoints || [];
     c.skills = c.skills || {}; c.mistakes = c.mistakes || [];
@@ -200,6 +201,11 @@ function mergeCalc(a, b) { return mergeSeries(a, b, ['add', 'sub', 'mul', 'div']
 /* Atelier de géométrie : 4 paliers, au plus 5 résultats en cours (série de 6). */
 function normGeo(g) { return normSeries(g, ['pts', 'dds', 'par', 'bis'], 4, 5 /* = GEO_MAXR de geo.js (chargé après) : tests/t76.js vérifie l'égalité */); }
 function mergeGeo(a, b) { return mergeSeries(a, b, ['pts', 'dds', 'par', 'bis'], 4, 5); }
+/* Atelier de conversions : UNE progression { p, r, done, m? } (objet unique, pas une famille par clé) ; 5 paliers, au plus 4 résultats en cours (série de 5 = CONV_SERIES - 1, vérifié par tests/t86.js).
+   Même règle que les séries, via une clé interne ; une entrée absente, invalide ou vide ({} = « jamais joué ») donne {} : l'état vierge reste {} (idempotent, fusion de deux vierges = {}). */
+function convEmpty(c) { return !c || typeof c !== 'object' || Array.isArray(c) || !Object.keys(c).length; }
+function normConv(c) { return convEmpty(c) ? {} : normSeries({ conv: c }, ['conv'], 5, 4).conv || {}; }
+function mergeConv(a, b) { return mergeSeries({ conv: convEmpty(a) ? undefined : a }, { conv: convEmpty(b) ? undefined : b }, ['conv'], 5, 4).conv || {}; }
 /* ---------- Sauvegarde complète ---------- */
 const BACKUP_SETTINGS = ['name', 'avatar', 'theme', 'schedule', 'profileDone', 'level', 'bonus', 'micro', 'sons', 'packDone', 'reports', 'dailyGoal', 'reminderHour']; // jamais la clé API
 function backupData() {
@@ -239,6 +245,7 @@ function applyBackup(d, mode) {
     Object.keys(B.weeks).forEach(k => { A.weeks[k] = Math.max(fin(A.weeks[k]), fin(B.weeks[k])); });
     A.calc = mergeCalc(A.calc, B.calc); // jamais de régression d'un palier acquis
     A.geo = mergeGeo(A.geo, B.geo);
+    A.conv = mergeConv(A.conv, B.conv);
     A.league.rank = Math.max(fin(A.league.rank), fin(B.league.rank)); A.league.celebrated = [A.league.celebrated, B.league.celebrated].sort().pop(); // la plus récente : une montée déjà fêtée ne l'est pas deux fois
     takeSettings(!db.settings.profileDone && !!inc && !!inc.profileDone);
   }
