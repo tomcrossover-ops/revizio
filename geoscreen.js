@@ -1,7 +1,8 @@
 /* Révizio — Atelier de géométrie : écrans (hub des paliers, question, récapitulatif).
    Dépend de geo.js (genQ, checkQ, geoState, geoFinish, GEO_LIVE, GEO_SERIES, GEO_PASS, GEO_PALIERS), de geofig.js (figSvg, figTouch, FIG_W, figCmp) et de core.js.
    Règles d'écran :
-   - aucun champ éditable (le clavier du téléphone ne s'ouvre jamais) : tout est <button> ou toucher sur la figure ;
+   - aucun champ éditable (le clavier du téléphone ne s'ouvre jamais) : tout est <button> ou toucher sur la figure ; le mode `number` (bis) a un seul
+     « champ » (un bouton, suffixe °), rempli au pavé, au clavier physique ou par collage filtré ;
    - la bonne réponse, l'explication et la solution ne sont écrites qu'à la fin de la question (après le second échec ou une bonne réponse) ;
    - le toucher est écouté sur le SVG et converti par figTouch (jamais e.target) ; un toucher qui ne désigne rien (`miss`) donne un retour visible
      sans consommer d'essai ; une saisie hors repère (`out-of-range`) est une faute de saisie, pas un essai ;
@@ -9,13 +10,21 @@
      de la question et à la sortie de l'écran. */
 'use strict';
 
-const GEO_NAMES = { pts: 'Placer un point', dds: 'Droite, demi-droite, segment' };
-const GEO_SHORT = { pts: 'Points', dds: 'Droites' };
-const GEO_ICO = { pts: '📍', dds: '📏' };
+const GEO_NAMES = { pts: 'Placer un point', dds: 'Droite, demi-droite, segment', par: 'Parallèles, perpendiculaires, sécantes', bis: 'Bissectrice' };
+const GEO_RUN_NAME = { pts: GEO_NAMES.pts, dds: GEO_NAMES.dds, par: 'Parallèles et perpendiculaires', bis: GEO_NAMES.bis }; // titre de la question : plus court (il tient sur une ou deux lignes à 390 px)
+const GEO_SHORT = { pts: 'Points', dds: 'Droites', par: 'Parallèles', bis: 'Bissectrice' };
+const GEO_ICO = { pts: '📍', dds: '📏', par: '🛤️', bis: '✂️' };
 const GEO_PAL = {
   pts: ['Placer un point sur un quadrillage', 'Lire et placer sur un repère de 0 à 10', 'Repère à quatre quadrants', 'Pièges : axes, inversions, points proches'],
-  dds: ['Reconnaître droite, demi-droite, segment', 'Donner la notation de l’objet', 'Demi-droites : origine et appartenance', 'Figure chargée : toucher la bonne demi-droite']
+  dds: ['Reconnaître droite, demi-droite, segment', 'Donner la notation de l’objet', 'Demi-droites : origine et appartenance', 'Figure chargée : toucher la bonne demi-droite'],
+  par: ['Droites horizontales et verticales : parallèle ou perpendiculaire', 'Droites obliques : repérer la parallèle et la perpendiculaire', 'Intersections : point, position relative, droites qui se coupent', 'Raisonner avec les codages ; droites concourantes'],
+  bis: ['Reconnaître la bissectrice grâce au codage', 'Trouver la bissectrice avec les mesures', 'Calculer la moitié d’un angle', 'Réciproque et pièges : angle droit, angle obtus']
 };
+/* messages d'écran propres à un atelier */
+const GEO_SELF = { par: ['droite', 'Choisir une droite', 'Droite précédente', 'Droite suivante', '◀ Droite', 'Droite ▶', 'Choisis d’abord une droite.', 'Rien n’est touché : touche une droite, au plus près de son tracé.'],
+  bis: ['demi-droite', 'Choisir une demi-droite', 'Demi-droite précédente', 'Demi-droite suivante', '◀ Demi-droite', 'Demi-droite ▶', 'Choisis d’abord une demi-droite.', 'Rien n’est touché : touche une demi-droite de l’angle, au plus près de son tracé.'] };
+/* « Tu as recopié un nombre de l'énoncé » : faux quand l'énoncé n'a aucun chiffre (OC bissectrice d'un angle droit : 90 est l'angle droit lui-même) */
+const GEO_NUM_NOPROMPT = 'Tu as redonné la mesure de l’angle droit en entier : on te demande l’angle AOC. Relis la question et ce que fait la bissectrice.';
 const GEO_MARK = { ko: '✗', ok: '✓' };
 const GEO_ARROWS = { left: ['◀', 'Viseur d’un cran vers la gauche'], down: ['▼', 'Viseur d’un cran vers le bas'], up: ['▲', 'Viseur d’un cran vers le haut'], right: ['▶', 'Viseur d’un cran vers la droite'] };
 const GEO_MOVE = { left: [-1, 0], right: [1, 0], up: [0, 1], down: [0, -1] };
@@ -38,10 +47,17 @@ const geoCurrent = () => geoCur ? { fam: geoCur.fam, p: geoCur.p, pinned: geoCur
 function geoStop() { const f = geoOff; geoOff = null; geoCur = null; if (f) f(); }
 window.addEventListener('hashchange', geoStop); // quitter l'écran (changement de route) : écouteur clavier retiré, rien n'est enregistré
 
-/* Sous-titre de la tuile d'accueil : palier des ateliers disponibles déjà commencés (par et bis, lot suivant, sont ignorés). */
+/* Sous-titre de la tuile d'accueil : « Commence ici » tant qu'aucun des 4 ateliers n'est commencé, sinon le palier du moins avancé des 4
+   (un atelier maîtrisé compte pour plus que le palier 4 ; un atelier jamais commencé est au palier 1) ; tout maîtrisé : « Maîtrisé ✔ ». */
 function geoTileSub() {
-  const parts = GEO_LIVE.map(f => { let c; try { c = geoState(f); } catch (e) { return ''; } return (c.p > 1 || c.done > 0 || c.r.length) ? GEO_SHORT[f] + ' P' + c.p : ''; }).filter(Boolean);
-  return parts.length ? parts.join(' · ') : 'Commence ici';
+  let started = false, low = Infinity;
+  for (const f of GEO_LIVE) {
+    let c; try { c = geoState(f); } catch (e) { c = null; }
+    if (!c) { low = Math.min(low, 1); continue; }
+    if (c.p > 1 || c.done > 0 || c.r.length || c.mastered) started = true;
+    low = Math.min(low, c.mastered ? GEO_PALIERS + 1 : c.p);
+  }
+  return !started ? 'Commence ici' : low > GEO_PALIERS ? 'Maîtrisé ✔' : 'Palier ' + low;
 }
 
 /* ---------- Hub ---------- */
@@ -64,7 +80,7 @@ function viewGeo() {
   };
   $app.innerHTML = `
     <h1>Atelier de géométrie</h1>
-    <div class="atl-intro"><span class="empty-art" aria-hidden="true">${mascot('content', 64, { decorative: true })}</span><p class="muted">Place des points, reconnais des droites, des demi-droites et des segments. Réussis ${GEO_PASS} questions sur ${GEO_SERIES} du premier coup pour passer au palier suivant.</p></div>
+    <div class="atl-intro"><span class="empty-art" aria-hidden="true">${mascot('content', 64, { decorative: true })}</span><p class="muted">Place des points, reconnais des droites, des demi-droites et des segments, trouve des parallèles et des perpendiculaires, partage des angles en deux. Réussis ${GEO_PASS} questions sur ${GEO_SERIES} du premier coup pour passer au palier suivant.</p></div>
     ${GEO_LIVE.map(card).join('')}`;
 }
 
@@ -72,7 +88,7 @@ function viewGeo() {
 function viewGeoRun(fam, pArg) {
   geoStop();
   const pinned = pArg === undefined || pArg === null ? undefined : Number(pArg);
-  if (!GEO_LIVE.includes(fam) || (pinned !== undefined && (!Number.isInteger(pinned) || pinned < 1 || pinned > GEO_PALIERS))) { location.replace('#/geo'); return; } // par/bis (lot suivant), palier inconnu : retour au hub
+  if (!GEO_LIVE.includes(fam) || (pinned !== undefined && (!Number.isInteger(pinned) || pinned < 1 || pinned > GEO_PALIERS))) { location.replace('#/geo'); return; } // famille ou palier inconnu : retour au hub
   geoStart(fam, pinned, { n: 0, good: 0 });
 }
 
@@ -80,13 +96,15 @@ function geoStart(fam, pinned, carry, focus) {
   geoStop();
   const st0 = geoState(fam), p = pinned !== undefined ? pinned : st0.p, series = pinned === undefined || p === st0.p, free = p > st0.p; // free : seulement pour le libellé de la pastille
   const q = genQ(fam, p), mode = q.mode;
-  const inst = { fam, p, pinned, series, q, tries: 0, finished: false, cursor: null, sel: [], field: 'x', ent: { x: '', y: '' }, t0: Date.now(),
+  const inst = { fam, p, pinned, series, q, tries: 0, finished: false, cursor: null, sel: [], field: 'x', ent: { x: '', y: '', n: '' }, t0: Date.now(),
     tried: new Set(), wrong: new Set(), revealed: false, msg: '', root: null, n: carry.n, good: carry.good };
   const order = mode === 'choose' ? (window.REVIZIO_NOSHUFFLE ? q.choices.slice() : shuffle(q.choices)) : [];
-  const objIds = q.fig.objs.map(o => o.id).sort(figCmp);
+  const objIds = (q.fig.angles ? q.fig.angles[0].rays : q.fig.objs).map(o => o.id).sort(figCmp); // bis : les objets sont les demi-droites de l'angle
   const chip = series ? 'Question ' + (st0.r.length + 1) + ' / ' + GEO_SERIES : (free ? 'Essai libre' : 'Rejeu') + ' · ' + (carry.n + 1) + ' / ' + GEO_SERIES;
   const key = (k, txt, extra) => `<button type="button" class="key gkey${extra ? ' ' + extra : ''}" data-k="${k}"${k === 'minus' ? ' aria-label="Signe moins"' : k === 'back' ? ' aria-label="Effacer"' : ''}>${txt}</button>`;
+  const fldNum = () => `<button type="button" class="gfld gnum-fld" data-f="n" aria-label="Mesure en degrés, vide"><span class="v"></span><span class="sfx" aria-hidden="true">°</span></button>`;
   const fld = (f, lab, name) => `<button type="button" class="gfld" data-f="${f}" aria-pressed="false" aria-label="${esc(name)}"><span class="lab" aria-hidden="true">${lab}</span><span class="v"></span></button>`;
+  const SELF = GEO_SELF[fam] || ['trait', 'Choisir un trait', 'Trait précédent', 'Trait suivant', '◀ Trait', 'Trait ▶', 'Choisis d’abord un trait.', 'Rien n’est touché : touche un trait de la figure, au plus près de son tracé.'];
   let ctl = '';
   if (mode === 'tap-point') {
     ctl = `<div class="gcur" id="gcur"></div><div class="gdpad" role="group" aria-label="Déplacer le viseur">${['left', 'down', 'up', 'right'].map(d => `<button type="button" class="garrow" data-d="${d}" aria-label="${GEO_ARROWS[d][1]}"><span aria-hidden="true">${GEO_ARROWS[d][0]}</span></button>`).join('')}</div>`;
@@ -94,14 +112,18 @@ function geoStart(fam, pinned, carry, focus) {
     const keys = '123456789'.split('').map(d => key(d, d)).join('') + key('minus', '−', 'sign') + key('0', '0') + key('back', '⌫', 'back ghost');
     ctl = `<div class="gflds" role="group" aria-label="Coordonnées du point"><span class="gsep" aria-hidden="true">(</span>${fld('x', 'x', 'Abscisse')}<span class="gsep" aria-hidden="true">;</span>${fld('y', 'y', 'Ordonnée')}<span class="gsep" aria-hidden="true">)</span></div>
       <div class="pad gpad" role="group" aria-label="Pavé numérique">${keys}</div>`;
+  } else if (mode === 'number') {
+    const keys = '1234567890'.split('').map(d => key(d, d)).join('') + key('back', '⌫', 'back ghost');
+    ctl = `<div class="gflds gnum" role="group" aria-label="Mesure de l’angle">${fldNum()}</div>
+      <div class="pad gpad" role="group" aria-label="Pavé numérique">${keys}</div>`;
   } else if (mode === 'choose') {
     ctl = `<div class="gchoices" role="group" aria-label="Réponses possibles">${order.map(c => `<button type="button" class="gchoice" data-id="${esc(c.id)}" aria-label="${esc(geoSpeak(c.label))}"><span class="gl">${esc(c.label)}</span><span class="mk" aria-hidden="true"></span></button>`).join('')}</div>`;
   } else if (mode === 'tap-object') {
-    ctl = `<div class="gobjs" role="group" aria-label="Choisir un trait"><button type="button" class="gobjnav gbtn ghost" data-d="-1" aria-label="Trait précédent">◀ Trait</button><button type="button" class="gobjnav gbtn ghost" data-d="1" aria-label="Trait suivant">Trait ▶</button></div>`;
+    ctl = `<div class="gobjs" role="group" aria-label="${esc(SELF[1])}"><button type="button" class="gobjnav gbtn ghost" data-d="-1" aria-label="${esc(SELF[2])}">${esc(SELF[4])}</button><button type="button" class="gobjnav gbtn ghost" data-d="1" aria-label="${esc(SELF[3])}">${esc(SELF[5])}</button></div>`;
   }
   $app.innerHTML = `
     <div class="atelier-run geo-run" id="grun">
-      <div class="qtop"><button type="button" class="ghost quit" aria-label="Quitter" data-quit="#/geo" data-msg="Quitter ? Cette question ne sera pas comptée.">✕</button><h1 class="atl-title">${esc(GEO_NAMES[fam])} · palier ${p}</h1><span class="chip atl-series">${esc(chip)}</span></div>
+      <div class="qtop"><button type="button" class="ghost quit" aria-label="Quitter" data-quit="#/geo" data-msg="Quitter ? Cette question ne sera pas comptée.">✕</button><h1 class="atl-title">${esc(GEO_RUN_NAME[fam])} · palier ${p}</h1><span class="chip atl-series">${esc(chip)}</span></div>
       <div class="sr" id="glive" role="status" aria-live="polite"></div>
       <p class="stmt" id="gprompt" tabindex="-1">${esc(q.prompt)}</p>
       <div class="gfigwrap" id="gfigwrap"></div>
@@ -117,21 +139,29 @@ function geoStart(fam, pinned, carry, focus) {
     if (mode === 'tap-point') return inst.cursor ? { x: inst.cursor.x, y: inst.cursor.y } : null;
     if (mode === 'pair') { const x = geoParse(inst.ent.x), y = geoParse(inst.ent.y); return x === null || y === null ? null : { x, y }; }
     if (mode === 'tap-object') return inst.sel.length === 1 ? inst.sel[0] : null;
+    if (mode === 'number') { const t = inst.ent.n.trim().replace('−', '-').replace(',', '.'); return t === '' ? null : /\.$/.test(t) ? NaN : Number(t); } // toujours un nombre pour le moteur (NaN pour « - » ou « 1. » : faute de saisie, jamais une chaîne ni null)
     return null;
   };
-  const ready = () => respOf() !== null;
+  const ready = () => mode === 'number' || respOf() !== null; // number : Valider reste actif, un champ vide donne un message (un bouton grisé n'explique rien)
+  /* nom de la droite ou de la demi-droite choisie (par, bis) : annoncé à la sélection, jamais une relation */
+  const selMsg = id => {
+    if (fam === 'bis') { const r = q.fig.angles[0].rays.find(x => x.id === id); return r ? 'Demi-droite [O' + r.label + ') choisie.' : ''; }
+    if (fam === 'par') { const o = q.fig.objs.find(x => x.id === id); return o ? (o.tag ? 'Droite ' + o.tag + ' choisie.' : 'Droite choisie.') : ''; }
+    return '';
+  };
 
   /* ---- affichage ---- */
   const sync = () => {
     if (geoCur !== inst) return;
     const ui = { width: FIG_W, sel: inst.sel };
-    if (mode === 'tap-point' && !inst.finished) { ui.cursor = inst.cursor; ui.cursorLabel = p === 1; } // palier 1 : coordonnées du viseur affichées (aide d'apprentissage) ; paliers 2 à 4 : à lire sur les axes
+    if (mode === 'tap-point' && !inst.finished) { ui.cursor = inst.cursor; ui.cursorLabel = fam === 'pts' && p === 1; } // pts palier 1 : coordonnées du viseur affichées (aide d'apprentissage) ; pts 2 à 4 : à lire sur les axes ; par : jamais (repère sans nombres)
     if (inst.finished && inst.revealed) { ui.reveal = q.sol; ui.sel = []; }
     $('#gfigwrap').innerHTML = figSvg(q.fig, ui);
     const mg = $('#gmsg'); if (mg && !inst.finished) mg.textContent = inst.msg;
     const ok = $('#gok'); if (ok) ok.disabled = !ready();
-    const cu = $('#gcur'); if (cu) cu.textContent = inst.cursor ? (p === 1 ? 'Viseur en ' + geoPt(inst.cursor.x, inst.cursor.y) + '. Ajuste, puis valide.' : 'Viseur placé. Lis ses coordonnées sur les axes, puis valide.') : 'Touche la figure pour placer le viseur.';
-    inst.root.querySelectorAll('.gfld').forEach(b => {
+    const cu = $('#gcur'); if (cu) cu.textContent = inst.cursor ? (fam === 'par' ? 'Viseur placé. Ajuste-le si besoin, puis valide.' : p === 1 ? 'Viseur en ' + geoPt(inst.cursor.x, inst.cursor.y) + '. Ajuste, puis valide.' : 'Viseur placé. Lis ses coordonnées sur les axes, puis valide.') : 'Touche la figure pour placer le viseur.';
+    const nf = $('.gnum-fld'); if (nf) { const v = inst.ent.n; nf.querySelector('.v').textContent = v; nf.setAttribute('aria-label', 'Mesure en degrés' + (v ? ' : ' + v : ', vide')); }
+    inst.root.querySelectorAll('.gfld:not(.gnum-fld)').forEach(b => {
       const f = b.dataset.f, on = inst.field === f, v = inst.ent[f];
       b.querySelector('.v').textContent = v; b.setAttribute('aria-pressed', String(on)); b.classList.toggle('on', on);
       b.setAttribute('aria-label', (f === 'x' ? 'Abscisse' : 'Ordonnée') + (v ? ' : ' + v : ', vide') + (on ? ', champ actif' : ''));
@@ -193,12 +223,13 @@ function geoStart(fam, pinned, carry, focus) {
     if (inst.tried.has(k)) { inst.msg = 'Tu as déjà essayé cette réponse : change-la avant de valider.'; sync(); return; }
     let r;
     try { r = checkQ(q, resp); } catch (e) { inst.msg = 'Cette réponse ne peut pas être vérifiée ici.'; sync(); return; }
-    if (r.code === 'out-of-range') { inst.msg = r.msg; sync(); return; } // faute de saisie : aucun essai consommé
+    if (r.code === 'out-of-range') { inst.msg = r.msg; sync(); return; } // faute de saisie : aucun essai consommé (hors repère, ou angle hors 0..360 / non entier)
+    if (r.code === 'num-same' && !/\d/.test(q.prompt)) r = { ok: false, code: r.code, msg: GEO_NUM_NOPROMPT };
     inst.tries++; inst.tried.add(k);
     if (r.ok) { end(inst.tries === 1); return; }
     if (inst.tries >= 2) { inst.revealed = true; end(false); return; }
     if (mode === 'choose') inst.wrong.add(resp);
-    inst.msg = (mode === 'tap-point' && p > 1 ? 'Tu as validé ' + geoPt(resp.x, resp.y) + '. ' : '') + r.msg + ' Essaie encore.'; // palier 2+ : ses coordonnées n'apparaissent qu'après la validation
+    inst.msg = (fam === 'pts' && mode === 'tap-point' && p > 1 ? 'Tu as validé ' + geoPt(resp.x, resp.y) + '. ' : '') + r.msg + ' Essaie encore.'; // palier 2+ : ses coordonnées n'apparaissent qu'après la validation
     sync();
   };
 
@@ -220,17 +251,35 @@ function geoStart(fam, pinned, carry, focus) {
     else return;
     inst.ent[f] = s; inst.msg = ''; sync();
   };
+  const typeNum = k => { // champ de mesure : chiffres, un signe « − » en tête, un seul séparateur décimal ; 8 caractères au plus (jamais une chaîne énorme)
+    if (!live() || mode !== 'number') return;
+    let s = inst.ent.n;
+    if (/^\d$/.test(k)) { if (s.length >= 8) return; s += k; }
+    else if (k === 'minus') { if (s !== '') return; s = '−'; }
+    else if (k === 'dot') { if (s.length >= 8 || /[.,]/.test(s) || !/\d$/.test(s)) return; s += ','; }
+    else if (k === 'back') s = s.slice(0, -1);
+    else return;
+    inst.ent.n = s; inst.msg = ''; sync();
+  };
+  const onPaste = e => { // collage : seulement un nombre écrit en chiffres (pas de 0x10, 1e2, Infinity) ; la validation dit si c'est un angle possible
+    if (!live() || mode !== 'number') return;
+    e.preventDefault();
+    const t = String(((e.clipboardData || window.clipboardData || { getData: () => '' }).getData('text')) || '').trim();
+    if (!/^[-−]?\d{1,6}([.,]\d{1,6})?$/.test(t)) { inst.msg = 'Colle seulement un nombre écrit avec des chiffres.'; sync(); return; }
+    inst.ent.n = t.replace('-', '−').replace('.', ','); inst.msg = ''; sync();
+  };
   const setField = f => { if (!live() || mode !== 'pair') return; inst.field = f; inst.msg = ''; sync(); };
   const cycle = d => {
     if (!live() || mode !== 'tap-object' || !objIds.length) return;
     const i = inst.sel.length ? objIds.indexOf(inst.sel[inst.sel.length - 1]) : (d > 0 ? -1 : 0);
     const id = objIds[(i + d + objIds.length) % objIds.length];
-    inst.sel = [id]; inst.msg = ''; sync();
+    inst.sel = [id]; inst.msg = selMsg(id); sync();
   };
   const validate = () => {
     if (!live()) return;
-    if (!ready()) { inst.msg = mode === 'pair' ? 'Écris l’abscisse et l’ordonnée avant de valider.' : mode === 'tap-point' ? 'Place d’abord le viseur.' : 'Choisis d’abord un trait.'; sync(); return; }
-    submit(respOf());
+    const r = respOf();
+    if (r === null) { inst.msg = mode === 'pair' ? 'Écris l’abscisse et l’ordonnée avant de valider.' : mode === 'number' ? 'Écris un nombre avant de valider.' : mode === 'tap-point' ? 'Place d’abord le viseur.' : SELF[6]; sync(); return; }
+    submit(r);
   };
 
   /* toucher sur la figure : jamais e.target, toujours figTouch */
@@ -242,9 +291,9 @@ function geoStart(fam, pinned, carry, focus) {
       if (t.gx === undefined) { inst.msg = 'Touche à l’intérieur du repère : le viseur se place sur l’intersection la plus proche.'; sync(); return; }
       inst.cursor = { x: t.gx, y: t.gy }; inst.msg = ''; sync(); return;
     }
-    if (t.obj === undefined) { inst.msg = 'Rien n’est touché : touche un trait de la figure, au plus près de son tracé.'; sync(); return; }
+    if (t.obj === undefined) { inst.msg = SELF[7]; sync(); return; } // par : gx/gy sont ignorés (seul tap-point s'en sert)
     inst.sel = [t.obj];
-    inst.msg = ''; sync();
+    inst.msg = selMsg(t.obj); sync();
   });
   inst.root.addEventListener('click', e => {
     if (geoCur !== inst) return; // question périmée (déjà quittée ou remplacée)
@@ -254,7 +303,8 @@ function geoStart(fam, pinned, carry, focus) {
     if (!live()) return;
     if (b.id === 'gok') validate();
     else if (b.classList.contains('garrow')) move(b.dataset.d);
-    else if (b.classList.contains('gkey')) typeKey(b.dataset.k);
+    else if (b.classList.contains('gkey')) { if (mode === 'number') typeNum(b.dataset.k); else typeKey(b.dataset.k); }
+    else if (b.classList.contains('gnum-fld')) { /* champ unique : rien à choisir */ }
     else if (b.classList.contains('gfld')) setField(b.dataset.f);
     else if (b.classList.contains('gobjnav')) cycle(Number(b.dataset.d));
     else if (b.classList.contains('gchoice')) submit(b.dataset.id);
@@ -268,6 +318,13 @@ function geoStart(fam, pinned, carry, focus) {
     const native = !!(t && t.closest && t.closest('a, #gok, #gnext, #gagain, .quit, .gchoice')), k = e.key;
     if (mode === 'tap-point' && GEO_KEYMOVE[k]) { e.preventDefault(); move(GEO_KEYMOVE[k]); return; }
     if (mode === 'tap-object' && GEO_KEYMOVE[k]) { e.preventDefault(); cycle(k === 'ArrowRight' || k === 'ArrowDown' ? 1 : -1); return; }
+    if (mode === 'number') {
+      if (e.repeat && k !== 'Backspace') return;
+      if (/^\d$/.test(k)) { e.preventDefault(); typeNum(k); return; }
+      if (k === '-' || k === '−') { e.preventDefault(); typeNum('minus'); return; }
+      if (k === ',' || k === '.') { e.preventDefault(); typeNum('dot'); return; }
+      if (k === 'Backspace') { e.preventDefault(); typeNum('back'); return; }
+    }
     if (mode === 'pair') {
       if (e.repeat && k !== 'Backspace') return;
       if (/^\d$/.test(k)) { e.preventDefault(); typeKey(k); return; }
@@ -282,7 +339,8 @@ function geoStart(fam, pinned, carry, focus) {
     }
   };
   document.addEventListener('keydown', onKey);
-  geoOff = () => document.removeEventListener('keydown', onKey);
+  if (mode === 'number') document.addEventListener('paste', onPaste);
+  geoOff = () => { document.removeEventListener('keydown', onKey); document.removeEventListener('paste', onPaste); };
   sync();
   if (focus) { const f = $('#gprompt'); if (f && f.focus) f.focus({ preventScroll: true }); } // nouvelle question : la consigne est lue, puis Tab mène aux contrôles
 }

@@ -73,12 +73,12 @@ const css = rd('styles.css');
   /* ---------- hub et routes ---------- */
   await h.go('#/geo');
   let cards = h.$$('#app .geo-card');
-  check('hub : deux cartes seulement (pts, dds), dans l\'ordre', J(cards.map(c => c.dataset.fam)) === '["pts","dds"]', J(cards.map(c => c.dataset.fam)));
+  check('hub : quatre cartes (pts, dds, par, bis), dans l\'ordre', J(cards.map(c => c.dataset.fam)) === '["pts","dds","par","bis"]', J(cards.map(c => c.dataset.fam)));
   check('hub : noms français et titre', /Placer un point/.test(cards[0].textContent) && /Droite, demi-droite, segment/.test(cards[1].textContent) && /Atelier de géométrie/.test(h.$('#app h1').textContent));
   check('hub : palier 1 sur 4, série 0 / 6', cards.every(c => /Palier 1 sur 4/.test(c.textContent) && /0 \/ 6/.test(c.textContent)), cards[0].textContent);
   check('hub : lien Commencer vers chaque atelier', cards.every(c => { const a = c.querySelector('a[href="#/geo/' + c.dataset.fam + '"]'); return a && /Commencer/.test(a.textContent); }));
   check('hub : tous les paliers 1..4 sont des liens, rien de verrouillé', cards.every(c => [1, 2, 3, 4].every(i => !!c.querySelector('a[href="#/geo/' + c.dataset.fam + '/' + i + '"]')) && !c.querySelector('.lock') && !/verrouill/i.test(c.textContent)));
-  check('hub : par et bis jamais affichés', !/par\b|bis\b/.test(h.$$('#app [data-fam]').map(c => c.dataset.fam).join(' ')) && !h.$('#app a[href^="#/geo/par"]') && !h.$('#app a[href^="#/geo/bis"]'));
+  check('hub : par et bis affichés avec leurs liens (Commencer et paliers 1..4)', ['par', 'bis'].every(f => !!h.$('#app a[href="#/geo/' + f + '"]') && [1, 2, 3, 4].every(i => !!h.$('#app a[href="#/geo/' + f + '/' + i + '"]'))));
   check('hub : pas de mode concentré (menu visible)', !h.w.document.body.classList.contains('focus'));
   check('hub : zone Réviser active dans la barre', h.$('nav a.active') && h.$('nav a.active').dataset.nav === 'revise');
   T.db.activity.geo = { pts: { p: 2, r: [1, 0], done: 7 }, dds: { p: 4, m: true, r: [], done: 40 }, par: { p: 3, r: [], done: 5 } };
@@ -89,13 +89,13 @@ const css = rd('styles.css');
     check('hub : paliers 3 et 4 = « essai libre » (liens, aria-label explicite) ; 1 = rejeu', [3, 4].every(n => a(n).classList.contains('free') && new RegExp('^P' + n + ', essayer le palier ' + n + ' \\(pas encore débloqué : essai libre, ta progression n’est pas modifiée\\)').test(lab(n))) && !a(2).classList.contains('free') && /^P1 Maîtrisé ✔, rejouer le palier 1/.test(lab(1)), lab(3));
     check('hub : le nom accessible d\'un palier commence par son texte visible (WCAG 2.5.3)', [1, 2, 3, 4].every(n => lab(n).indexOf(a(n).textContent.replace(/\s+/g, ' ').trim()) === 0), lab(1) + ' / ' + a(1).textContent); }
   check('hub : atelier maîtrisé', /Maîtrisé/.test(cards[1].querySelector('.chip').textContent) && (cards[1].textContent.match(/Maîtrisé ✔/g) || []).length >= 4, cards[1].textContent);
-  check('hub : la progression de par (lot 2) n\'est ni affichée ni modifiée', !/Palier 3/.test(h.$('#app').textContent) && T.geoState('par').p === 3);
+  check('hub : la progression de par est affichée (palier 3 sur 4) et n\'est pas modifiée', /Palier 3 sur 4/.test(cards[2].textContent) && T.geoState('par').p === 3 && T.geoState('par').done === 5);
   for (const hash of ['#/geo/par', '#/geo/bis', '#/geo/par/2', '#/geo/bis/1']) {
     await h.go(hash); await h.wait(40);
-    check('route ' + hash + ' → hub', h.w.location.hash === '#/geo' && h.$$('#app .geo-card').length === 2 && !cur(h), h.w.location.hash);
+    check('route ' + hash + ' : écran de question jouable (plus de redirection vers le hub)', h.w.location.hash === hash && h.$$('#app .geo-card').length === 0 && !!cur(h) && cur(h).fam === hash.split('/')[2], h.w.location.hash);
   }
   await h.go('#/geo/pts/9'); await h.wait(40);
-  check('route palier hors 1..4 → hub', h.w.location.hash === '#/geo' && h.$$('#app .geo-card').length === 2, h.w.location.hash);
+  check('route palier hors 1..4 → hub', h.w.location.hash === '#/geo' && h.$$('#app .geo-card').length === 4, h.w.location.hash);
   await h.go('#/geo/pts/0'); await h.wait(40);
   check('route palier 0 → hub', h.w.location.hash === '#/geo');
   noErr(h, 'hub');
@@ -106,10 +106,10 @@ const css = rd('styles.css');
   check('accueil : tuile « 📐 Atelier de géométrie » vers #/geo', !!tile(h) && /📐/.test(tile(h).textContent) && /Atelier de géométrie/.test(tile(h).textContent), h.$('#app').textContent.slice(0, 200));
   check('accueil : sous-titre « Commence ici » sans activité', /Commence ici/.test(tile(h).textContent) && h.$('#app a[href="#/calcul"]'));
   check('accueil : la tuile du calcul reste en place', !!h.$('#app a.atelier-tile[href="#/calcul"]'));
-  h = await mk(base({ activity: { days: [], geo: { par: { p: 3, r: [], done: 4 }, bis: { p: 2, r: [1], done: 2 }, pts: { p: 2, r: [], done: 6 } } } })); await h.go('#/');
-  check('accueil : sous-titre = ateliers disponibles seulement (P2 de pts, rien de par/bis)', /P2/.test(tile(h).textContent) && !/P3/.test(tile(h).textContent) && h.t.geoTileSub().indexOf('P3') < 0 && h.t.geoTileSub().indexOf('Droite') < 0, h.t.geoTileSub());
+  h = await mk(base({ activity: { days: [], geo: { par: { p: 3, r: [], done: 4 }, bis: { p: 2, r: [1], done: 2 }, pts: { p: 2, r: [], done: 6 }, dds: { p: 3, r: [], done: 9 } } } })); await h.go('#/');
+  check('accueil : sous-titre = palier du moins avancé des 4 ateliers (par P3, bis P2, pts P2, dds P3 → Palier 2)', /Palier 2/.test(tile(h).textContent) && h.t.geoTileSub() === 'Palier 2', h.t.geoTileSub());
   h = await mk(base({ activity: { days: [], geo: { par: { p: 3, r: [1], done: 4 }, bis: { p: 4, m: true, r: [], done: 40 } } } })); await h.go('#/');
-  check('accueil : seuls par/bis commencés → « Commence ici »', /Commence ici/.test(tile(h).textContent), h.t.geoTileSub());
+  check('accueil : seuls par/bis commencés → ils comptent désormais (Palier 1, pas « Commence ici »)', /Palier 1/.test(tile(h).textContent) && !/Commence ici/.test(tile(h).textContent), h.t.geoTileSub());
   h = await mk(base({ activity: { days: [], geo: [] } })); await h.go('#/');
   check('accueil : geo mal formé → « Commence ici », sans erreur', /Commence ici/.test(tile(h).textContent) && h.errors.length === 0, h.errors.join('|'));
   h = await mk(); await h.go('#/revise');

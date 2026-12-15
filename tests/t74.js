@@ -166,7 +166,7 @@ function suite(api) {
   /* ---- harnais ---- */
   const names = ['genQ', 'checkQ', 'figCheck', 'GEO_MSG', 'GEO_FAMS', 'GEO_LIVE', 'GEO_PALIERS', 'GEO_SERIES', 'GEO_PASS', 'GEO_FALLBACK', 'geoFallback'];
   check('harnais : genQ, checkQ, figCheck, GEO_* exposés', names.every(k => T[k] !== undefined), names.filter(k => T[k] === undefined).join());
-  check('constantes GEO_*', same(T.GEO_FAMS, ['pts', 'dds', 'par', 'bis']) && same(T.GEO_LIVE, ['pts', 'dds']) && T.GEO_PALIERS === 4 && T.GEO_SERIES === 6 && T.GEO_PASS === 5, JSON.stringify([T.GEO_FAMS, T.GEO_LIVE, T.GEO_PALIERS, T.GEO_SERIES, T.GEO_PASS]));
+  check('constantes GEO_*', same(T.GEO_FAMS, ['pts', 'dds', 'par', 'bis']) && same(T.GEO_LIVE, ['pts', 'dds', 'par', 'bis']) && T.GEO_PALIERS === 4 && T.GEO_SERIES === 6 && T.GEO_PASS === 5, JSON.stringify([T.GEO_FAMS, T.GEO_LIVE, T.GEO_PALIERS, T.GEO_SERIES, T.GEO_PASS]));
 
   /* ---- batterie sur le vrai moteur ---- */
   let real;

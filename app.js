@@ -9,7 +9,7 @@ const routes = [
   [/^\/calcul$/, viewAtelier],
   [/^\/calcul\/(add|sub|mul|div)(?:\/(\d))?$/, (op, p) => viewAtelierRun(op, p === undefined ? undefined : +p)],
   [/^\/geo$/, viewGeo],
-  [/^\/geo\/(pts|dds|par|bis)(?:\/(\d))?$/, (fam, p) => viewGeoRun(fam, p === undefined ? undefined : +p)], // par et bis (lot suivant) : viewGeoRun renvoie au hub
+  [/^\/geo\/(pts|dds|par|bis)(?:\/(\d))?$/, (fam, p) => viewGeoRun(fam, p === undefined ? undefined : +p)],
   [/^\/progress$/, viewProgress],
   [/^\/new(?:\?(.*))?$/, viewGenerate],
   [/^\/profile$/, viewProfile],
@@ -39,7 +39,7 @@ function route() {
   const path = location.hash.replace(/^#/, '') || '/';
   const area = /^\/(courses|new|import|course\/)/.test(path) ? 'courses' : /^\/(revise|library|card\/|subject\/|pack\/|review|daily|path\/|calcul|geo)/.test(path) ? 'revise' : path === '/progress' ? 'progress' : path === '/settings' || path === '/profile' ? 'settings' : 'home';
   syncAiUi();
-  document.body.classList.toggle('focus', /^\/(quiz\/|train\/|daily\/run$|daily\/quiz$|calcul\/(add|sub|mul|div)|geo\/(pts|dds))/.test(path)); // pendant un exercice : pas de menu, un bouton Quitter
+  document.body.classList.toggle('focus', /^\/(quiz\/|train\/|daily\/run$|daily\/quiz$|calcul\/(add|sub|mul|div)|geo\/(pts|dds|par|bis))/.test(path)); // pendant un exercice : pas de menu, un bouton Quitter
   if ((path.startsWith('/new') || path === '/import') && !hasAI()) { location.hash = '#/'; return; } // pages de création : réservées à l'IA
   document.querySelectorAll('nav a').forEach(a => { const on = a.dataset.nav === area; a.classList.toggle('active', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
   for (const [re, fn] of routes) {
