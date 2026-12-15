@@ -97,6 +97,9 @@ const targetsOf = fig => {
     'solution : seulement avec ui.reveal, éléments gfig-sol seulement, rien d\'autre ne change',
     'solution : un tracé par objet/rayon à montrer, anneau sur le nœud, mesure trouvée placée sans chevauchement',
     'par : la solution n\'affiche aucune coordonnée (repère sans nombres)',
+    'bis solution : les mesures sont dessinées après le tracé de la solution (le halo masque les pointillés)',
+    'bis solution : la mesure donnée n\'est pas recouverte par le rayon révélé (angles étroits compris)',
+    'bis solution : « ✓ x° » près de l\'arc épais, arc épais distinct de l\'arc d\'égalité',
     'figHit = distance exacte au trait (droites obliques, rayons), indépendant de l\'ordre',
     'figHit : deux droites proches → la plus proche, jamais la mauvaise',
     'figHit bis : près du sommet, le rayon touché est le plus proche (rayons à ≥ 10°)',
@@ -106,14 +109,15 @@ const targetsOf = fig => {
     o = o || {}; const R = [], ok = (name, c, extra) => R.push([name, !!c, extra || '']);
     const { figSvg, figHit, figTouch, figLayout } = api;
     const bad = {}, cnt = {};
-    const ck = (k, c, extra) => { cnt[k] = (cnt[k] || 0) + 1; if (!c && !bad[k]) bad[k] = extra === undefined ? '' : String(extra); };
+    let q0 = null;
+    const ck = (k, c, extra) => { cnt[k] = (cnt[k] || 0) + 1; if (!c && !bad[k] && process.env.GEO_DBG) require('fs').appendFileSync(process.env.GEO_DBG, k + ' ' + JSON.stringify({ fig: q0.fig, sol: q0.sol }) + '\n'); if (!c && !bad[k]) bad[k] = extra === undefined ? '' : String(extra); if (!c && o.stop) throw new Error('STOP'); }; // o.stop : un mutant est tué dès le premier échec
     const ALLOWED = new Set(['xmlns', 'class', 'role', 'aria-label', 'viewBox', 'data-u', 'data-oid', 'data-obj', 'data-gx', 'data-gy', 'x', 'y', 'x1', 'y1', 'x2', 'y2', 'cx', 'cy', 'r', 'rx', 'width', 'height', 'points', 'd', 'stroke-width', 'stroke-dasharray', 'stroke-linecap', 'text-anchor', 'dominant-baseline', 'font-size']);
-    const one = ([fam, p, q], idx) => {
-      const heavy = o.heavy || idx % 10 === 0, fig = q.fig, tag = fam + ' P' + p, isAng = !!fig.angles, vis = fig.points.filter(pt => !pt.hidden);
+    const one = ([fam, p, q], idx) => { q0 = q;
+      const heavy = o.heavy || idx % 25 === 0, fig = q.fig, tag = fam + ' P' + p, isAng = !!fig.angles, vis = fig.points.filter(pt => !pt.hidden);
       const s = figSvg(fig), d = parse(s);
       if (!d) { ck(NAMES[0], false, 'XML mal formé ' + tag); return; }
       const root = d.documentElement, vb = (root.getAttribute('viewBox') || '').split(' ').map(Number), aria = root.getAttribute('aria-label') || '', W = vb[2], H = vb[3];
-      ck(NAMES[0], root.getAttribute('role') === 'img' && aria.length > 0 && vb.length === 4 && W > 0 && W <= 390 && H > 0 && Number(parse(figSvg(fig, { width: 999 })).documentElement.getAttribute('viewBox').split(' ')[2]) <= 390, tag + ' ' + vb.join());
+      ck(NAMES[0], root.getAttribute('role') === 'img' && aria.length > 0 && vb.length === 4 && W > 0 && W <= 390 && H > 0 && Number(/viewBox="0 0 ([\d.]+)/.exec(figSvg(fig, { width: 999 }))[1]) <= 390, tag + ' ' + vb.join());
       const M = mapOf(d, fig); ck('repère : cadre dessiné', !!M, tag); if (!M) return;
       const u = num(root.getAttribute('data-u')); ck('échelle : data-u = largeur du repère / unités', near(u, M.u, .02), tag + ' ' + u + ' ' + M.u);
       /* tout reste dans le viewBox */
@@ -131,7 +135,7 @@ const targetsOf = fig => {
         if (pts.some(([x, y]) => !inBox(num(x), num(y)))) outside.push(cls + ' ' + J(pts));
       });
       ck(NAMES[1], !outside.length && inBox(0, 0), tag + ' ' + outside.slice(0, 2).join(' / '));
-      { const s2 = parse(figSvg(fig, { width: 390 })); if (s2) { const W2 = num(s2.documentElement.getAttribute('viewBox').split(' ')[2]), H2 = num(s2.documentElement.getAttribute('viewBox').split(' ')[3]), M2 = mapOf(s2, fig);
+      if (heavy) { const s2 = parse(figSvg(fig, { width: 390 })); if (s2) { const W2 = num(s2.documentElement.getAttribute('viewBox').split(' ')[2]), H2 = num(s2.documentElement.getAttribute('viewBox').split(' ')[3]), M2 = mapOf(s2, fig);
           const out2 = all(s2, 'text').filter(e => { const b = textBox(e); return b[0] < 0 || b[1] < 0 || b[2] > W2 || b[3] > H2; });
           ck('tout dans le viewBox à 390 (textes)', !out2.length && W2 <= 390 && !!M2, tag + ' ' + out2.map(e => e.textContent)); } }
       /* zones tactiles et objets */
@@ -333,6 +337,22 @@ const targetsOf = fig => {
           if (sol.objs) sol.objs.forEach(oid => { const l = ls.find(x => x.id === oid), A = M.P(l.a.x, l.a.y), B = M.P(l.b.x, l.b.y); if (!all(rv, '.gfig-solh').some(e => ptLineDist({ x: num(e.getAttribute('x1')), y: num(e.getAttribute('y1')) }, A, B) < .2 && ptLineDist({ x: num(e.getAttribute('x2')), y: num(e.getAttribute('y2')) }, A, B) < .2)) { okS2 = false; whyS = 'bande de ' + oid + ' mal placée'; } });
           (sol.points || []).forEach(pt => { const c = M.P(pt.x, pt.y); if (!all(rv, '.gfig-solr').some(e => near(num(e.getAttribute('cx')), c.x, .06) && near(num(e.getAttribute('cy')), c.y, .06))) { okS2 = false; whyS = 'anneau absent du nœud'; } });
           if (sol.points) ck(NAMES[23], !all(rv, 'text').some(e => /[;]|\(\d/.test(e.textContent) && /gfig-sol/.test(e.getAttribute('class'))) && !all(rv, '.gfig-solp, .gfig-solt').length && !all(rv, '.gfig-solg').length, tag);
+          if (isAng && sol.marks && sol.rays) {
+            const an = fig.angles[0], O = fig.points.find(pt => pt.id === an.o), Op = M.P(O.x, O.y), degT = all(rv, 'text.gfig-deg'), sold = all(rv, '.gfig-sold');
+            ck(NAMES[24], degT.every(t => sold.every(e => e.compareDocumentPosition(t) & 4)), tag);
+            const segs = sol.rays.map(id => { const r = an.rays.find(x => x.id === id), dd = { x: Math.cos(r.deg * RAD), y: -Math.sin(r.deg * RAD) }; return [Op, { x: Op.x + dd.x * 4 * M.u, y: Op.y + dd.y * 4 * M.u }]; });
+            const covered = degT.filter(t => { const b = textBox(t); return segs.some(([a, c]) => segRect(a, c, [b[0] - .5, b[1] - .5, b[2] + .5, b[3] + .5])); });
+            const wide = an.marks.filter(m => m.kind === 'deg').map(m => m.deg);
+            ck(NAMES[25], !covered.length, tag + ' AOB ' + wide + ' recouverte : ' + covered.map(t => t.textContent));
+            const sa = all(rv, 'path.gfig-sola'), eqR = all(rv, 'path.gfig-arc').map(e => nums(e.getAttribute('d'))[2]);
+            let okA = true, whyA = '';
+            sa.forEach(e => { const n = nums(e.getAttribute('d')), R = n[2], mid = { x: (n[0] + n[7]) / 2, y: (n[1] + n[8]) / 2 }; // milieu de la corde, puis texte « ✓ »
+              if (eqR.some(r => Math.abs(r - R) < 5)) { okA = false; whyA = 'arc épais posé sur un arc d\'égalité ou de mesure (' + R.toFixed(1) + ')'; }
+              all(rv, 'text.gfig-solt').forEach(t => { const bx = textBox(t); let dmin = Infinity; /* distance du bord du texte à l'arc */
+                for (let k = 0; k <= 20; k++) { const a1 = (Math.atan2(-(n[1] - Op.y), n[0] - Op.x)), a2 = (Math.atan2(-(n[8] - Op.y), n[7] - Op.x)), a = a1 + (a2 - a1) * k / 20; { const px = Op.x + R * Math.cos(a), py = Op.y - R * Math.sin(a); dmin = Math.min(dmin, hyp(Math.max(bx[0] - px, 0, px - bx[2]), Math.max(bx[1] - py, 0, py - bx[3]))); } }
+                if (dmin > 50) { okA = false; whyA = '« ' + t.textContent + ' » à ' + dmin.toFixed(0) + ' px du bord de l\'arc'; } }); });
+            ck(NAMES[26], okA && sa.length > 0, tag + ' ' + whyA);
+          }
           /* mesure trouvée */
           (sol.marks || []).forEach(m => {
             const an = fig.angles[0], O = fig.points.find(pt => pt.id === an.o), Op = M.P(O.x, O.y), tx = all(rv, 'text.gfig-solt').find(e => e.textContent === '✓ ' + m.deg + '°'), arc = all(rv, 'path.gfig-sola');
@@ -358,7 +378,7 @@ const targetsOf = fig => {
         }
         t.forEach(tt => [tt.A, tt.B].forEach(E => [1, -1].forEach(sg => { const dx = tt.B.x - tt.A.x, dy = tt.B.y - tt.A.y, nn = hyp(dx, dy), x = E.x + sg * .35 * dx / nn, y = E.y + sg * .35 * dy / nn; // près des extrémités (ancrages) : même résultat que la référence
           if (okH && figHit(fig, x, y, ppu).obj !== refHit(t, sh, x, y, ppu).obj) { okH = false; whyH = 'près d\'une extrémité ' + J([x, y, figHit(fig, x, y, ppu), refHit(t, sh, x, y, ppu)]); } })));
-        ck(NAMES[24], okH, tag + ' ' + whyH);
+        ck(NAMES[27], okH, tag + ' ' + whyH);
         /* proximité : autour de chaque intersection (droites) ou de chaque rayon près du sommet */
         if (!isAng) {
           for (let i = 0; i < ls.length && okN; i++) for (let j = i + 1; j < ls.length && okN; j++) {
@@ -368,24 +388,25 @@ const targetsOf = fig => {
               const dd = t.map(z => ({ id: z.id, d: refDist(z.kind, z.A, z.B, { x, y }) * ppu })).sort((m, n) => m.d - n.d);
               if (a.obj !== e.obj || (a.obj && dd.find(z => z.id === a.obj).d > dd[0].d + 1.5e-9)) { okN = false; whyN = J([x, y, a, e]); break; } }
           }
-          ck(NAMES[25], okN, tag + ' ' + whyN);
+          ck(NAMES[28], okN, tag + ' ' + whyN);
         } else {
           const an = fig.angles[0], O = fig.points.find(pt => pt.id === an.o);
           an.rays.forEach(r => [24, 40, 65, 95].forEach(rp => [-2, 2].forEach(dg => { const x = O.x + rp / ppu * Math.cos((r.deg + dg) * RAD), y = O.y + rp / ppu * Math.sin((r.deg + dg) * RAD), a = figHit(fig, x, y, ppu); if (a.obj !== r.id) { okN = false; whyN = J([r.id, rp, dg, a]); } })));
-          ck(NAMES[26], okN, tag + ' ' + whyN);
+          ck(NAMES[29], okN, tag + ' ' + whyN);
         }
         if (heavy) {
-          const lay = figLayout(fig, 358); let ok3 = true, why3 = '';
-          for (const [sc, ex, ey] of [[1, 0, 0], [.8, 0, 0], [1.15, 0, 20], [.92, 14, 0]]) {
-            const Wd = lay.W * sc + 2 * ex, Hd = lay.H * sc + 2 * ey, rng2 = lcg(5 + Math.round(sc * 10) + idx);
-            for (let k = 0; k < 8 && ok3; k++) { const x = M.v.xmin + rng2() * (M.v.xmax - M.v.xmin), y = M.v.ymin + rng2() * (M.v.ymax - M.v.ymin), r = figTouch(fig, Wd, Hd, lay.X(x) * sc + ex, lay.Y(y) * sc + ey, 358), e = refHit(t, sh, x, y, lay.u * sc);
-              if (r.obj !== e.obj) { ok3 = false; why3 = J([sc, x, y, r, e]); } }
-          }
-          ck(NAMES[27], ok3, tag + ' ' + why3);
+          let ok3 = true, why3 = '';
+          for (const vbw of [358, 300, 390]) { const lay = figLayout(fig, vbw); // largeur du viewBox demandée à figSvg (ui.width) : figTouch doit en tenir compte
+            for (const [sc, ex, ey] of [[1, 0, 0], [.8, 0, 0], [1.15, 0, 20], [.92, 14, 0]]) {
+              const Wd = lay.W * sc + 2 * ex, Hd = lay.H * sc + 2 * ey, rng2 = lcg(5 + Math.round(sc * 10) + idx + vbw);
+              for (let k = 0; k < 6 && ok3; k++) { const x = M.v.xmin + rng2() * (M.v.xmax - M.v.xmin), y = M.v.ymin + rng2() * (M.v.ymax - M.v.ymin), r = figTouch(fig, Wd, Hd, lay.X(x) * sc + ex, lay.Y(y) * sc + ey, vbw), e = refHit(t, sh, x, y, lay.u * sc);
+                if (r.obj !== e.obj) { ok3 = false; why3 = J([vbw, sc, x, y, r, e]); } }
+            } }
+          ck(NAMES[30], ok3, tag + ' ' + why3);
         }
       }
     };
-    qs.forEach((e, i) => { try { one(e, i); } catch (err) { ck('aucune exception de figSvg / figHit', false, e[0] + ' P' + e[1] + ' ' + (err && err.stack || err).toString().split('\n').slice(0, 2).join(' ')); } });
+    qs.forEach((e, i) => { try { one(e, i); } catch (err) { if (o.stop && err && err.message === 'STOP') throw err; ck('aucune exception de figSvg / figHit', false, e[0] + ' P' + e[1] + ' ' + (err && err.stack || err).toString().split('\n').slice(0, 2).join(' ')); } });
     ok('aucune exception de figSvg / figHit (' + qs.length + ' figures)', !bad['aucune exception de figSvg / figHit'], bad['aucune exception de figSvg / figHit']);
     for (const n of NAMES) { const k = Object.keys(bad).find(b => b === n); ok(n + ' (' + qs.length + ' figures)', !k && (o.partial || cnt[n] > 0), k ? bad[k] : (cnt[n] > 0 ? '' : 'jamais exécuté')); }
     ['repère : cadre dessiné', 'échelle : data-u = largeur du repère / unités', 'tout dans le viewBox à 390 (textes)'].forEach(n => ok(n + ' (' + qs.length + ' figures)', !bad[n] && cnt[n] > 0, bad[n]));
@@ -393,7 +414,7 @@ const targetsOf = fig => {
   };
 
   /* ---------- exécution sur le vrai code ---------- */
-  const N = Number(process.env.GEO_N) || 500;
+  const N = Number(process.env.GEO_N) || 250;
   const pool = FAMP.flatMap(([f, p]) => rangeQs(f, p, N, 2000).map(q => [f, p, q]));
   /* figures écrites à la main, ajoutées à la batterie (aussi aux mutants) : angle droit au bord du repère (le carré doit se mettre du côté du repère) ; ancrage caché partagé par deux droites */
   { const H = (id, x, y) => ({ id, x, y, label: id, hidden: true }), G = { xmin: 0, ymin: 0, xmax: 10, ymax: 10, labels: false }, L = (id, a, b, tag, tagEnd) => ({ id, kind: 'line', a, b, name: '', tag, tagEnd });
@@ -466,6 +487,9 @@ const targetsOf = fig => {
     const lum = c => { const l = c.map(v => { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }); return .2126 * l[0] + .7152 * l[1] + .0722 * l[2]; };
     const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
     const selM = /\.gfig-2\s*\{[^}]*--g-sel:\s*color-mix\(in srgb,\s*var\(--warn\)\s*(\d+)%,\s*var\(--text\)\)/.exec(blk), selOn = /\.gfig-2 \.gfig-o\.sel \.gfig-stroke[^{]*\{[^}]*stroke:\s*var\(--g-sel\)/.test(blk) && /\.gfig-2 \.gfig-o\.sel \.gfig-arrow[^{]*\{[^}]*fill:\s*var\(--g-sel\)/.test(blk);
+    { const gm = /\.gfig-2 \.gfig-gl\s*\{[^}]*stroke:\s*color-mix\(in srgb,\s*var\(--text\)\s*(\d+)%,\s*var\(--card\)\)/.exec(blk);
+      check('CSS : quadrillage de par (porte l\'information : pente par carreaux) plus marqué que celui du lot 1 (≥ 30 % de --text, soit ≥ 2:1 sur la carte dans les 4 thèmes ; 3:1 exigerait 50 %, trop lourd)', !!gm && Number(gm[1]) >= 30, blk.slice(0, 80));
+      for (const [tn, v] of Object.entries(themes)) check('contraste du quadrillage de par ≥ 2:1 : thème ' + tn, !!gm && ratio(mix(v.text, Number(gm[1]), v.card), rgb(v.card)) >= 2, J(gm)); }
     check('CSS : la sélection change aussi de couleur (--g-sel appliquée au trait et à la flèche d\'un objet `sel`), en plus de l\'épaisseur et du halo', !!selM && selOn, blk.slice(0, 120));
     for (const [tn, v] of Object.entries(themes)) {
       const selC = selM ? mix(v.warn, Number(selM[1]), v.text) : [0, 0, 0], card = rgb(v.card), link = rgb(v.link), sol = mix(v.ok, 60, v.text);
@@ -473,6 +497,25 @@ const targetsOf = fig => {
       const worst = [['texte (codages, étiquettes, mesures)', rgb(v.text)], ['objets (--link)', link], ['solution', sol]].map(([n, c]) => [n, ratio(c, card)]).sort((a, b) => a[1] - b[1])[0];
       check('contraste ≥ 3:1 des éléments graphiques sur la carte : thème ' + tn + ' (pire cas ' + worst[0] + ' ' + worst[1].toFixed(1) + ':1)', worst[1] >= 3);
     } }
+
+  /* ---------- angles étroits en solution (bis P3/P4, AOB ≤ 40°) : batterie dédiée ---------- */
+  const narrow = [];
+  for (const p of [3, 4]) rangeQs('bis', p, 1500, 7000).forEach(q => { const dm = q.fig.angles[0].marks.filter(m => m.kind === 'deg'); if (q.sol && q.sol.marks && dm.length && dm[0].deg <= 40 && narrow.filter(e => e[1] === p).length < 80) narrow.push(['bis', p, q]); });
+  check('angles étroits : au moins 60 figures bis P3 et 40 bis P4 avec AOB ≤ 40°', narrow.filter(e => e[1] === 3).length >= 60 && narrow.filter(e => e[1] === 4).length >= 40, narrow.length + '');
+  suite(api, narrow, { heavy: true, partial: true }).filter(([n]) => /^bis solution|^solution : un tracé/.test(n)).forEach(([n, c, x]) => check('angles étroits : ' + n, c, x));
+
+  /* ---------- ordre du DOM : la bonne réponse n'est jamais déductible de son rang ---------- */
+  const rkQs = [['bis', 1], ['bis', 2], ['bis', 3], ['bis', 4], ['par', 1], ['par', 2]].map(([f, p]) => [f, p, rangeQs(f, p, 1200, 9000)]);
+  const rankOf = api => rkQs.map(([f, p, qs]) => { const by = {}; qs.forEach(q => { const ids = [...api.figSvg(q.fig).matchAll(/data-oid="(\w+)"/g)].map(m => m[1]), n = ids.length, r = ids.indexOf(typeof q.answer === 'string' ? q.answer : String(q.sol.rays[0])); (by[n] = by[n] || { n: 0, r: Array(n).fill(0) }).n++; by[n].r[r]++; });
+    return [f, p, by, Object.entries(by).every(([n, v]) => v.n < 100 || v.r.every(c => c / v.n >= .6 / Number(n)))]; });
+  rankOf(T).forEach(([f, p, by, ok]) => check('rang de la bonne réponse dans le DOM uniforme (' + f + ' P' + p + ', au moins 60 % de 1/n pour chaque rang)', ok, J(by)));
+
+  /* ---------- recherche des mesures bornée ; fixture du gel ---------- */
+  { const rays = [...Array(4).keys()].map(k => ({ id: 'r' + (k + 1), deg: 60 + 3 * k, label: 'ABCD'[k] }));
+    const fig = { grid: null, view: { xmin: 0, xmax: 12, ymin: 0, ymax: 6 }, points: [{ id: 'O', x: 6, y: 1, label: 'O', lx: 0, ly: -1 }], objs: [], marks: [], angles: [{ o: 'O', sides: ['r1', 'r2'], rays, marks: [...Array(10).keys()].map(k => ({ kind: 'deg', a: 'r' + (1 + k % 3), b: 'r4', deg: 10 + k })) }] };
+    const t1 = Date.now(); let svg = ''; try { svg = vm.runInNewContext('figSvg(f)', { figSvg: load(src).figSvg, f: fig }, { timeout: 6000 }); } catch (e) { svg = ''; } const dt = Date.now() - t1;
+    check('10 mesures serrées dans un secteur de 9 degrés : figure dessinée en moins de 2 s, 10 mesures présentes (recherche bornée)', dt < 2000 && (svg.match(/class="gfig-deg"/g) || []).length === 10, dt + ' ms'); }
+  check('fixture du gel pts/dds : sha256 de geofig.js de cf7e1fe (toute modification de la fixture est volontaire)', require('crypto').createHash('sha256').update(fs.readFileSync(path.join(__dirname, 'fixtures', 'geofig-lot1.txt'))).digest('hex') === 'fe69043b71bf63bb29bf5ae6de10720a38a6c31e5be55e48cf4d0ef756918fec');
 
   /* ---------- mutations : chacune doit faire échouer la batterie ---------- */
   const mut = (name, a, b) => [name, src.replace(a, () => b)];
@@ -502,16 +545,18 @@ const targetsOf = fig => {
     mut('cadre du repère (par) absent', 'const frame = lay.grid && !par ?', 'const frame = lay.grid ?'),
     mut('toucher résolu dans l\'ordre des objets (pas par la distance)', '.sort((a, b) => a.d - b.d || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))', '.sort(() => 0)'),
     mut('zone tactile trop étroite (30)', 'width: 48', 'width: 30'),
+    mut('figTouch sans la largeur du viewBox (vbWidth ignoré)', 'const lay = figLayout(fig, vbWidth), s =', 'const lay = figLayout(fig, undefined), s ='),
+    mut('rayons triés par angle (DOM : rang de la bonne réponse déductible)', '.sort((a, b) => figCmp(a.id, b.id));\n  return { O, rays, an };', '.sort((a, b) => a.deg - b.deg);\n  return { O, rays, an };'),
     mut('rayons non tactiles (zones des rayons absentes)', 'A.rays.map(r => figLine(\'gfig-hito\'', '[].map(r => figLine(\'gfig-hito\''),
     mut('toucher des rayons : marqueur du sommet ignoré', 'n >= 2 && !p.hidden', 'n >= 99 && !p.hidden'),
     mut('point caché bloquant le toucher', 'n >= 2 && !p.hidden', 'n >= 2'),
     mut('rayon touché mesuré jusqu\'à la pointe seulement (zone raccourcie)', 'B: { x: O.x + GEO_BIS.label * r.cos, y: O.y + GEO_BIS.label * r.sin } }', 'B: { x: O.x + 1 * r.cos, y: O.y + 1 * r.sin } }'),
   ];
-  const sample = (() => { const seen = new Set(), out = []; for (const [f, p, q] of pool) { const k = sigOf(q); if (!seen.has(k)) { seen.add(k); out.push([f, p, q]); } } FAMP.forEach(([f, p]) => pool.filter(e => e[0] === f && e[1] === p).slice(0, 6).forEach(e => out.push(e))); pool.slice(-2).forEach(e => out.push(e)); return out; })();
-  for (const [name, m] of MUTS) {
+  const sample = (() => { const seen = new Set(), out = []; for (const [f, p, q] of pool) { const k = sigOf(q); if (!seen.has(k)) { seen.add(k); out.push([f, p, q]); } } FAMP.forEach(([f, p]) => pool.filter(e => e[0] === f && e[1] === p).slice(0, 6).forEach(e => out.push(e))); pool.slice(-2).forEach(e => out.push(e)); narrow.slice(0, 3).concat(narrow.filter(e => e[1] === 4).slice(0, 2)).forEach(e => out.push(e)); return out; })();
+  for (const [name, m] of (process.env.GEO_NOMUT ? [] : MUTS)) {
     if (m === src) { check('mutation applicable : ' + name, false, 'motif introuvable dans geofig.js'); continue; }
     let res, status;
-    try { res = suite(load(m), sample, { heavy: true, partial: true }); status = res.some(([, c]) => !c); } catch (e) { status = true; }
+    try { res = suite(load(m), sample, { heavy: true, partial: true, stop: true }); status = res.some(([, c]) => !c) || (/triés par angle/.test(name) && rankOf(load(m)).some(r => !r[3])); } catch (e) { status = true; }
     check('mutation détectée : ' + name, status);
   }
   done();

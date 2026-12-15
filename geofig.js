@@ -313,7 +313,9 @@ function figAngCtx(lay, fig) {
   rays.forEach(r => { const q = pt(r.deg, LL), w = r.label.length * .62 * fs, h = fs; obst.push({ r: [q.x - w / 2 - 1, q.y - h / 2 - 1, q.x + w / 2 + 1, q.y + h / 2 + 1], w: 1000 }); });
   obst.push({ r: [c.x - 7, c.y - 7, c.x + 7, c.y + 7], w: 1000 });
   if (geoDirOk(O)) { const w = String(O.label).length * .62 * fs, h = fs, cx = lay.X(O.x + O.lx * GEO_L.off / 100), cy = lay.Y(O.y + O.ly * GEO_L.off / 100); obst.push({ r: [cx - w / 2 - 1, cy - h / 2 - 1, cx + w / 2 + 1, cy + h / 2 + 1], w: 1000 }); }
-  const A = { c, u, L, LL, fs, lane, eqR, degStart, rays, arcs, hashes, rights, labels, obst, W: lay.W, H: lay.H, pt, byId, two, span, nDeg: degs.length, rseg: rays.map(r => ({ a: c, b: pt(r.deg, L) })), placed: [] };
+  const bis = new Set(); /* rayon commun aux deux arcs d'une égalité (la bissectrice) : c'est lui que la solution révèle, on garde ses abords libres */
+  eqs.forEach(m => { const [x, y] = m.arcs.map(a => [String(a[0]), String(a[1])]); x.filter(i => y.includes(i)).forEach(i => bis.add(i)); });
+  const A = { c, u, L, LL, fs, lane, eqR, degStart, rays, arcs, hashes, rights, labels, obst, W: lay.W, H: lay.H, pt, byId, two, span, nDeg: degs.length, rseg: rays.map(r => ({ a: c, b: pt(r.deg, L), w: bis.has(r.id) ? 400 : 15 })), placed: [] };
   /* candidats d'une étiquette : juste dehors de l'arc (ou dedans), à plusieurs positions le long de l'arc ; coût = recouvrements pondérés */
   A.cands = (text, fsz, arcR, lo, hi, radii, fr) => {
     const w = text.length * .62 * fsz, h = fsz, out = [];
@@ -322,7 +324,7 @@ function figAngCtx(lay, fig) {
       if (ang < 0 || ang > 180) return; const q = pt(ang, rho), rc = [q.x - w / 2, q.y - h / 2, q.x + w / 2, q.y + h / 2]; let cost = pen0 + Math.abs(f - .5) * 2 + (f < 0 || f > 1 ? 4 : 0);
       if (rc[0] < 3 || rc[1] < 3 || rc[2] > A.W - 3 || rc[3] > A.H - 3) cost += 5000;
       A.obst.forEach(o => { if (figOvl(rc, o.r)) cost += o.w; });
-      A.rseg.forEach(sg => { if (figSegRect(sg.a, sg.b, figInflate(rc, 1))) cost += 15; });
+      A.rseg.forEach(sg => { if (figSegRect(sg.a, sg.b, figInflate(rc, 1))) cost += sg.w; });
       A.arcs.forEach(a => { if (figArcHits(A, a, figInflate(rc, 1))) cost += 30; });
       A.placed.forEach(pl => { if (figOvl(figInflate(rc, 1.5), pl)) cost += 1000; });
       out.push({ rc, x: q.x, y: q.y, cost, far: rho + sup });
@@ -330,13 +332,15 @@ function figAngCtx(lay, fig) {
     return out.sort((p, q) => p.cost - q.cost);
   };
   /* mesures : recherche exhaustive (avec élagage) de la combinaison de positions qui se recouvre le moins */
-  const cl = degs.map(m => A.cands(m.deg + '°', FIG_DEGFS, m.r, m.lo, m.hi, [[m.r, 1, 0], [m.r, -1, 15]]));
+  const cl = degs.map(m => A.cands(m.deg + '°', FIG_DEGFS, m.r, m.lo, m.hi, [[m.r, 1, 0], [m.r, -1, 15]], [.5, .38, .62, .26, .74, .15, .85, -.2, 1.2, -.5, 1.5].filter(f => (f < 0 ? -f : f > 1 ? f - 1 : 0) * (m.hi - m.lo) <= 8)));
   let best = { cost: Infinity, pick: [] };
-  const rec = (i, cur, cost) => {
-    if (cost >= best.cost) return; if (i === cl.length) { best = { cost, pick: [...cur] }; return; }
-    for (const cd of cl[i]) { let k = cost + cd.cost; cur.forEach(p => { if (figOvl(figInflate(p.rc, 1.5), cd.rc)) k += 1000; }); if (k < best.cost) { cur.push(cd); rec(i + 1, cur, k); cur.pop(); } }
+  const NS = 6; /* recherche exhaustive bornée : au-delà de NS mesures, les suivantes prennent glouton leur meilleure position */
+  const head = cl.slice(0, NS); const rec2 = (i, cur, cost) => {
+    if (cost >= best.cost) return; if (i === head.length) { best = { cost, pick: [...cur] }; return; }
+    for (const cd of head[i]) { let k = cost + cd.cost; cur.forEach(p => { if (figOvl(figInflate(p.rc, 1.5), cd.rc)) k += 1000; }); if (k < best.cost) { cur.push(cd); rec2(i + 1, cur, k); cur.pop(); } }
   };
-  rec(0, [], 0);
+  rec2(0, [], 0);
+  for (let i = NS; i < cl.length; i++) { let bc = null, bk = Infinity; cl[i].forEach(cd => { let k = cd.cost; best.pick.forEach(p => { if (figOvl(figInflate(p.rc, 1.5), cd.rc)) k += 1000; }); if (k < bk) { bk = k; bc = cd; } }); best.pick.push(bc); }
   degs.forEach((m, i) => { const cd = best.pick[i] || cl[i][0]; if (cd) { labels.push({ text: m.deg + '°', x: cd.x, y: cd.y, rc: cd.rc }); A.placed.push(cd.rc); } });
   return A;
 }
@@ -349,8 +353,11 @@ function figAngCod(A) {
   A.arcs.forEach(a => g.push(`<path class="gfig-arc" d="${figArcD(A.c, a.r, a.lo, a.hi)}" stroke-width="2"/>`));
   A.hashes.forEach(h => g.push(figLine('gfig-hash', h.p1, h.p2, 2)));
   A.rights.forEach(q => g.push(`<path class="gfig-rt" d="M${figN(q.p1.x)} ${figN(q.p1.y)}L${figN(q.p2.x)} ${figN(q.p2.y)}L${figN(q.p3.x)} ${figN(q.p3.y)}" stroke-width="2.5"/>`));
-  A.labels.forEach(l => g.push(`<text class="gfig-deg" x="${figN(l.x)}" y="${figN(l.y)}" font-size="${FIG_DEGFS}" text-anchor="middle" dominant-baseline="central">${esc(l.text)}</text>`));
   return g.join('');
+}
+/* mesures données : émises après le tracé de la solution (leur halo masque les pointillés du rayon révélé) */
+function figAngDeg(A) {
+  return A.labels.map(l => `<text class="gfig-deg" x="${figN(l.x)}" y="${figN(l.y)}" font-size="${FIG_DEGFS}" text-anchor="middle" dominant-baseline="central">${esc(l.text)}</text>`).join('');
 }
 /* solution d'un angle : bande + pointillés sur les rayons à montrer, arc épais et mesure trouvée (« ✓ 27° ») placée là où il y a de la place */
 function figAngReveal(rev, A) {
@@ -363,9 +370,9 @@ function figAngReveal(rev, A) {
   const ms = (Array.isArray(rev.marks) ? rev.marks : []).filter(m => m && m.kind === 'deg' && Number.isFinite(m.deg) && A.two(m.a, m.b)).sort((p, q) => figCmp([p.a, p.b].map(String).sort(figCmp).join('|'), [q.a, q.b].map(String).sort(figCmp).join('|')));
   const rmax = Math.max(0, ...A.arcs.map(a => a.r)), lim = A.L - 8;
   ms.forEach(m => {
-    const sp = A.span(...A.two(m.a, m.b)), same = A.arcs.find(a => a.kind === 'eq' && a.lo === sp.lo && a.hi === sp.hi), R = same ? same.r : Math.min(lim, (rmax ? rmax + A.lane : A.degStart));
+    const sp = A.span(...A.two(m.a, m.b)), same = A.arcs.find(a => a.kind === 'eq' && a.lo === sp.lo && a.hi === sp.hi), R = same ? same.r + A.lane / 2 : Math.min(lim, (rmax ? rmax + A.lane : A.degStart));
     over.push(`<path class="gfig-sol gfig-sola" d="${figArcD(A.c, R, sp.lo, sp.hi)}" stroke-width="4"/>`);
-    const txt = '✓ ' + m.deg + '°', cd = A.cands(txt, 14, R, sp.lo, sp.hi, [[R, 1, 0], [Math.min(lim, Math.max(rmax, R)), 1, 2], [R, -1, 4]].concat([1, 2, 3, 4].map(k => [Math.min(lim, R + k * A.lane), 1, 2 + k]), [1, 2, 3].map(k => [Math.min(lim, R + k * A.lane), -1, 6 + k])), [.5, .3, .7, 0, 1, -.4, 1.4, -.9, 1.9, -1.5, 2.5]).filter((x, k, all) => x.far <= A.L - 2 || k === all.length - 1 && !all.some(y => y.far <= A.L - 2))[0];
+    const md = (sp.lo + sp.hi) / 2, mid = A.pt(md, R), txt = '✓ ' + m.deg + '°', cd = A.cands(txt, 14, R, sp.lo, sp.hi, [[R, 1, 0], [R, -1, 4]].concat([1, 2].map(k => [Math.min(lim, R + k * A.lane), 1, 2 + k]), [1, 2].map(k => [R - k * A.lane, -1, 6 + k])), [.5, .3, .7, 0, 1, -.4, 1.4, -.9, 1.9]).map(x => ({ ...x, cost: x.cost + Math.max(0, Math.hypot(x.x - mid.x, x.y - mid.y) - 20) * 1.2 })).sort((x, y) => x.cost - y.cost).filter((x, k, all) => x.far <= A.L - 2 || k === all.length - 1 && !all.some(y => y.far <= A.L - 2))[0];
     if (cd) { A.placed.push(cd.rc); over.push(`<text class="gfig-sol gfig-solt" x="${figN(cd.x)}" y="${figN(cd.y)}" font-size="14" text-anchor="middle" dominant-baseline="central">${esc(txt)}</text>`); }
   });
   return { under: under.join(''), over: over.join('') };
@@ -409,6 +416,6 @@ function figSvg(fig, ui) {
   const under = par ? `<g class="gfig-axes">${figGl(lay).join('')}</g>` : lay.grid ? `<g class="gfig-axes">${figAxes(lay)}</g>` : '';
   return `<svg xmlns="http://www.w3.org/2000/svg" class="${kind === 'std' ? 'gfig' : 'gfig gfig-2'}" role="img" aria-label="${esc(figAria(fig, lay))}" viewBox="0 0 ${figN(lay.W)} ${figN(lay.H)}" data-u="${figN(lay.u)}">` +
     frame + under + (rev && rev.under ? `<g class="gfig-sol">${rev.under}</g>` : '') +
-    `<g class="gfig-objs">${objs}</g>${extra}<g class="gfig-pts">${marks}${labels}</g>` + (rev && rev.over ? `<g class="gfig-sol">${rev.over}</g>` : '') + cur +
+    `<g class="gfig-objs">${objs}</g>${extra}<g class="gfig-pts">${marks}${labels}</g>` + (rev && rev.over ? `<g class="gfig-sol">${rev.over}</g>` : '') + (ang && A ? `<g class="gfig-degs">${figAngDeg(A)}</g>` : '') + cur +
     `<g class="gfig-hit">${hitO}${hitG}</g></svg>`;
 }
