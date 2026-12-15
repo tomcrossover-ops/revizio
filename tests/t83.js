@@ -312,7 +312,7 @@ const css = rd('styles.css');
       if ((how === 'fail') !== !!h.$('#gfigwrap .gfig-sol')) acct.push(fam + p + ' ' + how + ' : solution dessinée ' + !!h.$('#gfigwrap .gfig-sol'));
       if ((how !== 'first') !== (txt.indexOf(q.explain) >= 0)) acct.push(fam + p + ' ' + how + ' : explication ' + (txt.indexOf(q.explain) >= 0));
       if (h.$('#gsum').dataset.result !== (how === 'first' ? 'ok' : 'ko')) acct.push(fam + p + ' ' + how + ' : résultat ' + h.$('#gsum').dataset.result);
-      if (h.kd.size !== 0) acct.push(fam + p + ' : écouteur clavier encore là en fin de question');
+      if (h.kd.size !== h.$$('#chest').length) acct.push(fam + p + ' : écouteur clavier encore là en fin de question'); // le coffre de quête du jour (boîte de dialogue, écouteur Échap/Tab) peut s'ouvrir à la fin d'une question : ce n'est pas l'écouteur de l'écran (instable environ 1 fois sur 10 avant 3.43)
       nQ++;
     }
     for (const v of want) if (!seen.has(v)) coverBad.push(fam + p + ' sans ' + v);

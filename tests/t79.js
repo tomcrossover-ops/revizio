@@ -1,16 +1,16 @@
-/* Atelier de géométrie, lot 1, tâche 6 : version 3.42, fichiers déclarés, pas de défilement horizontal à 390 px,
+/* Atelier de géométrie, lot 1, tâche 6 : version 3.43, fichiers déclarés, pas de défilement horizontal à 390 px,
    contraste des états (sélection, viseur, solution, texte d'aide) dans les 4 thèmes, contre-épreuve « Système » en mode sombre. */
 const { check, done } = require('./harness');
 const fs = require('fs'), path = require('path');
 const rd = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
 const css = rd('styles.css');
 
-/* ---------- version 3.42 partout ---------- */
+/* ---------- version 3.43 partout ---------- */
 const core = rd('core.js'), sw = rd('sw.js');
-check('core.js ligne 4 : APP_VERSION 3.42.1', /^const APP_VERSION = '3\.42\.1'/.test(core.split('\n')[3]), core.split('\n')[3]);
-check('sw.js ligne 1 : VERSION 3.42.1', /^const VERSION = '3\.42\.1'/.test(sw.split('\n')[0]), sw.split('\n')[0]);
-check('tests/t2.js attend 3.42.1', /Version installée : 3\\\.42\\\.1/.test(rd('tests/t2.js')) && /version affichée 3\.42\.1/.test(rd('tests/t2.js')));
-check('tests/t68.js : motif 3.42', /3\\\.42/.test(rd('tests/t68.js')));
+check('core.js ligne 4 : APP_VERSION 3.43', /^const APP_VERSION = '3\.43'/.test(core.split('\n')[3]), core.split('\n')[3]);
+check('sw.js ligne 1 : VERSION 3.43', /^const VERSION = '3\.43'/.test(sw.split('\n')[0]), sw.split('\n')[0]);
+check('tests/t2.js attend 3.43', /Version installée : 3\\\.43/.test(rd('tests/t2.js')) && /version affichée 3\.43/.test(rd('tests/t2.js')));
+check('tests/t68.js : motif 3.43', /3\\\.43/.test(rd('tests/t68.js')));
 
 /* ---------- scripts déclarés ---------- */
 const assets = (sw.match(/const ASSETS = \[([^\]]*)\]/) || [])[1] || '', html = rd('index.html');
@@ -66,7 +66,7 @@ for (const [name, v] of Object.entries(T)) {
   need('palier rejouable (--ok) : bordure', c('--ok'), card, 3);
 }
 check('CSS : étiquette de champ en --text, contour des boutons en --link (pas --muted / --primary, trop pâles en sombre)', /\.geo-run \.gfld \.lab \{[^}]*color: var\(--text\)/.test(css) && /button\.gchoice[^{]*\{[^}]*border: 2px solid var\(--link\)/.test(css));
-check('CSS : pavé de géométrie non collé (il masquait la figure) et figure bornée en hauteur', /\.geo-run \.gpadwrap \{[^}]*position: static/.test(css) && /\.geo-run \.gfig \{[^}]*max-height: max\(280px, calc\(100svh - 380px\)\)/.test(css));
+check('CSS : pavé de géométrie non collé (il masquait la figure) et figure bornée en hauteur', /\.geo-run \.gpadwrap \{[^}]*position: static/.test(css) && /\.geo-run \.gfig \{[^}]*max-height: max\(240px, calc\(100svh - 410px\)\)/.test(css));
 check('CSS : choix de notation en gros caractères aérés, état « essayé » sans trait barré', /\.geo-run \.gchoice \{[^}]*font-size: 1\.35rem[^}]*letter-spacing: \.06em/.test(css) && !/button\.gchoice\.ko \{[^}]*line-through/.test(css) && /button\.gchoice\.ko \{[^}]*border-style: dashed/.test(css) && /\.gchoice \.mk \{[^}]*position: absolute/.test(css));
 /* texte des boutons d'action (Commencer, Valider, Question suivante) sur leur fond, repos et survol */
 {

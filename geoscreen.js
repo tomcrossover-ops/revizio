@@ -11,7 +11,7 @@
 'use strict';
 
 const GEO_NAMES = { pts: 'Placer un point', dds: 'Droite, demi-droite, segment', par: 'Parallèles, perpendiculaires, sécantes', bis: 'Bissectrice' };
-const GEO_RUN_NAME = { pts: GEO_NAMES.pts, dds: GEO_NAMES.dds, par: 'Parallèles et perpendiculaires', bis: GEO_NAMES.bis }; // titre de la question : plus court (il tient sur une ou deux lignes à 390 px)
+const GEO_RUN_NAME = { pts: GEO_NAMES.pts, dds: GEO_NAMES.dds, par: 'Parallèles', bis: GEO_NAMES.bis }; // titre de la question : court (« Parallèles et perpendiculaires · palier 2 » passait sur 3 lignes à 390 px ; le nom complet reste sur le hub)
 const GEO_SHORT = { pts: 'Points', dds: 'Droites', par: 'Parallèles', bis: 'Bissectrice' };
 const GEO_ICO = { pts: '📍', dds: '📏', par: '🛤️', bis: '✂️' };
 const GEO_PAL = {
@@ -37,6 +37,8 @@ function geoSpeak(label) {
   m = /^\[([A-Z])([A-Z])\]$/.exec(label); if (m) return label + ', segment ' + m[1] + m[2];
   return label;
 }
+/* par et bis : libellé de choix en mots (« sécantes, non perpendiculaires ») en corps de texte courant ; pts et dds (notations [AB) (AB) [AB], lettres, « Droite ») gardent les gros caractères aérés du lot 1 */
+const geoWordy = label => label.length > 3 && !/^[\[(][A-Z]{2}[\])]$/.test(label);
 /* « −3 » ou « 12 » → entier ; sinon null */
 const geoParse = s => { const t = String(s).replace('−', '-'); return /^-?\d{1,2}$/.test(t) ? Number(t) : null; };
 
@@ -119,7 +121,7 @@ function geoStart(fam, pinned, carry, focus) {
     ctl = `<div class="gflds gnum" role="group" aria-label="Mesure de l’angle">${fldNum()}</div>
       <div class="pad gpad" role="group" aria-label="Pavé numérique">${keys}</div>`;
   } else if (mode === 'choose') {
-    ctl = `<div class="gchoices" role="group" aria-label="Réponses possibles">${order.map(c => `<button type="button" class="gchoice" data-id="${esc(c.id)}" aria-label="${esc(geoSpeak(c.label))}"><span class="gl">${esc(c.label)}</span><span class="mk" aria-hidden="true"></span></button>`).join('')}</div>`;
+    ctl = `<div class="gchoices" role="group" aria-label="Réponses possibles">${order.map(c => `<button type="button" class="gchoice${(fam === 'par' || fam === 'bis') && geoWordy(c.label) ? ' gtxt' : ''}" data-id="${esc(c.id)}" aria-label="${esc(geoSpeak(c.label))}"><span class="gl">${esc(c.label)}</span><span class="mk" aria-hidden="true"></span></button>`).join('')}</div>`;
   } else if (mode === 'tap-object') {
     ctl = `<div class="gobjs" role="group" aria-label="${esc(SELF[1])}"><button type="button" class="gobjnav gbtn ghost" data-d="-1" aria-label="${esc(SELF[2])}">${esc(SELF[4])}</button><button type="button" class="gobjnav gbtn ghost" data-d="1" aria-label="${esc(SELF[3])}">${esc(SELF[5])}</button></div>`;
   }
@@ -129,7 +131,7 @@ function geoStart(fam, pinned, carry, focus) {
       <div class="sr" id="glive" role="status" aria-live="polite"></div>
       <p class="stmt" id="gprompt" tabindex="-1">${esc(q.prompt)}</p>
       <div class="gfigwrap" id="gfigwrap"></div>
-      <div class="padwrap gpadwrap" id="gpadwrap"><div id="gmsg" class="cmsg" role="status" aria-live="polite"></div>${ctl}${mode === 'choose' ? '' : '<button type="button" class="btn gbtn" id="gok">Valider</button>'}</div>
+      <div class="padwrap gpadwrap${mode === 'number' ? ' gnumwrap' : ''}" id="gpadwrap"><div id="gmsg" class="cmsg" role="status" aria-live="polite"></div>${ctl}${mode === 'choose' ? '' : '<button type="button" class="btn gbtn" id="gok">Valider</button>'}</div>
     </div>`;
   inst.root = document.getElementById('grun');
   geoCur = inst;

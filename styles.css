@@ -565,7 +565,7 @@ html[data-theme="systeme"] .geo-run .qtop .atl-title { font-size: .92rem; letter
 .geo-run .atl-series { flex: none; }
 .geo-run .stmt { margin: 6px 0; font-size: 1.1rem; font-weight: 700; }
 .geo-run .gpadwrap { position: static; z-index: auto; padding: 6px 0 8px; border-top: 0; background: none; } /* pas de pavé collé : sur un écran de 667 px il recouvrait le bas de la figure (axe des x, points) */
-.geo-run .gfig { max-height: 340px; max-height: max(280px, calc(100vh - 380px)); max-height: max(280px, calc(100svh - 380px)); } /* tout tient sans défiler : figure + viseur/flèches/Valider (les unités du viewBox se réduisent d'autant, figTouch en tient compte) */
+.geo-run .gfig { max-height: 300px; max-height: max(240px, calc(100vh - 410px)); max-height: max(240px, calc(100svh - 410px)); } /* tout tient sans défiler : figure + viseur/flèches/Valider (les unités du viewBox se réduisent d'autant, figTouch en tient compte) */
 .geo-run .gfigwrap { margin: 6px 0; scroll-margin-top: 58px; } /* sous la barre du haut, quand on ramène la figure (solution) à l'écran */
 .geo-run .gcur { max-width: 360px; margin: 0 auto 6px; min-height: 1.3em; font-size: .9rem; text-align: center; font-variant-numeric: tabular-nums; }
 .geo-run .gdpad { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; max-width: 360px; margin: 0 auto 8px; }
@@ -577,6 +577,7 @@ html[data-theme="systeme"] .geo-run .qtop .atl-title { font-size: .92rem; letter
 .geo-run .gexp { margin: 8px 0; }
 .geo-run .gchoice, .geo-run .garrow, .geo-run .gkey, .geo-run .gfld, .geo-run .gbtn { min-height: 46px; min-width: 46px; touch-action: manipulation; }
 .geo-run .gchoice { position: relative; width: 100%; padding: 8px 14px; font-size: 1.35rem; font-weight: 800; letter-spacing: .06em; } /* [AB) et [AB] ne diffèrent que par un signe : gros et aéré */
+.geo-run .gchoice.gtxt { padding: 8px 24px; font-size: 1.05rem; letter-spacing: .01em; line-height: 1.25; } /* libellés en mots (« sécantes, non perpendiculaires », « … elles forment un triangle ») : 2 lignes au plus à 390 px */
 .geo-run .garrow { padding: 0; font-size: 1.3rem; font-weight: 800; }
 .geo-run .gfld { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 84px; padding: 4px 10px; font-size: 1.4rem; font-weight: 800; }
 .geo-run .gfld .lab { font-size: .8rem; font-weight: 700; color: var(--text); }
@@ -601,9 +602,15 @@ html[data-theme="systeme"] .geo-card .btn:not(.ghost):hover, html[data-theme="sy
 
 /* mode « number » (bis) : un seul champ de mesure, suffixe « ° » (3.43) */
 .geo-run .gnum { margin-bottom: 8px; }
+.geo-run .gnumwrap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 8px; max-width: 360px; margin-left: auto; margin-right: auto; } /* mesure : champ et Valider côte à côte au-dessus du pavé (Valider reste à l'écran à 667 px, même avec un message de 3 lignes) */
+.geo-run .gnumwrap #gmsg, .geo-run .gnumwrap .gpad { grid-column: 1 / -1; }
+.geo-run .gnumwrap #gmsg { grid-row: 1; }
+.geo-run .gnumwrap .gnum { grid-column: 1; grid-row: 2; margin: 0 0 8px; }
+.geo-run .gnumwrap #gok { grid-column: 2; grid-row: 2; width: 100%; max-width: none; margin: 0 0 8px; min-height: 52px; }
+.geo-run .gnumwrap .gpad { grid-row: 3; }
 .geo-run .gnum .gfld { min-width: 140px; min-height: 52px; gap: 4px; font-size: 1.6rem; }
-.geo-run .gnum .gfld .v { min-width: 3ch; }
-.geo-run .gnum .gfld .sfx { color: var(--muted); font-weight: 700; }
+.geo-run .gnum .gfld .v { min-width: 3ch; text-align: right; } /* le ° colle au nombre */
+.geo-run .gnum .gfld .sfx { color: var(--text); font-weight: 700; } /* --muted sur le champ actif : 4,46:1 en parchemin clair */
 html .geo-run button.gnum-fld { border-style: solid; border-width: 3px; background: color-mix(in srgb, var(--primary) 14%, var(--card)); }
 
 /* ---------- Atelier de géométrie : angles et droites étiquetées (3.43) ----------
