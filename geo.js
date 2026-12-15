@@ -72,6 +72,7 @@ const GEO_MSG = {
   'sec-for-perp': 'Ces droites se coupent bien, mais regarde de plus près l’angle qu’elles forment.',
   'unknown-for-par': 'Les deux informations de l’énoncé suffisent pour conclure : relis-les une à une, en pensant à la figure.',
   'unknown-for-perp': 'Les deux informations de l’énoncé suffisent pour conclure : relis-les une à une, en pensant à la figure.',
+  'unknown-for-sec': 'Les deux informations de l’énoncé suffisent pour conclure : relis-les une à une, en pensant à la figure.',
   'one-line-through': 'Une de ces deux droites passe bien par ce point, mais pas l’autre : regarde-le de plus près.',
   /* « Ces trois droites sont… » : X-for-T ne parle que de X (le choix fait), jamais de la bonne valeur ni du troisième choix */
   'tri-for-conc': 'Trois droites forment un triangle quand elles se coupent deux à deux en trois points différents : regarde les points où elles se coupent.',
@@ -698,12 +699,18 @@ function geoBuildPar(spec) {
   }
   if (sub === 'deduce') {
     const idx = t => L.findIndex(l => l.tag === t), d = idx('(d)'), e = idx('(e)'), f = idx('(f)'), [g1, g2] = spec.given, sym = { par: '∥', perp: '⊥' };
-    const marks = [{ kind: g1 === 'perp' ? 'right' : 'par', a: d, b: e, objs: [d, e] }, { kind: g2 === 'perp' ? 'right' : 'par', a: e, b: f, objs: [e, f] }];
+    const marks = [[g1, d, e], [g2, e, f]].filter(g => g[0] !== 'sec').map(([g, x, y]) => ({ kind: g === 'perp' ? 'right' : 'par', a: x, b: y, objs: [x, y] })); // la relation « sécantes » n'est pas codée
     const fig = geoParFig(L, [], marks), truth = geoParRel(vec(d), vec(f)), ids = ['par', 'perp', 'sec', 'unknown'];
+    const part = (g, x, y) => g === 'sec' ? '(' + x + ') coupe (' + y + ') sans lui être perpendiculaire' : '(' + x + ') ' + sym[g] + ' (' + y + ')'; // jamais le libellé d'un choix dans l'énoncé
     const explain = g1 === 'perp' && g2 === 'perp' ? 'Deux droites perpendiculaires à une même droite sont parallèles entre elles : (d) et (f) sont parallèles.'
       : g1 === 'par' && g2 === 'par' ? 'Deux droites parallèles à une même droite sont parallèles entre elles : (d) et (f) sont parallèles.'
-      : g1 === 'par' ? 'Si (d) est parallèle à (e) et (e) perpendiculaire à (f), alors (d) est aussi perpendiculaire à (f).' : 'Si (d) est perpendiculaire à (e) et (e) parallèle à (f), alors (d) est aussi perpendiculaire à (f).';
-    return { family: 'par', p, prompt: '(d) ' + sym[g1] + ' (e) et (e) ' + sym[g2] + ' (f) : que dire de (d) et (f) ?', mode: 'choose', fig,
+      : g1 === 'par' && g2 === 'perp' ? 'Si (d) est parallèle à (e) et (e) perpendiculaire à (f), alors (d) est aussi perpendiculaire à (f).'
+      : g1 === 'perp' && g2 === 'par' ? 'Si (d) est perpendiculaire à (e) et (e) parallèle à (f), alors (d) est aussi perpendiculaire à (f).'
+      : g1 === 'par' ? 'Comme (d) est parallèle à (e), (d) coupe (f) exactement comme (e) la coupe : sans angle droit. (d) et (f) sont donc sécantes, non perpendiculaires.'
+      : g2 === 'par' ? 'Comme (e) est parallèle à (f), (d) coupe (f) exactement comme (d) coupe (e) : sans angle droit. (d) et (f) sont donc sécantes, non perpendiculaires.'
+      : g1 === 'perp' ? 'Comme (d) est perpendiculaire à (e) et que (f) coupe (e) sans angle droit, (f) n’est ni parallèle ni perpendiculaire à (d). (d) et (f) sont donc sécantes, non perpendiculaires.'
+      : 'Comme (e) est perpendiculaire à (f) et que (d) coupe (e) sans angle droit, (d) n’est ni parallèle ni perpendiculaire à (f). (d) et (f) sont donc sécantes, non perpendiculaires.';
+    return { family: 'par', p, prompt: part(g1, 'd', 'e') + (g1 === 'sec' || g2 === 'sec' ? ' ; ' : ' et ') + part(g2, 'e', 'f') + ' : que dire de (d) et (f) ?', mode: 'choose', fig,
       choices: perm.map(k => ({ id: ids[k], label: ids[k] === 'unknown' ? 'on ne peut pas savoir' : GEO_REL_NAME[ids[k]] })), answer: truth,
       alt: geoRelAlt({ par: 'par', perp: 'perp', sec: 'sec', unknown: 'unknown' }, truth), explain, sol: { objs: [oid(d), oid(f)] } };
   }
@@ -748,7 +755,7 @@ const geoSpacedDefs = defs => defs.every((x, i) => defs.every((y, j) => { if (i 
 function geoSpecTouch(p, rng, rel) {
   let defs;
   if (p === 1) {
-    const hor = geoCoin(rng), dW = hor ? { x: 1, y: 0 } : { x: 0, y: 1 }, oW = hor ? { x: 0, y: 1 } : { x: 1, y: 0 }, nDec = geoInt(rng, 1, 2);
+    const hor = geoCoin(rng), dW = hor ? { x: 1, y: 0 } : { x: 0, y: 1 }, oW = hor ? { x: 0, y: 1 } : { x: 1, y: 0 }, nDec = 2; // toujours 4 droites : (d) + 3 candidats (avec 2 candidats, un élève qui ne connaît pas le mot réussit une fois sur deux au hasard)
     const nSame = rel === 'par' ? 1 : nDec, nOther = rel === 'par' ? nDec : 1;
     const cs = geoPickSpaced(rng, 1 + nSame, 1, 9, 2), os = geoPickSpaced(rng, nOther, 1, 9, 2);
     if (!cs || !os) return null;
@@ -816,18 +823,32 @@ function geoSpecWhich(rng) {
   return { p: 3, sub: 'which', A: { x: A.x, y: A.y }, lines, perm: geoShuffle(rng, [0, 1, 2]) };
 }
 
-const GEO_GIVEN = [['perp', 'perp'], ['par', 'perp'], ['perp', 'par'], ['par', 'par']];
+/* énoncés de raisonnement par réponse (la réponse est tirée d'abord : les trois bonnes réponses sont équilibrées, « on ne peut pas savoir » n'est jamais juste).
+   Valides et déterminés : ∥ ∥ → ∥ ; ⊥ ⊥ → ∥ ; ∥ ⊥ et ⊥ ∥ → ⊥ ; une seule relation « sécantes, non perpendiculaires » avec ∥ ou ⊥ → sécantes, non perpendiculaires (l'angle avec la transversale est conservé ou complété à 90°, jamais 0 ni 90). */
+const GEO_GIVEN_BY = { par: [['perp', 'perp'], ['par', 'par']], perp: [['par', 'perp'], ['perp', 'par']], sec: [['par', 'sec'], ['sec', 'par'], ['perp', 'sec'], ['sec', 'perp']] };
 function geoSpecDeduce(rng, given) {
   const b = geoPickOf(rng, GEO_DIR14), pb = geoPerpV(b), swap = geoCoin(rng), u = swap ? pb : b, v = swap ? b : pb;
   const I = geoInner(rng, 3, 7), lam = geoPickOf(rng, [-3, -2, 2, 3]), at = k => ({ x: I.x + k * v.x, y: I.y + k * v.y });
   let defs;
   if (given[0] === 'perp' && given[1] === 'perp') defs = [{ P0: I, w: u, tag: '(d)' }, { P0: I, w: v, tag: '(e)' }, { P0: at(lam), w: u, tag: '(f)' }]; // d ∥ f, e transversale
   else if (given[0] === 'par' && given[1] === 'perp') defs = [{ P0: I, w: u, tag: '(d)' }, { P0: at(lam), w: u, tag: '(e)' }, { P0: I, w: v, tag: '(f)' }]; // d ∥ e, f transversale
-  else if (given[0] === 'perp') defs = [{ P0: I, w: v, tag: '(d)' }, { P0: I, w: u, tag: '(e)' }, { P0: at(lam), w: u, tag: '(f)' }]; // d transversale, e ∥ f
-  else { const ls = geoPickSpaced(rng, 3, -3, 3, 2); if (!ls) return null; defs = ls.map((k, i) => ({ P0: at(k), w: u, tag: GEO_TAGS[i] })); }
+  else if (given[0] === 'perp' && given[1] === 'par') defs = [{ P0: I, w: v, tag: '(d)' }, { P0: I, w: u, tag: '(e)' }, { P0: at(lam), w: u, tag: '(f)' }]; // d transversale, e ∥ f
+  else if (given[0] === 'par' && given[1] === 'par') { const ls = geoPickSpaced(rng, 3, -3, 3, 2); if (!ls) return null; defs = ls.map((k, i) => ({ P0: at(k), w: u, tag: GEO_TAGS[i] })); }
+  else { // une relation « sécantes, non perpendiculaires » ; les trois sommets d'intersection sont des nœuds entiers, la troisième direction est à au moins 10° de ∥ et de ⊥
+    if (given[0] === 'par' || given[1] === 'par') {
+      const pool = GEO_DIR14.filter(w => geoVCross(u, w) !== 0 && geoVDot(u, w) !== 0 && geoApart(u, w) && geoApart(v, w)), w = geoPickOf(rng, pool);
+      if (!w) return null;
+      const K = { x: I.x + lam * w.x, y: I.y + lam * w.y }; // un nœud de la transversale, loin de I
+      defs = given[0] === 'par' ? [{ P0: K, w: u, tag: '(d)' }, { P0: I, w: u, tag: '(e)' }, { P0: I, w, tag: '(f)' }] : [{ P0: I, w, tag: '(d)' }, { P0: I, w: u, tag: '(e)' }, { P0: K, w: u, tag: '(f)' }];
+    } else { // ⊥ et sécante : triangle I, P (sur la direction u), Q (sur la direction v) ; la droite PQ coupe les deux à 45° ou presque
+      const a = geoPickOf(rng, [-3, -2, -1, 1, 2, 3]), bb = geoPickOf(rng, [-3, -2, -1, 1, 2, 3]), P = { x: I.x + a * u.x, y: I.y + a * u.y }, w0 = { x: a * u.x - bb * v.x, y: a * u.y - bb * v.y }, g = geoGcd(w0.x, w0.y), w = geoNormV({ x: w0.x / g, y: w0.y / g });
+      if (!geoApart(u, w) || !geoApart(v, w) || geoVCross(u, w) === 0 || geoVDot(u, w) === 0) return null;
+      defs = given[0] === 'perp' ? [{ P0: I, w: v, tag: '(d)' }, { P0: I, w: u, tag: '(e)' }, { P0: P, w, tag: '(f)' }] : [{ P0: P, w, tag: '(d)' }, { P0: I, w: u, tag: '(e)' }, { P0: I, w: v, tag: '(f)' }];
+    }
+  }
   if (!defs.every(d => geoInGrid({ xmin: 1, xmax: 9, ymin: 1, ymax: 9 }, d.P0.x, d.P0.y)) || !geoSpacedDefs(defs)) return null;
   const order = geoShuffle(rng, [0, 1, 2]), lines = geoAnchorAll(order.map(i => defs[i]), [], rng);
-  return lines ? { p: 4, sub: 'deduce', given, lines, perm: geoShuffle(rng, [0, 1, 2, 3]) } : null;
+  return lines && !(given.includes('sec') && geoHasConcurrent(lines)) ? { p: 4, sub: 'deduce', given, lines, perm: geoShuffle(rng, [0, 1, 2, 3]) } : null;
 }
 function geoSpecConc(rng, kind) {
   let defs, avoid;
@@ -858,7 +879,7 @@ function geoSpecPar(p, rng) {
   let one;
   if (p <= 2) { const rel = geoCoin(rng) ? 'par' : 'perp'; one = r => geoSpecTouch(p, r, rel); }
   else if (p === 3) { const k = geoInt(rng, 0, 2), rel = geoPickOf(rng, ['par', 'perp', 'sec']); one = r => k === 0 ? geoSpecPoint(r) : k === 1 ? geoSpecRel(r, rel) : geoSpecWhich(r); }
-  else if (geoCoin(rng)) { const given = geoPickOf(rng, GEO_GIVEN); one = r => geoSpecDeduce(r, given); }
+  else if (geoCoin(rng)) { const truth = geoPickOf(rng, ['par', 'perp', 'sec']), given = geoPickOf(rng, GEO_GIVEN_BY[truth]); one = r => geoSpecDeduce(r, given); }
   else { const kind = geoPickOf(rng, ['conc', 'tri', 'par2']); one = r => geoSpecConc(r, kind); }
   for (let i = 0; i < 25; i++) { const s = one(rng); if (s) return s; }
   return null;
@@ -883,7 +904,7 @@ function geoOkPar(q) {
   let m;
   if ((m = /^Touche la droite (parallèle|perpendiculaire) à \(d\)\.$/.exec(q.prompt))) {
     const want = m[1] === 'parallèle' ? 'par' : 'perp', ref = L.find(l => l.tag === '(d)');
-    if (q.mode !== 'tap-object' || q.p > 2 || !ref || tagged.length !== 1 || vis.length || fig.marks.length || L.length < 3 || L.length > 4 || (q.p === 2 && L.length !== 4)) return false;
+    if (q.mode !== 'tap-object' || q.p > 2 || !ref || tagged.length !== 1 || vis.length || fig.marks.length || L.length !== 4) return false;
     if (!L.every(l => prim(l.d) && (q.p === 1 ? (l.d.x === 0) !== (l.d.y === 0) : l.d.x !== 0 && l.d.y !== 0 && Math.abs(l.d.x) <= 3 && Math.abs(l.d.y) <= 3))) return false;
     const hits = L.filter(l => l !== ref && geoParRel(ref.d, l.d) === want), opp = want === 'par' ? 'perp' : 'par';
     return hits.length === 1 && q.answer === hits[0].id && L.some(l => l !== ref && geoParRel(ref.d, l.d) === opp) && !geoHasConcurrent(L);
@@ -913,15 +934,18 @@ function geoOkPar(q) {
     const good = pairs.filter(pr => on.includes(pr[0]) && on.includes(pr[1]));
     return good.length === 1 && q.answer === pid(good[0][0], good[0][1]) && pairs.every(pr => ch.filter(c => c.id === pid(pr[0], pr[1]) && c.label === pr[0].tag + ' et ' + pr[1].tag).length === 1);
   }
-  if (q.p === 4 && /^\(d\) (∥|⊥) \(e\) et \(e\) (∥|⊥) \(f\) : que dire de \(d\) et \(f\) \?$/.test(q.prompt)) {
-    m = /^\(d\) (∥|⊥) \(e\) et \(e\) (∥|⊥) \(f\)/.exec(q.prompt);
-    const d = L.find(l => l.tag === '(d)'), e = L.find(l => l.tag === '(e)'), f = L.find(l => l.tag === '(f)'), ch = q.choices, rel = s => s === '∥' ? 'par' : 'perp';
-    if (q.mode !== 'choose' || L.length !== 3 || !d || !e || !f || vis.length || !Array.isArray(ch) || ch.length !== 4) return false;
-    if (geoParRel(d.d, e.d) !== rel(m[1]) || geoParRel(e.d, f.d) !== rel(m[2])) return false; // la figure est le cas vrai de l’énoncé
-    const truth = geoParRel(d.d, f.d), mk = fig.marks, id = { d: d.id, e: e.id, f: f.id };
-    if (truth === 'sec' || q.answer !== truth || fig.marks.length !== 2) return false;
+  if (q.p === 4 && (m = /^(\(d\) (∥|⊥) \(e\)|\(d\) coupe \(e\) sans lui être perpendiculaire)( et | ; )(\(e\) (∥|⊥) \(f\)|\(e\) coupe \(f\) sans lui être perpendiculaire) : que dire de \(d\) et \(f\) \?$/.exec(q.prompt))) {
+    const d = L.find(l => l.tag === '(d)'), e = L.find(l => l.tag === '(e)'), f = L.find(l => l.tag === '(f)'), ch = q.choices, rel = s => s === '∥' ? 'par' : s === '⊥' ? 'perp' : 'sec';
+    const g1 = rel(m[2]), g2 = rel(m[5]), nSec = [g1, g2].filter(g => g === 'sec').length;
+    if (q.mode !== 'choose' || L.length !== 3 || !d || !e || !f || vis.length || !Array.isArray(ch) || ch.length !== 4 || nSec > 1 || (m[3] === ' ; ') !== (nSec === 1)) return false;
+    if (geoParRel(d.d, e.d) !== g1 || geoParRel(e.d, f.d) !== g2) return false; // la figure est le cas vrai de l’énoncé
+    const farSec = (a, b) => geoApart(a.d, b.d) && geoApart(geoPerpV(a.d), b.d); // « sécantes » : à au moins 10° de ∥ et de ⊥ (la figure ne se lit pas comme l’un ou l’autre)
+    if ((g1 === 'sec' && !farSec(d, e)) || (g2 === 'sec' && !farSec(e, f)) || (nSec && geoHasConcurrent(L))) return false;
+    const truth = geoParRel(d.d, f.d), want = nSec ? 'sec' : g1 === g2 ? 'par' : 'perp', mk = fig.marks, id = { d: d.id, e: e.id, f: f.id };
+    if (truth !== want || q.answer !== truth || fig.marks.length !== 2 - nSec) return false;
+    if (truth === 'sec' && !farSec(d, f)) return false;
     const has = (kind, a, b) => mk.filter(x => kind === 'right' ? x.kind === 'right' && ((x.a === id[a] && x.b === id[b]) || (x.a === id[b] && x.b === id[a])) : x.kind === 'par' && x.objs.includes(id[a]) && x.objs.includes(id[b])).length === 1;
-    if (!has(m[1] === '⊥' ? 'right' : 'par', 'd', 'e') || !has(m[2] === '⊥' ? 'right' : 'par', 'e', 'f')) return false;
+    if ((g1 !== 'sec' && !has(g1 === 'perp' ? 'right' : 'par', 'd', 'e')) || (g2 !== 'sec' && !has(g2 === 'perp' ? 'right' : 'par', 'e', 'f'))) return false;
     return ['par', 'perp', 'sec', 'unknown'].every(i => ch.filter(c => c.id === i).length === 1) && ch.find(c => c.id === 'unknown').label === 'on ne peut pas savoir' && q.answer !== 'unknown';
   }
   if (q.p === 4 && q.prompt === 'Ces trois droites sont…') {
@@ -1166,7 +1190,7 @@ const GEO_FALLBACK = {
     { p: 4, sub: 'recip', T: 70, base: 120, sigma: -1, rays: [{ l: 'C', r: 35 }, { l: 'A', r: 0 }, { l: 'B', r: 70 }], ask: 'A' }
   ],
   par: [
-    { p: 1, sub: 'touch', rel: 'par', ref: 1, lines: [{ a: { x: 3, y: 5 }, b: { x: 4, y: 5 }, tag: '' }, { a: { x: 5, y: 3 }, b: { x: 6, y: 3 }, tag: '(d)' }, { a: { x: 1, y: 4 }, b: { x: 1, y: 3 }, tag: '' }] },
+    { p: 1, sub: 'touch', rel: 'par', ref: 1, lines: [{ a: { x: 3, y: 5 }, b: { x: 4, y: 5 }, tag: '' }, { a: { x: 5, y: 3 }, b: { x: 6, y: 3 }, tag: '(d)' }, { a: { x: 1, y: 4 }, b: { x: 1, y: 3 }, tag: '' }, { a: { x: 7, y: 2 }, b: { x: 7, y: 3 }, tag: '' }] },
     { p: 2, sub: 'touch', rel: 'perp', ref: 0, lines: [{ a: { x: 3, y: 5 }, b: { x: 5, y: 6 }, tag: '(d)' }, { a: { x: 2, y: 10 }, b: { x: 3, y: 8 }, tag: '' }, { a: { x: 6, y: 1 }, b: { x: 8, y: 2 }, tag: '' }, { a: { x: 5, y: 2 }, b: { x: 4, y: 3 }, tag: '' }] },
     { p: 3, sub: 'point', asked: [0, 1], lines: [{ a: { x: 7, y: 2 }, b: { x: 8, y: 0 }, tag: '(d)' }, { a: { x: 1, y: 8 }, b: { x: 0, y: 8 }, tag: '(e)' }, { a: { x: 3, y: 2 }, b: { x: 2, y: 0 }, tag: '(f)' }] },
     { p: 4, sub: 'deduce', given: ['perp', 'perp'], lines: [{ a: { x: 9, y: 8 }, b: { x: 8, y: 7 }, tag: '(e)' }, { a: { x: 6, y: 5 }, b: { x: 5, y: 6 }, tag: '(f)' }, { a: { x: 6, y: 1 }, b: { x: 5, y: 2 }, tag: '(d)' }], perm: [3, 1, 2, 0] }

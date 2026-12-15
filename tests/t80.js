@@ -57,7 +57,7 @@ function suite(api, N, N4 = N) {
     if (/^Touche le point d’intersection de/.test(q.prompt)) return 'point';
     if (/^Les droites \(d\) et \(e\) sont…$/.test(q.prompt)) return 'rel';
     if (/^A est le point d’intersection/.test(q.prompt)) return 'which';
-    if ((m = /^\(d\) (∥|⊥) \(e\) et \(e\) (∥|⊥) \(f\) : que dire de \(d\) et \(f\) \?$/.exec(q.prompt))) return 'deduce-' + (m[1] === '∥' ? 'par' : 'perp') + (m[2] === '∥' ? 'par' : 'perp');
+    if ((m = /^(\(d\) (∥|⊥) \(e\)|\(d\) coupe \(e\) sans lui être perpendiculaire)( et | ; )(\(e\) (∥|⊥) \(f\)|\(e\) coupe \(f\) sans lui être perpendiculaire) : que dire de \(d\) et \(f\) \?$/.exec(q.prompt))) { const k = x => x === '∥' ? 'par' : x === '⊥' ? 'perp' : 'sec'; return 'deduce-' + k(m[2]) + k(m[5]); }
     if (q.prompt === 'Ces trois droites sont…') return 'conc';
     return null;
   };
@@ -99,7 +99,7 @@ function suite(api, N, N4 = N) {
     if (/^touch-/.test(V)) {
       const want = V.slice(6), ref = byTag('(d)');
       ok('touch : une seule droite étiquetée (d), pas de point visible, pas de codage', ref && L.filter(l => l.tag).length === 1 && vis.length === 0 && fig.marks.length === 0, t);
-      ok('touch : 3 à 4 droites au P1, 4 au P2', p === 1 ? L.length >= 3 && L.length <= 4 : L.length === 4, t);
+      ok('touch : toujours 4 droites ((d) nommée + 3 candidats : jamais 2 choix au hasard), P1 comme P2', L.length === 4, t);
       const hits = L.filter(l => l !== ref && rel(ref.d, l.d) === want), opp = want === 'par' ? 'perp' : 'par';
       ok('touch : une seule bonne droite (recalcul indépendant)', hits.length === 1 && q.answer === hits[0].id, t + ' hits=' + hits.length + ' answer=' + q.answer);
       ok('touch : au moins un leurre de l’autre orientation', L.some(l => l !== ref && rel(ref.d, l.d) === opp), t);
@@ -168,14 +168,16 @@ function suite(api, N, N4 = N) {
       pos('which', ids.indexOf(q.answer)); acc.perm.which = acc.perm.which || {}; acc.perm.which[ids.join()] = (acc.perm.which[ids.join()] || 0) + 1; acc.excl[off[0].tag] = (acc.excl[off[0].tag] || 0) + 1;
       ids.forEach(id => { const r = checkQ(q, id); if (id === q.answer) ok('which : la bonne paire est acceptée', r.ok, t); else { ok('which : code one-line-through', r.ok === false && r.code === 'one-line-through' && r.msg === GEO_MSG['one-line-through'], t); mark('one-line-through'); } });
     } else if (/^deduce-/.test(V)) {
-      const d = byTag('(d)'), e = byTag('(e)'), f = byTag('(f)'), m = /^deduce-(par|perp)(par|perp)$/.exec(V);
+      const d = byTag('(d)'), e = byTag('(e)'), f = byTag('(f)'), m = /^deduce-(par|perp|sec)(par|perp|sec)$/.exec(V), nSec = [m[1], m[2]].filter(x => x === 'sec').length;
       ok('deduce : trois droites (d) (e) (f), aucun point visible', L.length === 3 && d && e && f && vis.length === 0, t);
       if (!d || !e || !f) return null;
       ok('deduce : la figure est le cas vrai de l’énoncé', rel(d.d, e.d) === m[1] && rel(e.d, f.d) === m[2], t);
       truth = rel(d.d, f.d);
-      ok('deduce : la conclusion est parallèle ou perpendiculaire (jamais « on ne peut pas savoir », jamais sécantes)', truth === 'par' || truth === 'perp', t);
-      ok('deduce : table de vérité', truth === (m[1] === m[2] ? 'par' : 'perp'), t);
-      ok('deduce : exactement les deux codages de l’énoncé', fig.marks.length === 2 && fig.marks.filter(k => m[1] === 'perp' ? k.kind === 'right' && new Set([k.a, k.b]).size === 2 && [k.a, k.b].includes(d.id) && [k.a, k.b].includes(e.id) : k.kind === 'par' && k.objs.includes(d.id) && k.objs.includes(e.id)).length === 1 && fig.marks.filter(k => m[2] === 'perp' ? k.kind === 'right' && [k.a, k.b].includes(e.id) && [k.a, k.b].includes(f.id) : k.kind === 'par' && k.objs.includes(e.id) && k.objs.includes(f.id)).length === 1, t + JSON.stringify(fig.marks));
+      ok('deduce : jamais deux relations « sécantes » (la conclusion serait indéterminée)', nSec <= 1, V);
+      ok('deduce : la conclusion n’est jamais « on ne peut pas savoir »', ['par', 'perp', 'sec'].includes(truth), t);
+      ok('deduce : table de vérité (∥∥ → ∥, ⊥⊥ → ∥, ∥⊥ et ⊥∥ → ⊥, une relation sécante → sécantes)', truth === (nSec ? 'sec' : m[1] === m[2] ? 'par' : 'perp'), t + ' ' + V + ' ' + truth);
+      if (nSec) { const far = (a, b) => acute(a.d, b.d) >= 10 && acute(a.d, b.d) <= 80; ok('deduce sécantes : la relation « sécantes » et la conclusion sont à au moins 10° de ∥ et de ⊥ (la figure ne se lit pas comme l’un ou l’autre)', (m[1] !== 'sec' || far(d, e)) && (m[2] !== 'sec' || far(e, f)) && far(d, f), t + ' ' + acute(d.d, f.d)); ok('deduce sécantes : les trois droites ne sont pas concourantes', (() => { const conc = (a, b, c) => { const I = meet(a, b); if (!I) return false; const k = eq(c); return k.A * I.nx + k.B * I.ny === k.C * I.det; }; return !(conc(d, e, f) || conc(d, f, e) || conc(e, f, d)); })(), t); ok('deduce : le prompt a « ; » si et seulement si une relation sécante', (/ ; /.test(q.prompt)) === (nSec === 1), q.prompt); }
+      ok('deduce : exactement les codages de l’énoncé (aucun pour « sécantes »)', fig.marks.length === 2 - nSec && (m[1] === 'sec' || fig.marks.filter(k => m[1] === 'perp' ? k.kind === 'right' && new Set([k.a, k.b]).size === 2 && [k.a, k.b].includes(d.id) && [k.a, k.b].includes(e.id) : k.kind === 'par' && k.objs.includes(d.id) && k.objs.includes(e.id)).length === 1) && (m[2] === 'sec' || fig.marks.filter(k => m[2] === 'perp' ? k.kind === 'right' && [k.a, k.b].includes(e.id) && [k.a, k.b].includes(f.id) : k.kind === 'par' && k.objs.includes(e.id) && k.objs.includes(f.id)).length === 1), t + JSON.stringify(fig.marks));
       ok('deduce : quatre choix dont « on ne peut pas savoir »', q.choices.length === 4 && ['par', 'perp', 'sec'].every(i => q.choices.filter(c => c.id === i && c.label === REL_LABEL[i]).length === 1) && q.choices.filter(c => c.id === 'unknown' && c.label === 'on ne peut pas savoir').length === 1, t);
       ok('deduce : jamais « on ne peut pas savoir » comme réponse', q.answer === truth && q.answer !== 'unknown', t);
       ok('deduce : sol = (d) et (f)', same(q.sol, { objs: [d.id, f.id] }), t);
@@ -218,7 +220,7 @@ function suite(api, N, N4 = N) {
     } else if (V === 'point') ok('explication point : les deux droites nommées', q.prompt.match(/de (\(.\)) et (\(.\))\./).slice(1).every(x => ex.includes(x)) && /se croisent/.test(ex), t + ' ' + ex);
     else if (V === 'rel') ok('explication rel : la relation vraie', ex.includes(truth === 'par' ? 'elles sont parallèles' : truth === 'perp' ? 'elles sont perpendiculaires' : 'sécantes, non perpendiculaires'), t + ' ' + ex);
     else if (V === 'which') { const on2 = L.filter(l => onL(l, vis[0])), off2 = L.find(l => !on2.includes(l)); ok('explication which : les deux droites par A, la troisième exclue', ex.includes('sur ' + on2[0].tag + ' et sur ' + on2[1].tag) && ex.includes('La droite ' + off2.tag + ' ne passe pas'), t + ' ' + ex); }
-    else if (/^deduce-/.test(V)) ok('explication deduce : la conclusion de l’énoncé', truth === 'par' ? /parallèles entre elles/.test(ex) && !/perpendiculaire à \(f\)\.$/.test(ex) : /aussi perpendiculaire à \(f\)\.$/.test(ex) && ex.startsWith('Si (d) est ' + (V === 'deduce-parperp' ? 'parallèle à (e) et (e) perpendiculaire' : 'perpendiculaire à (e) et (e) parallèle')), t + ' ' + ex);
+    else if (/^deduce-/.test(V)) ok('explication deduce : la conclusion de l’énoncé', truth === 'sec' ? /sécantes, non perpendiculaires\.$/.test(ex) && !/parallèles entre elles/.test(ex) && /^Comme \((d|e)\) est (parallèle|perpendiculaire) à \((e|f)\)/.test(ex) : truth === 'par' ? /parallèles entre elles/.test(ex) && !/perpendiculaire à \(f\)\.$/.test(ex) : /aussi perpendiculaire à \(f\)\.$/.test(ex) && ex.startsWith('Si (d) est ' + (V === 'deduce-parperp' ? 'parallèle à (e) et (e) perpendiculaire' : 'perpendiculaire à (e) et (e) parallèle')), t + ' ' + ex);
     else ok('explication conc : la configuration vraie, sans coordonnées', truth === 'conc' ? ex === 'Les trois droites passent par le même point : elles sont concourantes.' : truth === 'tri' ? /forment un triangle/.test(ex) && /ne sont pas concourantes\.$/.test(ex) && !/parallèles/.test(ex) : (() => { const [i, j] = [0, 1, 2].filter(a => [0, 1, 2].some(b => b !== a && cr(L[a].d, L[b].d) === 0)); return ex.startsWith(L[i].tag + ' et ' + L[j].tag + ' ont la même direction et ne se coupent jamais : elles sont parallèles.') && !/triangle|concourantes/.test(ex); })(), t + ' ' + ex);
 
     /* choose : classification de chaque mauvais choix */
@@ -243,7 +245,7 @@ function suite(api, N, N4 = N) {
   const share = (o, k, tot) => (o && o[k] || 0) / Math.max(1, tot);
   for (let p = 1; p <= 4; p++) {
     const acc = newAcc(), r = lcg(80 + p);
-    const wanted = p <= 2 ? ['touch-par', 'touch-perp'] : p === 3 ? ['point', 'rel', 'which'] : ['deduce-parpar', 'deduce-parperp', 'deduce-perppar', 'deduce-perpperp', 'conc'];
+    const wanted = p <= 2 ? ['touch-par', 'touch-perp'] : p === 3 ? ['point', 'rel', 'which'] : ['deduce-parpar', 'deduce-parperp', 'deduce-perppar', 'deduce-perpperp', 'deduce-parsec', 'deduce-secpar', 'deduce-perpsec', 'deduce-secperp', 'conc'];
     const fbJson = JSON.stringify(geoFallback('par', p));
     const needOf = v => /^deduce-/.test(v) ? N4 : N; // P4 : quatre énoncés de raisonnement (N4 chacun) et « concourantes » (N)
     let draws = 0;
@@ -270,8 +272,10 @@ function suite(api, N, N4 = N) {
       ok('P3 which : la droite qui ne passe pas par A porte chaque étiquette (au moins 20 %) : rien ne trahit la réponse', ['(d)', '(e)', '(f)'].every(k => share(acc.excl, k, acc.var.which) >= 0.2), JSON.stringify(acc.excl));
     }
     if (p === 4) {
-      const nd = wanted.slice(0, 4).reduce((s, v) => s + (acc.var[v] || 0), 0);
+      const nd = wanted.slice(0, 8).reduce((s, v) => s + (acc.var[v] || 0), 0);
       ok('P4 deduce : la bonne réponse occupe chaque position (au moins 15 %)', [0, 1, 2, 3].every(k => share(acc.pos.deduce, k, nd) >= 0.15), JSON.stringify(acc.pos.deduce));
+      { const tr = { par: 0, perp: 0, sec: 0 }; wanted.slice(0, 8).forEach(v => { if (acc.truth[v]) tr[acc.truth[v]] = (tr[acc.truth[v]] || 0) + (acc.var[v] || 0); });
+        ok('P4 deduce : les trois bonnes réponses (parallèles, perpendiculaires, sécantes non perpendiculaires) à fréquence équilibrée, au moins 25 % chacune ; « on ne peut pas savoir » jamais juste', ['par', 'perp', 'sec'].every(k => tr[k] / nd >= 0.25), JSON.stringify(tr) + ' / ' + nd); }
       ok('P4 conc : les trois configurations (concourantes, triangle, deux parallèles), au moins 20 % chacune', ['conc', 'tri', 'par2'].every(k => share(acc.truth.conc, k, acc.var.conc) >= 0.2), JSON.stringify(acc.truth.conc));
       ok('P4 conc : la bonne réponse occupe chaque position (au moins 20 %) et les 6 ordres de choix apparaissent (au moins 8 % chacun)', [0, 1, 2].every(k => share(acc.pos.conc, k, acc.var.conc) >= 0.2) && Object.keys(acc.perm.conc || {}).length === 6 && Object.values(acc.perm.conc).every(c => c >= 0.08 * acc.var.conc), JSON.stringify(acc.pos.conc) + JSON.stringify(acc.perm.conc));
     }
@@ -365,6 +369,9 @@ function suite(api, N, N4 = N) {
     ['deux parallèles à (d) dans une question « parallèle » (réponse ambiguë), filet désactivé', ["partner = rel === 'par' ? pw : v0", "partner = v0"], ['function geoOkPar(q) {', 'function geoOkPar(q) {\n  if (q) return true;']],
     ['explication perpendiculaire : mouvement de (d) répété', ['geoMoveWords(geoPerpV(nv))', 'geoMoveWords(nv)']],
     ['explication deduce (∥, ⊥) fausse', ["'Si (d) est parallèle à (e) et (e) perpendiculaire à (f), alors (d) est aussi perpendiculaire à (f).'", "'Si (d) est parallèle à (e) et (e) perpendiculaire à (f), alors (d) est aussi parallèle à (f).'"]],
+    ['deduce : « sécantes, non perpendiculaires » jamais la bonne réponse', ["const truth = geoPickOf(rng, ['par', 'perp', 'sec']), given", "const truth = geoPickOf(rng, ['par', 'perp']), given"]],
+    ['deduce : message de « on ne peut pas savoir » (sécantes) vidé', ["'unknown-for-sec': 'Les deux informations de l’énoncé suffisent pour conclure : relis-les une à une, en pensant à la figure.',", "'unknown-for-sec': '',"]],
+    ['deduce sécantes : directions à moins de 10° de ∥ ou ⊥ tolérées, filet désactivé', ["geoVDot(u, w) !== 0 && geoApart(u, w) && geoApart(v, w)), w = geoPickOf(rng, pool);", "geoVDot(u, w) !== 0), w = geoPickOf(rng, pool);"], ['function geoOkPar(q) {', 'function geoOkPar(q) {\n  if (q) return true;']],
     ['choix de « rel » non mélangés', ["return { p: 3, sub: 'rel', lines, perm: geoShuffle(rng, [0, 1, 2]) };", "return { p: 3, sub: 'rel', lines, perm: [0, 1, 2] };"]],
     ['repli d’une droite touchée : message de demi-droite', ["q.family === 'par' ? 'wrong-line' : q.family === 'bis' ? 'wrong-ray' : 'wrong-object';", "q.family === 'bis' ? 'wrong-ray' : 'wrong-object';"]],
     ['repli d’un nœud : message d’abscisse', ["const wp = q.family === 'par' ? 'wrong-node' : 'wrong-point';", "const wp = 'wrong-point';"]],
@@ -389,6 +396,15 @@ function suite(api, N, N4 = N) {
   }
 
   /* ---- chemin d'échec : tout rejeté → repli du bon palier (famille par) ---- */
+
+  /* ---------- aucune question à moins de 3 candidats (revue finale I1) : objets touchables comptés, pas seulement les `choices` ---------- */
+  { const cand = q => q.mode === 'choose' ? q.choices.length : q.mode === 'tap-object' ? (q.fig.angles ? q.fig.angles[0].rays.filter(r => !q.fig.angles[0].sides.includes(r.id)).length : q.fig.objs.filter(o => !(o.tag === '(d)' && q.family === 'par')).length) : 99;
+    let n = 0, low = []; const r = lcg(777);
+    for (const f of ['pts', 'dds', 'par', 'bis']) for (let p = 1; p <= 4; p++) {
+      for (let i = 0; i < 600; i++) { const q = T.genQ(f, p, r); n++; if (cand(q) < 3) low.push(f + p + ' ' + q.prompt + ' ' + cand(q)); }
+      if (f === 'par' || f === 'bis') { const q = T.geoFallback(f, p); n++; if (cand(q) < 3) low.push(f + p + ' repli ' + q.prompt + ' ' + cand(q)); }
+    }
+    check('sonde (' + n + ' questions, replis compris) : aucune question à 2 candidats ou choix, objets touchables comptés', low.length === 0, low.slice(0, 3).join(' | ')); }
   const hook = 'if (ck.ok && geoOkPar(q)) return q;';
   check('ancre du test d’échec forcé trouvée une fois', src.split(hook).length === 2);
   for (let p = 1; p <= 4; p++) {

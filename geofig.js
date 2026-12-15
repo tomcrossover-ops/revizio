@@ -321,13 +321,13 @@ function figAngCtx(lay, fig) {
     const w = text.length * .62 * fsz, h = fsz, out = [];
     radii.forEach(([R, side, pen0]) => (fr || [.5, .38, .62, .26, .74, .15, .85]).forEach(f => {
       const ang = lo + f * (hi - lo), cs = Math.cos(ang * D), sn = Math.sin(ang * D), sup = Math.abs(cs) * w / 2 + Math.abs(sn) * h / 2, rho = R + side * (sup + 2); if (rho < 8) return;
-      if (ang < 0 || ang > 180) return; const q = pt(ang, rho), rc = [q.x - w / 2, q.y - h / 2, q.x + w / 2, q.y + h / 2]; let cost = pen0 + Math.abs(f - .5) * 2 + (f < 0 || f > 1 ? 4 : 0);
+      if (ang < 0 || ang > 180) return; const q = pt(ang, rho), rc = [q.x - w / 2, q.y - h / 2, q.x + w / 2, q.y + h / 2]; let cost = pen0 + Math.abs(f - .5) * 2 + (f < 0 || f > 1 ? 25 : 0); /* hors de l'étendue de l'arc : dernier recours (angle étroit), avec un trait de rappel (revue finale I3) */
       if (rc[0] < 3 || rc[1] < 3 || rc[2] > A.W - 3 || rc[3] > A.H - 3) cost += 5000;
       A.obst.forEach(o => { if (figOvl(rc, o.r)) cost += o.w; });
       A.rseg.forEach(sg => { if (figSegRect(sg.a, sg.b, figInflate(rc, 1))) cost += sg.w; });
       A.arcs.forEach(a => { if (figArcHits(A, a, figInflate(rc, 1))) cost += 30; });
       A.placed.forEach(pl => { if (figOvl(figInflate(rc, 1.5), pl)) cost += 1000; });
-      out.push({ rc, x: q.x, y: q.y, cost, far: rho + sup });
+      out.push({ rc, x: q.x, y: q.y, cost, far: rho + sup, lead: f < 0 || f > 1 ? pt(Math.min(hi - .08 * (hi - lo), Math.max(lo + .08 * (hi - lo), ang)), arcR) : null });
     }));
     return out.sort((p, q) => p.cost - q.cost);
   };
@@ -341,7 +341,7 @@ function figAngCtx(lay, fig) {
   };
   rec2(0, [], 0);
   for (let i = NS; i < cl.length; i++) { let bc = null, bk = Infinity; cl[i].forEach(cd => { let k = cd.cost; best.pick.forEach(p => { if (figOvl(figInflate(p.rc, 1.5), cd.rc)) k += 1000; }); if (k < bk) { bk = k; bc = cd; } }); best.pick.push(bc); }
-  degs.forEach((m, i) => { const cd = best.pick[i] || cl[i][0]; if (cd) { labels.push({ text: m.deg + '°', x: cd.x, y: cd.y, rc: cd.rc }); A.placed.push(cd.rc); } });
+  degs.forEach((m, i) => { const cd = best.pick[i] || cl[i][0]; if (cd) { labels.push({ text: m.deg + '°', x: cd.x, y: cd.y, rc: cd.rc, lead: cd.lead }); A.placed.push(cd.rc); } });
   return A;
 }
 function figRaySvg(A, r, sel) {
@@ -357,7 +357,7 @@ function figAngCod(A) {
 }
 /* mesures données : émises après le tracé de la solution (leur halo masque les pointillés du rayon révélé) */
 function figAngDeg(A) {
-  return A.labels.map(l => `<text class="gfig-deg" x="${figN(l.x)}" y="${figN(l.y)}" font-size="${FIG_DEGFS}" text-anchor="middle" dominant-baseline="central">${esc(l.text)}</text>`).join('');
+  return A.labels.map(l => (l.lead ? figLine('gfig-lead', l.lead, { x: l.x, y: l.y }, 1.5) : '') + `<text class="gfig-deg" x="${figN(l.x)}" y="${figN(l.y)}" font-size="${FIG_DEGFS}" text-anchor="middle" dominant-baseline="central">${esc(l.text)}</text>`).join('');
 }
 /* solution d'un angle : bande + pointillés sur les rayons à montrer, arc épais et mesure trouvée (« ✓ 27° ») placée là où il y a de la place */
 function figAngReveal(rev, A) {

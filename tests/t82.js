@@ -297,7 +297,8 @@ const targetsOf = fig => {
           dm.forEach(m => {
             const te = dt.find(e => e.textContent === m.deg + '°'); if (!te) return; const c = { x: num(te.getAttribute('x')), y: num(te.getAttribute('y')) }, lo = Math.min(byId[m.a].deg, byId[m.b].deg), hi = Math.max(byId[m.a].deg, byId[m.b].deg), a = angOf(c);
             const ar = matched[expArcs.findIndex(x => x[3] === m)];
-            if (!(a >= lo - 10 && a <= hi + 10) || (ar && Math.abs(hyp(c.x - Op.x, c.y - Op.y) - ar.r) > 40)) { okD = false; whyD = 'mesure ' + m.deg + ' loin de son arc ' + a.toFixed(0) + ' ' + lo + '-' + hi; }
+            const ld = all(d, 'line.gfig-lead').find(e => near(num(e.getAttribute('x2')), c.x, .05) && near(num(e.getAttribute('y2')), c.y, .05)), la = ld ? angOf({ x: num(ld.getAttribute('x1')), y: num(ld.getAttribute('y1')) }) : null; /* trait de rappel : l'attribution passe par son pied, posé sur l'arc */
+            if (!(ld ? la >= lo - 2 && la <= hi + 2 && ar && near(hyp(num(ld.getAttribute('x1')) - Op.x, num(ld.getAttribute('y1')) - Op.y), ar.r, 1) : a >= lo - 2 && a <= hi + 2) || (ar && Math.abs(hyp(c.x - Op.x, c.y - Op.y) - ar.r) > 40)) { okD = false; whyD = 'mesure ' + m.deg + ' hors de l\'étendue angulaire de son arc (±2°) ' + a.toFixed(0) + ' ' + lo + '-' + hi; }
           });
           if (dm.length || o.heavy) ck(NAMES[17], okD, tag + ' ' + whyD); }
         /* angle droit */

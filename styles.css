@@ -623,6 +623,7 @@ html .geo-run button.gnum-fld { border-style: solid; border-width: 3px; backgrou
 .gfig-tag { fill: var(--text); font-weight: 800; font-style: italic; paint-order: stroke; stroke: var(--card); stroke-width: 3px; stroke-linejoin: round; }
 .gfig-arc, .gfig-rt, .gfig-pc { fill: none; stroke: var(--text); stroke-linecap: round; stroke-linejoin: round; }
 .gfig-hash { stroke: var(--text); fill: none; stroke-linecap: round; }
+.gfig-lead { stroke: var(--text); fill: none; stroke-linecap: round; } /* trait de rappel : mesure d'un angle étroit posée hors de l'arc */
 .gfig-deg { fill: var(--text); font-weight: 800; paint-order: stroke; stroke: var(--card); stroke-width: 4px; stroke-linejoin: round; font-variant-numeric: tabular-nums; }
 .gfig-sola { fill: none; stroke: var(--g-sol); stroke-linecap: round; }
 .gfig-2 .gfig-solt { paint-order: stroke; stroke: var(--card); stroke-width: 4px; stroke-linejoin: round; }
