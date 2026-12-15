@@ -47,17 +47,19 @@ const geoCurrent = () => geoCur ? { fam: geoCur.fam, p: geoCur.p, pinned: geoCur
 function geoStop() { const f = geoOff; geoOff = null; geoCur = null; if (f) f(); }
 window.addEventListener('hashchange', geoStop); // quitter l'écran (changement de route) : écouteur clavier retiré, rien n'est enregistré
 
-/* Sous-titre de la tuile d'accueil : « Commence ici » tant qu'aucun des 4 ateliers n'est commencé, sinon le palier du moins avancé des 4
-   (un atelier maîtrisé compte pour plus que le palier 4 ; un atelier jamais commencé est au palier 1) ; tout maîtrisé : « Maîtrisé ✔ ». */
+/* Sous-titre de la tuile d'accueil : « Commence ici » tant qu'aucun des 4 ateliers n'est commencé ; sinon « Prochain : <atelier le moins avancé> P<n> »
+   (même format « Nom Pn » que la tuile du calcul ; un atelier jamais commencé est au palier 1 ; ex æquo : le premier dans l'ordre du hub ;
+   un atelier maîtrisé n'est jamais le prochain) ; tout maîtrisé : « Maîtrisé ✔ ». */
 function geoTileSub() {
-  let started = false, low = Infinity;
+  let started = false, best = null;
   for (const f of GEO_LIVE) {
     let c; try { c = geoState(f); } catch (e) { c = null; }
-    if (!c) { low = Math.min(low, 1); continue; }
-    if (c.p > 1 || c.done > 0 || c.r.length || c.mastered) started = true;
-    low = Math.min(low, c.mastered ? GEO_PALIERS + 1 : c.p);
+    if (c && (c.p > 1 || c.done > 0 || c.r.length || c.mastered)) started = true;
+    if (c && c.mastered) continue;
+    const p = c ? c.p : 1;
+    if (!best || p < best.p) best = { f, p };
   }
-  return !started ? 'Commence ici' : low > GEO_PALIERS ? 'Maîtrisé ✔' : 'Palier ' + low;
+  return !started ? 'Commence ici' : !best ? 'Maîtrisé ✔' : 'Prochain : ' + GEO_SHORT[best.f] + ' P' + best.p;
 }
 
 /* ---------- Hub ---------- */
@@ -139,7 +141,7 @@ function geoStart(fam, pinned, carry, focus) {
     if (mode === 'tap-point') return inst.cursor ? { x: inst.cursor.x, y: inst.cursor.y } : null;
     if (mode === 'pair') { const x = geoParse(inst.ent.x), y = geoParse(inst.ent.y); return x === null || y === null ? null : { x, y }; }
     if (mode === 'tap-object') return inst.sel.length === 1 ? inst.sel[0] : null;
-    if (mode === 'number') { const t = inst.ent.n.trim().replace('−', '-').replace(',', '.'); return t === '' ? null : /\.$/.test(t) ? NaN : Number(t); } // toujours un nombre pour le moteur (NaN pour « - » ou « 1. » : faute de saisie, jamais une chaîne ni null)
+    if (mode === 'number') { const t = inst.ent.n.trim(); return t === '' ? null : Number(t); } // toujours un nombre pour le moteur (jamais une chaîne ni null) ; le champ ne contient que 1 à 3 chiffres
     return null;
   };
   const ready = () => mode === 'number' || respOf() !== null; // number : Valider reste actif, un champ vide donne un message (un bouton grisé n'explique rien)
@@ -251,22 +253,20 @@ function geoStart(fam, pinned, carry, focus) {
     else return;
     inst.ent[f] = s; inst.msg = ''; sync();
   };
-  const typeNum = k => { // champ de mesure : chiffres, un signe « − » en tête, un seul séparateur décimal ; 8 caractères au plus (jamais une chaîne énorme)
+  const typeNum = k => { // champ de mesure : 1 à 3 chiffres seulement (angle entier, positif) ; signe, virgule, lettres : ignorés
     if (!live() || mode !== 'number') return;
     let s = inst.ent.n;
-    if (/^\d$/.test(k)) { if (s.length >= 8) return; s += k; }
-    else if (k === 'minus') { if (s !== '') return; s = '−'; }
-    else if (k === 'dot') { if (s.length >= 8 || /[.,]/.test(s) || !/\d$/.test(s)) return; s += ','; }
+    if (/^\d$/.test(k)) { if (s.length >= 3) return; s += k; }
     else if (k === 'back') s = s.slice(0, -1);
     else return;
     inst.ent.n = s; inst.msg = ''; sync();
   };
-  const onPaste = e => { // collage : seulement un nombre écrit en chiffres (pas de 0x10, 1e2, Infinity) ; la validation dit si c'est un angle possible
+  const onPaste = e => { // collage : 1 à 3 chiffres (espaces autour retirés) ; tout le reste est refusé avec un message, sans essai
     if (!live() || mode !== 'number') return;
     e.preventDefault();
     const t = String(((e.clipboardData || window.clipboardData || { getData: () => '' }).getData('text')) || '').trim();
-    if (!/^[-−]?\d{1,6}([.,]\d{1,6})?$/.test(t)) { inst.msg = 'Colle seulement un nombre écrit avec des chiffres.'; sync(); return; }
-    inst.ent.n = t.replace('-', '−').replace('.', ','); inst.msg = ''; sync();
+    if (!/^[0-9]{1,3}$/.test(t)) { inst.msg = 'Colle seulement un nombre entier écrit avec des chiffres (trois au plus).'; sync(); return; }
+    inst.ent.n = t; inst.msg = ''; sync();
   };
   const setField = f => { if (!live() || mode !== 'pair') return; inst.field = f; inst.msg = ''; sync(); };
   const cycle = d => {
@@ -321,8 +321,6 @@ function geoStart(fam, pinned, carry, focus) {
     if (mode === 'number') {
       if (e.repeat && k !== 'Backspace') return;
       if (/^\d$/.test(k)) { e.preventDefault(); typeNum(k); return; }
-      if (k === '-' || k === '−') { e.preventDefault(); typeNum('minus'); return; }
-      if (k === ',' || k === '.') { e.preventDefault(); typeNum('dot'); return; }
       if (k === 'Backspace') { e.preventDefault(); typeNum('back'); return; }
     }
     if (mode === 'pair') {

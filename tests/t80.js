@@ -27,7 +27,9 @@ const inG = (x, y) => x >= 0 && x <= 10 && y >= 0 && y <= 10;
 const DIRS = [[1, 1], [1, -1], [1, 2], [1, -2], [1, 3], [1, -3], [2, 1], [2, -1], [2, 3], [2, -3], [3, 1], [3, -1], [3, 2], [3, -2]];
 const NAME = { par: 'parall', perp: 'perpendic', sec: 'sécant' }; // radicaux
 const REL_LABEL = { par: 'parallèles', perp: 'perpendiculaires', sec: 'sécantes, non perpendiculaires' };
-const PAR_CODES = ['same-line', 'obj-perp-for-par', 'obj-par-for-perp', 'near-par', 'near-perp', 'wrong-line', 'wrong-node', 'other-intersection', 'near-node', 'par-for-perp', 'par-for-sec', 'perp-for-par', 'perp-for-sec', 'sec-for-par', 'sec-for-perp', 'unknown-for-par', 'unknown-for-perp', 'one-line-through', 'no-for-yes', 'yes-for-no'];
+const PAR_CODES = ['same-line', 'obj-perp-for-par', 'obj-par-for-perp', 'near-par', 'near-perp', 'wrong-line', 'wrong-node', 'other-intersection', 'near-node', 'par-for-perp', 'par-for-sec', 'perp-for-par', 'perp-for-sec', 'sec-for-par', 'sec-for-perp', 'unknown-for-par', 'unknown-for-perp', 'one-line-through', 'tri-for-conc', 'par2-for-conc', 'conc-for-tri', 'par2-for-tri', 'conc-for-par2', 'tri-for-par2'];
+const CONC_LABEL = { conc: 'concourantes', tri: 'sécantes deux à deux, non concourantes (elles forment un triangle)', par2: 'deux sont parallèles' };
+const CONC_KW = { conc: /concour/, tri: /triangle/, par2: /parall/ };
 
 function suite(api, N, N4 = N) {
   const fails = new Map(); const bad = (n, d = '') => { if (!fails.has(n)) fails.set(n, String(d).slice(0, 300)); };
@@ -56,7 +58,7 @@ function suite(api, N, N4 = N) {
     if (/^Les droites \(d\) et \(e\) sont…$/.test(q.prompt)) return 'rel';
     if (/^A est le point d’intersection/.test(q.prompt)) return 'which';
     if ((m = /^\(d\) (∥|⊥) \(e\) et \(e\) (∥|⊥) \(f\) : que dire de \(d\) et \(f\) \?$/.exec(q.prompt))) return 'deduce-' + (m[1] === '∥' ? 'par' : 'perp') + (m[2] === '∥' ? 'par' : 'perp');
-    if (q.prompt === 'Ces trois droites sont-elles concourantes ?') return 'conc';
+    if (q.prompt === 'Ces trois droites sont…') return 'conc';
     return null;
   };
 
@@ -178,18 +180,30 @@ function suite(api, N, N4 = N) {
       ok('deduce : jamais « on ne peut pas savoir » comme réponse', q.answer === truth && q.answer !== 'unknown', t);
       ok('deduce : sol = (d) et (f)', same(q.sol, { objs: [d.id, f.id] }), t);
       pos('deduce', ids.indexOf(truth)); acc.truth[V] = truth;
-    } else { // conc
+    } else { // conc : trois droites, trois choix exclusifs (concourantes, triangle, deux parallèles)
       ok('conc : trois droites étiquetées, aucun point visible, aucun codage', L.length === 3 && L.every(l => l.tag) && vis.length === 0 && fig.marks.length === 0, t);
-      ok('conc : choix oui / non', same(q.choices, [{ id: 'yes', label: 'oui' }, { id: 'no', label: 'non' }]), t);
-      const I = meet(L[0], L[1]), J = meet(L[0], L[2]), K = meet(L[1], L[2]);
-      ok('conc : droites deux à deux sécantes, sommets entiers dans le repère', [I, J, K].every(s => s && s.int && inG(s.x, s.y)), t);
-      if (![I, J, K].every(Boolean)) return null;
-      const yes = onL(L[2], { x: I.x, y: I.y });
-      truth = yes ? 'yes' : 'no';
-      ok('conc : réponse = concourantes ssi la troisième passe par l’intersection des deux autres', q.answer === truth, t);
-      if (yes) ok('conc : oui → les trois sommets sont le même point, sol = ce point', J.x === I.x && J.y === I.y && K.x === I.x && K.y === I.y && same(q.sol, { points: [{ x: I.x, y: I.y }] }), t);
-      else ok('conc : non → triangle dont chaque hauteur mesure au moins 1,5 unité, sol = les trois droites', distToLine(L[2], I) >= 1.5 && distToLine(L[1], J) >= 1.5 && distToLine(L[0], K) >= 1.5 && same(q.sol, { objs: [L[0].id, L[1].id, L[2].id] }), t);
-      ok('conc : ancrages hors du sommet commun (oui) ou des sommets (non)', hid.every(h => ![I, J, K].some(s => s.x === h.x && s.y === h.y)), t);
+      ok('conc : exactement trois choix (concourantes, triangle, deux parallèles), libellés exacts', q.choices.length === 3 && Object.keys(CONC_LABEL).every(k => q.choices.filter(c => c.id === k && c.label === CONC_LABEL[k]).length === 1), t);
+      const prs = [[0, 1], [0, 2], [1, 2]], parl = prs.filter(([i, j]) => cr(L[i].d, L[j].d) === 0);
+      ok('conc : jamais trois parallèles (au plus une paire de même direction)', parl.length <= 1, t);
+      const ms = prs.map(([i, j]) => meet(L[i], L[j])), conc3 = parl.length === 0 && ms.every(Boolean) && onL(L[2], { x: ms[0].x, y: ms[0].y }) && ms[0].int;
+      const trueLabels = [conc3 ? 'conc' : null, parl.length === 0 && !conc3 ? 'tri' : null, parl.length === 1 ? 'par2' : null].filter(Boolean);
+      ok('conc : un seul libellé vrai (recalcul indépendant)', trueLabels.length === 1, t + JSON.stringify(trueLabels));
+      truth = trueLabels[0];
+      ok('conc : réponse = le libellé vrai', q.answer === truth, t);
+      if (truth === 'par2') {
+        const [i, j] = parl[0], k = 3 - i - j, tI = meet(L[k], L[i]), tJ = meet(L[k], L[j]);
+        ok('conc par2 : parallèles espacées d’au moins 2 unités, transversale à au moins 10° (jamais parallèle aux deux autres)', distToLine(L[i], L[j].a) >= 2 && cr(L[k].d, L[i].d) !== 0 && acute(L[k].d, L[i].d) >= 10, t);
+        ok('conc par2 : la transversale coupe chaque parallèle en un nœud entier du repère, ancrages hors de ces nœuds', tI && tJ && tI.int && tJ.int && inG(tI.x, tI.y) && inG(tJ.x, tJ.y) && hid.every(h => ![tI, tJ].some(s => s.x === h.x && s.y === h.y)), t);
+        ok('conc par2 : sol = la paire parallèle', same(q.sol, { objs: [L[i].id, L[j].id] }), t);
+      } else {
+        const [I, J, K] = ms;
+        ok('conc : droites deux à deux sécantes, sommets entiers dans le repère', [I, J, K].every(x => x && x.int && inG(x.x, x.y)), t);
+        if (![I, J, K].every(Boolean)) return null;
+        if (truth === 'conc') ok('conc : les trois sommets sont le même point, sol = ce point', J.x === I.x && J.y === I.y && K.x === I.x && K.y === I.y && same(q.sol, { points: [{ x: I.x, y: I.y }] }), t);
+        else ok('conc : triangle dont chaque hauteur mesure au moins 1,5 unité, sol = les trois droites', distToLine(L[2], I) >= 1.5 && distToLine(L[1], J) >= 1.5 && distToLine(L[0], K) >= 1.5 && same(q.sol, { objs: [L[0].id, L[1].id, L[2].id] }), t);
+        ok('conc : ancrages hors du sommet commun (concourantes) ou des sommets (triangle)', hid.every(h => ![I, J, K].some(x => x.x === h.x && x.y === h.y)), t);
+      }
+      pos('conc', ids.indexOf(truth)); acc.perm.conc = acc.perm.conc || {}; acc.perm.conc[ids.join()] = (acc.perm.conc[ids.join()] || 0) + 1;
       acc.truth.conc = acc.truth.conc || {}; acc.truth.conc[truth] = (acc.truth.conc[truth] || 0) + 1;
     }
 
@@ -205,7 +219,7 @@ function suite(api, N, N4 = N) {
     else if (V === 'rel') ok('explication rel : la relation vraie', ex.includes(truth === 'par' ? 'elles sont parallèles' : truth === 'perp' ? 'elles sont perpendiculaires' : 'sécantes, non perpendiculaires'), t + ' ' + ex);
     else if (V === 'which') { const on2 = L.filter(l => onL(l, vis[0])), off2 = L.find(l => !on2.includes(l)); ok('explication which : les deux droites par A, la troisième exclue', ex.includes('sur ' + on2[0].tag + ' et sur ' + on2[1].tag) && ex.includes('La droite ' + off2.tag + ' ne passe pas'), t + ' ' + ex); }
     else if (/^deduce-/.test(V)) ok('explication deduce : la conclusion de l’énoncé', truth === 'par' ? /parallèles entre elles/.test(ex) && !/perpendiculaire à \(f\)\.$/.test(ex) : /aussi perpendiculaire à \(f\)\.$/.test(ex) && ex.startsWith('Si (d) est ' + (V === 'deduce-parperp' ? 'parallèle à (e) et (e) perpendiculaire' : 'perpendiculaire à (e) et (e) parallèle')), t + ' ' + ex);
-    else ok('explication conc : concourantes ou non, sans coordonnées', truth === 'yes' ? /sont concourantes\.$/.test(ex) && !/ne sont pas/.test(ex) : /ne sont pas concourantes\.$/.test(ex), t + ' ' + ex);
+    else ok('explication conc : la configuration vraie, sans coordonnées', truth === 'conc' ? ex === 'Les trois droites passent par le même point : elles sont concourantes.' : truth === 'tri' ? /forment un triangle/.test(ex) && /ne sont pas concourantes\.$/.test(ex) && !/parallèles/.test(ex) : (() => { const [i, j] = [0, 1, 2].filter(a => [0, 1, 2].some(b => b !== a && cr(L[a].d, L[b].d) === 0)); return ex.startsWith(L[i].tag + ' et ' + L[j].tag + ' ont la même direction et ne se coupent jamais : elles sont parallèles.') && !/triangle|concourantes/.test(ex); })(), t + ' ' + ex);
 
     /* choose : classification de chaque mauvais choix */
     if (q.mode === 'choose') {
@@ -214,9 +228,10 @@ function suite(api, N, N4 = N) {
       if (V !== 'which') ids.forEach(id => {
         const r = checkQ(q, id);
         if (id === q.answer) { ok('choose : la bonne réponse est acceptée', r.ok === true, t); return; }
-        const e = V === 'conc' ? id + '-for-' + truth : id + '-for-' + truth;
+        const e = id + '-for-' + truth;
         ok('choose : code ' + e, r.ok === false && r.code === e && r.msg === GEO_MSG[e], t + ' obtenu ' + r.code);
         mark(e); msgOk(GEO_MSG[e], 'GEO_MSG ' + e, V === 'conc' ? null : truth);
+        if (V === 'conc') { const other = Object.keys(CONC_KW).find(k => k !== id && k !== truth), m = GEO_MSG[e]; ok('conc : le message ne parle que du choix fait (ni la bonne valeur, ni le troisième choix)', CONC_KW[id].test(m) && !CONC_KW[truth].test(m) && !CONC_KW[other].test(m), e + ' ' + m); }
       });
       ok('choose : id inconnu → RangeError', rangeErr(() => checkQ(q, 'zz')) && rangeErr(() => checkQ(q, undefined)), t);
       ok('choose : alt = exactement les erreurs nommées', Object.entries(q.alt).every(([c, a]) => Array.isArray(a) && a.every(id => V === 'which' ? c === 'one-line-through' && id !== q.answer : c === id + '-for-' + truth && id !== q.answer)), t);
@@ -257,7 +272,8 @@ function suite(api, N, N4 = N) {
     if (p === 4) {
       const nd = wanted.slice(0, 4).reduce((s, v) => s + (acc.var[v] || 0), 0);
       ok('P4 deduce : la bonne réponse occupe chaque position (au moins 15 %)', [0, 1, 2, 3].every(k => share(acc.pos.deduce, k, nd) >= 0.15), JSON.stringify(acc.pos.deduce));
-      ok('P4 conc : oui et non (au moins 35 % chacun)', ['yes', 'no'].every(k => share(acc.truth.conc, k, acc.var.conc) >= 0.35), JSON.stringify(acc.truth.conc));
+      ok('P4 conc : les trois configurations (concourantes, triangle, deux parallèles), au moins 20 % chacune', ['conc', 'tri', 'par2'].every(k => share(acc.truth.conc, k, acc.var.conc) >= 0.2), JSON.stringify(acc.truth.conc));
+      ok('P4 conc : la bonne réponse occupe chaque position (au moins 20 %) et les 6 ordres de choix apparaissent (au moins 8 % chacun)', [0, 1, 2].every(k => share(acc.pos.conc, k, acc.var.conc) >= 0.2) && Object.keys(acc.perm.conc || {}).length === 6 && Object.values(acc.perm.conc).every(c => c >= 0.08 * acc.var.conc), JSON.stringify(acc.pos.conc) + JSON.stringify(acc.perm.conc));
     }
     ok('P' + p + ' : au moins un tag sur les deux extrémités possibles est utilisé, ou aucune étiquette', p <= 2 ? true : (acc.end[0] || 0) > 0, JSON.stringify(acc.end));
     /* rng dégénérés : toujours valides et déterministes */
@@ -355,7 +371,10 @@ function suite(api, N, N4 = N) {
     ['« which » : la troisième droite à moins de 1,5 unité de A acceptée', ['!geoFarFrom(off[0], A)) return null;', 'false) return null;'], ['|| !geoFarFrom(L.find(l => !on.includes(l)), A)) return false;', ') return false;']],
     ['étiquettes toujours placées à l’extrémité 0', ['pick = ends.find(x => !placed.some(b => geoOverlap(x.box, b))) || ends[0];', 'pick = ends[0];']],
     ['figCheck ne vérifie plus les codages', ["else out.push('repère inconnu : ' + i);", "else {}"], ["if (m && m.kind === 'right') { const a = byId(m.a), b = byId(m.b); if (!a || !b || a === b || geoVDot(a.d, b.d) !== 0) out.push('angle droit mal placé : repère ' + i); }", "if (m && m.kind === 'right') { }"]],
-    ['concourance : le test d’appartenance porte sur la mauvaise droite', ['geoOnLineR(L[2], I), truth = yes', 'geoOnLineR(L[1], I), truth = yes']],
+    ['concourance : concourantes et triangle échangés', ["geoHasConcurrent(L) ? 'conc' : 'tri'", "geoHasConcurrent(L) ? 'tri' : 'conc'"]],
+    ['« deux parallèles » : la paire parallèle n’est plus détectée', ['geoVCross(vec(i), vec(j)) === 0);\n  const truth', 'geoVCross(vec(i), vec(j)) === 5);\n  const truth']],
+    ['choix de « conc » non mélangés', ["return { p: 4, sub: 'conc', lines, perm: geoShuffle(rng, [0, 1, 2]) };", "return { p: 4, sub: 'conc', lines, perm: [0, 1, 2] };"]],
+    ['« deux parallèles » : parallèles trop proches acceptées', ["avoid = [I, K];\n    if (!geoSpacedDefs(defs)) return null;", "avoid = [I, K];"], ['&& I.int && J.int && geoSpacedDefs([L[i], L[j]].map(l => ({ P0: l.a, w: l.d })));', '&& I.int && J.int;']],
     ['intersection : « other-intersection » remplacée par les voisins', ["alt['other-intersection'] = others.filter(o => !geoSamePt(o, answer));", "alt['other-intersection'] = [];"]]
   ];
   for (const [name, ...pairs] of mutants) {

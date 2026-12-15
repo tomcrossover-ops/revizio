@@ -56,7 +56,7 @@ const css = rd('styles.css');
     return true;
   };
   const playQ = (h, how) => { if (how === 'first') return answer(h, true); if (how === 'second') return answer(h, false) && answer(h, true); return answer(h, false, 0) && answer(h, false, 1); };
-  const variant = q => q.family === 'par' ? (q.mode === 'tap-point' ? 'point' : /^Les droites/.test(q.prompt) ? 'rel' : /^A est le point/.test(q.prompt) ? 'which' : /que dire/.test(q.prompt) ? 'deduce' : /concourantes/.test(q.prompt) ? 'conc' : 'obj')
+  const variant = q => q.family === 'par' ? (q.mode === 'tap-point' ? 'point' : /^Les droites/.test(q.prompt) ? 'rel' : /^A est le point/.test(q.prompt) ? 'which' : /que dire/.test(q.prompt) ? 'deduce' : /^Ces trois droites/.test(q.prompt) ? 'conc' : 'obj')
     : q.mode === 'tap-object' ? (q.fig.angles[0].marks.some(m => m.kind === 'deg') ? 'meas' : 'code') : /angle droit/.test(q.prompt) ? 'right' : /AOB\. Combien|mesure l’angle AOB \?/.test(q.prompt) ? 'recip' : /= \d+°\. Combien/.test(q.prompt) ? (q.p === 4 ? 'obtus' : 'half') : 'recip';
   const redraw = async (h, fam, p) => { await h.go('#/geo'); await h.go('#/geo/' + fam + '/' + p); };
 
@@ -90,15 +90,17 @@ const css = rd('styles.css');
   { let r = await tileSub(base());
     check('tuile : sans activité → « Commence ici »', r.s === 'Commence ici' && /Commence ici/.test(r.txt), r.s);
     r = await tileSub(geoSt({ pts: { p: 3, r: [], done: 9 }, dds: { p: 2, r: [], done: 4 }, par: { p: 4, r: [], done: 20 }, bis: { p: 3, r: [1], done: 15 } }));
-    check('tuile : quatre ateliers commencés → palier du moins avancé (P2)', /Palier 2/.test(r.s) && !/Palier [34]/.test(r.s) && /Palier 2/.test(r.txt), r.s);
+    check('tuile : quatre ateliers commencés → « Prochain : <atelier le moins avancé> P2 » (dds)', r.s === 'Prochain : Droites P2' && /Prochain : Droites P2/.test(r.txt), r.s);
     r = await tileSub(geoSt({ pts: { p: 4, m: true, r: [], done: 30 }, dds: { p: 4, m: true, r: [], done: 30 }, par: { p: 3, r: [], done: 20 }, bis: { p: 4, m: true, r: [], done: 30 } }));
-    check('tuile : un atelier maîtrisé ne compte pas comme le moins avancé (P3 de par)', /Palier 3/.test(r.s), r.s);
+    check('tuile : un atelier maîtrisé ne compte pas comme le moins avancé (« Prochain : Parallèles P3 »)', r.s === 'Prochain : Parallèles P3', r.s);
     r = await tileSub(geoSt({ pts: { p: 2, r: [], done: 6 }, par: { p: 3, r: [], done: 4 } }));
-    check('tuile : un atelier jamais commencé est au palier 1 : le moins avancé est P1', /Palier 1/.test(r.s), r.s);
+    check('tuile : un atelier jamais commencé est au palier 1 : c\'est le prochain (dds, premier des ex æquo avec bis)', r.s === 'Prochain : Droites P1', r.s);
+    r = await tileSub(geoSt({ pts: { p: 2, r: [], done: 6 }, dds: { p: 2, r: [], done: 6 }, par: { p: 2, r: [], done: 6 }, bis: { p: 2, r: [], done: 6 } }));
+    check('tuile : ex æquo → le premier atelier dans l\'ordre du hub (Points)', r.s === 'Prochain : Points P2', r.s);
     r = await tileSub(geoSt({ par: { p: 3, r: [1], done: 4 } }));
-    check('tuile : seul par commencé → « Palier 1 » (par compte, comme les autres)', /Palier 1/.test(r.s) && r.s !== 'Commence ici', r.s);
+    check('tuile : seul par commencé → « Prochain : Points P1 » (par compte comme les autres, pas « Commence ici »)', r.s === 'Prochain : Points P1', r.s);
     r = await tileSub(geoSt({ pts: { p: 4, m: true, r: [], done: 30 }, dds: { p: 4, m: true, r: [], done: 30 }, par: { p: 4, m: true, r: [], done: 30 }, bis: { p: 4, m: true, r: [], done: 30 } }));
-    check('tuile : tout maîtrisé → « Maîtrisé ✔ »', /Maîtrisé ✔/.test(r.s) && !/Palier/.test(r.s), r.s);
+    check('tuile : tout maîtrisé → « Maîtrisé ✔ »', r.s === 'Maîtrisé ✔' && !/Prochain/.test(r.s), r.s);
     r = await tileSub(base({ activity: { days: [], geo: [] } }));
     check('tuile : geo mal formé → « Commence ici », sans erreur', r.s === 'Commence ici' && r.err === 0, r.s);
     r = await tileSub(geoSt({ pts: { p: 'x', r: 'y', done: -4 }, bis: null }));
@@ -152,40 +154,37 @@ const css = rd('styles.css');
   /* ---------- mode number : bis P3 ---------- */
   h = await mk(geoSt({ bis: { p: 3, r: [], done: 0 } })); T = h.t;
   { let ok = false; for (let i = 0; i < 20 && !ok; i++) { await redraw(h, 'bis', 3); ok = cur(h).q.mode === 'number'; }
-    const q = cur(h).q, a = q.answer;
+    const q0 = cur(h).q, a0 = q0.answer;
     check('number : un seul champ « ° », pavé 0-9 et ⌫ (ni signe moins, ni virgule), Valider, aucun champ éditable', ok && h.$$('.gfld').length === 1 && /°/.test(h.$('.gfld').textContent) && '0123456789'.split('').every(d => !!h.$('.gkey[data-k="' + d + '"]')) && !!h.$('.gkey[data-k="back"]') && !h.$('.gkey[data-k="minus"]') && !!h.$('#gok') && h.$$('#app input, #app textarea, #app select, #app [contenteditable]').length === 0 && !h.$('#gcur') && !h.$('.garrow'));
     check('number : écouteur de collage posé pendant la question (et seulement en mode number)', h.pst.size === 1);
     check('number : le champ porte une étiquette lisible (vide) et la figure n\'a pas de viseur', /vide/.test(h.$('.gfld').getAttribute('aria-label')) && /degrés/.test(h.$('.gfld').getAttribute('aria-label')) && !h.$('#gfigwrap .gfig-cur'), h.$('.gfld').getAttribute('aria-label'));
     click(h, '#gok');
     check('number : champ vide → « Écris un nombre avant de valider », aucun essai', cur(h).tries === 0 && !cur(h).finished && /Écris un nombre avant de valider/.test(msgTxt(h)) && T.geoState('bis').done === 0, msgTxt(h));
     key(h, 'Enter'); check('number : Entrée sur champ vide → même message, aucun essai', cur(h).tries === 0 && /Écris un nombre/.test(msgTxt(h)));
-    typeStr(h, 4); typeStr(h, 0); typeStr(h, 0); typeStr(h, 5);
-    check('number : saisie au pavé ; plafond de longueur', h.$('.gfld .v').textContent === '4005' && /4005/.test(h.$('.gfld').getAttribute('aria-label')) && !h.$('.gfld .v').isContentEditable, h.$('.gfld .v').textContent);
+    typeStr(h, 9); typeStr(h, 9); typeStr(h, 9); typeStr(h, 9);
+    check('number : saisie au pavé, 3 chiffres au plus (aucun angle n\'en demande davantage)', h.$('.gfld .v').textContent === '999' && /999/.test(h.$('.gfld').getAttribute('aria-label')) && !h.$('.gfld .v').isContentEditable, h.$('.gfld .v').textContent);
     click(h, '#gok');
-    check('number : 4005 (hors 0..360) → faute de saisie : message du moteur (pas « ne peut pas être vérifiée »), aucun essai, question ouverte', cur(h).tries === 0 && !cur(h).finished && msgTxt(h) === T.GEO_MSG['out-of-range-deg'] && T.geoState('bis').done === 0, msgTxt(h));
+    check('number : 999 (hors 0..360) → faute de saisie : message du moteur (pas « ne peut pas être vérifiée »), aucun essai, question ouverte', cur(h).tries === 0 && !cur(h).finished && msgTxt(h) === T.GEO_MSG['out-of-range-deg'] && T.geoState('bis').done === 0, msgTxt(h));
     click(h, '#gok'); check('number : le même nombre hors plage revalidé ne consomme toujours rien (pas « déjà essayé »)', cur(h).tries === 0 && msgTxt(h) === T.GEO_MSG['out-of-range-deg']);
     clearNum(h); typeStr(h, 361); click(h, '#gok');
     check('number : 361 → hors plage, aucun essai', cur(h).tries === 0 && msgTxt(h) === T.GEO_MSG['out-of-range-deg']);
-    clearNum(h); key(h, '-'); key(h, '5');
-    check('number : clavier « - » puis 5 → « -5 » affiché', h.$('.gfld .v').textContent === '-5' || h.$('.gfld .v').textContent === '−5', h.$('.gfld .v').textContent);
-    key(h, 'Enter'); check('number : nombre négatif → faute de saisie, aucun essai', cur(h).tries === 0 && !cur(h).finished && msgTxt(h) === T.GEO_MSG['out-of-range-deg'], msgTxt(h));
-    clearNum(h); key(h, '1'); key(h, '2'); key(h, ','); key(h, '5');
-    check('number : clavier « , » = séparateur décimal affiché', /^12[,.]5$/.test(h.$('.gfld .v').textContent), h.$('.gfld .v').textContent);
-    key(h, 'Enter'); check('number : décimal 12,5 → faute de saisie, aucun essai', cur(h).tries === 0 && !cur(h).finished && msgTxt(h) === T.GEO_MSG['out-of-range-deg']);
-    clearNum(h); key(h, '1'); key(h, '.'); key(h, '.'); key(h, '2');
-    check('number : un seul séparateur décimal accepté', /^1[.,]2$/.test(h.$('.gfld .v').textContent), h.$('.gfld .v').textContent);
-    clearNum(h); key(h, '-'); key(h, '-'); key(h, '3');
-    check('number : un seul signe, et seulement en tête', /^[-−]3$/.test(h.$('.gfld .v').textContent), h.$('.gfld .v').textContent);
-    clearNum(h); key(h, 'a'); key(h, ' '); key(h, 'e'); check('number : lettres et espace ignorés', h.$('.gfld .v').textContent === '');
-    clearNum(h); for (let i = 0; i < 20; i++) key(h, '9'); check('number : très long → plafonné (jamais une chaîne énorme au moteur)', h.$('.gfld .v').textContent.length <= 8, h.$('.gfld .v').textContent);
-    key(h, 'Enter'); check('number : 99999999 → hors plage, aucun essai', cur(h).tries === 0 && msgTxt(h) === T.GEO_MSG['out-of-range-deg']);
-    /* collage */
+    clearNum(h); for (const k of ['-', '−', ',', '.', 'a', ' ', 'e', '+']) key(h, k);
+    check('number : « - », « − », « , », « . », lettres, espace, « + » ignorés au clavier (angles entiers positifs : ces touches ne servent à rien)', h.$('.gfld .v').textContent === '' && cur(h).tries === 0, h.$('.gfld .v').textContent);
+    key(h, '1'); key(h, '-'); key(h, '2'); key(h, ','); key(h, '5');
+    check('number : au milieu d\'une saisie aussi, seuls les chiffres comptent (« 1-2,5 » → « 125 »)', h.$('.gfld .v').textContent === '125', h.$('.gfld .v').textContent);
+    key(h, 'Enter'); check('number : 125 est un angle possible → compté comme réponse (1 essai)', cur(h).tries === 1 || cur(h).finished, String(cur(h).tries));
+    if (!cur(h).finished) { clearNum(h); for (let i = 0; i < 20; i++) key(h, '9'); check('number : très long → plafonné à 3 chiffres', h.$('.gfld .v').textContent === '999', h.$('.gfld .v').textContent);
+      key(h, 'Enter'); check('number : 999 → hors plage, aucun essai de plus', cur(h).tries === 1 && msgTxt(h) === T.GEO_MSG['out-of-range-deg']); }
+    h = await mk(geoSt({ bis: { p: 3, r: [], done: 0 } })); T = h.t; { let ok2 = false; for (let i = 0; i < 20 && !ok2; i++) { await redraw(h, 'bis', 3); ok2 = cur(h).q.mode === 'number'; } }
+    /* collage : seulement 1 à 3 chiffres */
     const paste = txt => { const ev = new h.w.Event('paste', { bubbles: true, cancelable: true }); ev.clipboardData = { getData: () => txt }; h.w.document.dispatchEvent(ev); return ev; };
+    const q = cur(h).q, a = q.answer;
     clearNum(h); const ev1 = paste(' ' + String(a) + ' ');
     check('number : collage d\'un nombre (espaces autour retirés) → champ rempli, collage intercepté', h.$('.gfld .v').textContent === String(a) && ev1.defaultPrevented, h.$('.gfld .v').textContent);
-    clearNum(h); paste('0x10'); const t1 = h.$('.gfld .v').textContent; paste('1e2'); paste('12abc'); paste('Infinity'); paste('');
-    check('number : collage de « 0x10 », « 1e2 », « 12abc », « Infinity », vide → refusé (champ vide), aucun essai', t1 === '' && h.$('.gfld .v').textContent === '' && cur(h).tries === 0 && /chiffres|nombre/i.test(msgTxt(h)), h.$('.gfld .v').textContent + '|' + msgTxt(h));
-    paste('-3'); click(h, '#gok'); check('number : collage « -3 » → faute de saisie sans essai', cur(h).tries === 0 && msgTxt(h) === T.GEO_MSG['out-of-range-deg']);
+    clearNum(h); const rej = ['0x10', '1e2', '12abc', 'Infinity', '', '-3', '−3', '+5', '12,5', '12.5', '.5', '5.', '1000', '99999999999', '1 2', '٣٤']; rej.forEach(t => paste(t));
+    check('number : collage refusé (champ vide, aucun essai) pour ' + rej.map(x => '« ' + x + ' »').join(' '), h.$('.gfld .v').textContent === '' && cur(h).tries === 0 && /chiffres|nombre/i.test(msgTxt(h)), h.$('.gfld .v').textContent + '|' + msgTxt(h));
+    clearNum(h); paste('361'); click(h, '#gok'); check('number : collage « 361 » → faute de saisie sans essai', cur(h).tries === 0 && msgTxt(h) === T.GEO_MSG['out-of-range-deg']);
+    key(h, 'Enter'); key(h, 'Enter'); check('number : Entrée répétée sur une faute de saisie ne consomme jamais d\'essai', cur(h).tries === 0 && !cur(h).finished);
     /* mauvaise réponse */
     clearNum(h); const w0 = wrongNum(a, 0); typeStr(h, w0); click(h, '#gok');
     check('number : mauvaise réponse → 1 essai, message nommé sans la bonne valeur, pas de « Tu as validé »', cur(h).tries === 1 && !cur(h).finished && msgTxt(h).length > 20 && /Essaie encore/.test(msgTxt(h)) && !/Tu as validé/.test(msgTxt(h)) && msgTxt(h).indexOf(String(a) + '°') < 0 && !!h.$('.gkey[data-k="1"]') && !h.$('#gnext') && !h.$('#gfigwrap .gfig-sol') && h.$('#app').innerHTML.indexOf(q.explain) < 0, msgTxt(h));
@@ -301,7 +300,7 @@ const css = rd('styles.css');
     h = await mk(geoSt({ [fam]: { p: p === 1 ? 2 : 1, r: [], done: 0 } })); T = h.t; // jamais le palier courant : rejeu (P1) ou essai libre (P2 à P4), p, r, m intouchables
     const seen = new Set(), hows = ['first', 'second', 'fail']; let i = 0, doneN = 0; const want = need[fam][p];
     for (let t = 0; t < 140 && (want.some(v => !seen.has(v)) || t < 15); t++) {
-      await redraw(h, fam, p); const q = cur(h).q; seen.add(variant(q)); let how = hows[t % 3]; if (how === 'fail' && q.mode === 'choose' && q.choices.length < 3) how = 'second'; // oui / non : une seule mauvaise réponse possible, la 2e tentative est forcément la bonne
+      await redraw(h, fam, p); const q = cur(h).q; seen.add(variant(q)); const how = hows[t % 3]; if (q.mode === 'choose' && q.choices.length < 3) acct.push(fam + p + ' : question à ' + q.choices.length + ' choix (au moins 3 exigés : une vraie révélation doit rester possible)');
       leakAll.push(...leaks(h, q, true).map(x => fam + p + ' avant : ' + x));
       const d0 = T.geoState(fam).done, snap = J(T.geoState(fam).r) + T.geoState(fam).p + T.geoState(fam).mastered;
       if (how !== 'first') { answer(h, false, 0); if (!cur(h).finished) leakAll.push(...leaks(h, q, false).map(x => fam + p + ' après 1re erreur : ' + x)); if (cur(h).tries !== 1 || cur(h).finished || /Tu as validé|wrong-|-for-|ray-|num-/.test(msgTxt(h)) || msgTxt(h).length < 20) acct.push(fam + p + ' 1re erreur : ' + msgTxt(h)); }
@@ -370,7 +369,7 @@ const css = rd('styles.css');
     check('bis : Entrée depuis un bouton de navigation focalisé valide le rayon choisi', cur(h).finished && J(T.geoState('bis').r) === '[1]' && T.geoState('bis').done === 1); }
   for (const [fam, p, mode] of [['par', 3, 'choose'], ['par', 4, 'choose']]) {
     h = await mk(geoSt({ [fam]: { p, r: [], done: 0 } })); T = h.t; await h.go('#/geo/' + fam);
-    check('choose ' + fam + p + ' : question de choix, boutons dans l\'ordre du moteur, textes = étiquettes', await (async () => { for (let i = 0; i < 60 && (cur(h).q.mode !== 'choose' || cur(h).q.choices.length < 3); i++) await redraw(h, fam, p); const q = cur(h).q; return q.mode === 'choose' && q.choices.length >= 3 && J(h.$$('.gchoice').map(b => b.dataset.id)) === J(q.choices.map(x => x.id)) && h.$$('.gchoice').every((b, i) => b.textContent.indexOf(q.choices[i].label) >= 0); })());
+    check('choose ' + fam + p + ' : question de choix, boutons dans l\'ordre du moteur, textes = étiquettes', await (async () => { for (let i = 0; i < 60 && cur(h).q.mode !== 'choose'; i++) await redraw(h, fam, p); const q = cur(h).q; return q.mode === 'choose' && q.choices.length >= 3 && J(h.$$('.gchoice').map(b => b.dataset.id)) === J(q.choices.map(x => x.id)) && h.$$('.gchoice').every((b, i) => b.textContent.indexOf(q.choices[i].label) >= 0); })());
     const q = cur(h).q;
     check('choose ' + fam + p + ' : l\'aria-label d\'un choix est son texte (pas de relation lue de la figure), aucun marquage', h.$$('.gchoice').every((b, i) => b.getAttribute('aria-label') === q.choices[i].label) && !h.$('.gchoice.ko'));
     answer(h, false, 0);

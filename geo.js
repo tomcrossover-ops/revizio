@@ -73,8 +73,13 @@ const GEO_MSG = {
   'unknown-for-par': 'Les deux informations de l’énoncé suffisent pour conclure : relis-les une à une, en pensant à la figure.',
   'unknown-for-perp': 'Les deux informations de l’énoncé suffisent pour conclure : relis-les une à une, en pensant à la figure.',
   'one-line-through': 'Une de ces deux droites passe bien par ce point, mais pas l’autre : regarde-le de plus près.',
-  'no-for-yes': 'Regarde le point où deux de ces droites se coupent : la troisième y passe-t-elle aussi ?',
-  'yes-for-no': 'Que deux droites se coupent ne suffit pas : vérifie si la troisième passe par ce même point.'
+  /* « Ces trois droites sont… » : X-for-T ne parle que de X (le choix fait), jamais de la bonne valeur ni du troisième choix */
+  'tri-for-conc': 'Trois droites forment un triangle quand elles se coupent deux à deux en trois points différents : regarde les points où elles se coupent.',
+  'tri-for-par2': 'Trois droites forment un triangle quand elles se coupent deux à deux en trois points différents : regarde les points où elles se coupent.',
+  'conc-for-tri': 'Des droites concourantes passent toutes par un même point : regarde si ces trois droites se croisent toutes au même endroit.',
+  'conc-for-par2': 'Des droites concourantes passent toutes par un même point : regarde si ces trois droites se croisent toutes au même endroit.',
+  'par2-for-conc': 'Deux droites parallèles ne se coupent jamais : regarde si deux de ces droites ont la même direction.',
+  'par2-for-tri': 'Deux droites parallèles ne se coupent jamais : regarde si deux de ces droites ont la même direction.'
 };
 
 /* ---------- Contrôle de lisibilité d'une figure ---------- */
@@ -507,6 +512,7 @@ const GEO_PGRID = { xmin: 0, ymin: 0, xmax: 10, ymax: 10, labels: false };
 const GEO_TAG = { hw: 40, hh: 25, gap: 5 }; // demi-largeur, demi-hauteur du cadre d'une étiquette, écart au repère (centièmes d'unité)
 const GEO_DIR14 = [[1, 1], [1, -1], [1, 2], [1, -2], [1, 3], [1, -3], [2, 1], [2, -1], [2, 3], [2, -3], [3, 1], [3, -1], [3, 2], [3, -2]].map(([x, y]) => ({ x, y })); // directions primitives obliques, |x|,|y| ≤ 3, x > 0
 const GEO_TAGS = ['(d)', '(e)', '(f)'];
+const GEO_CONC_LABEL = { conc: 'concourantes', tri: 'sécantes deux à deux, non concourantes (elles forment un triangle)', par2: 'deux sont parallèles' };
 const GEO_REL_NAME = { par: 'parallèles', perp: 'perpendiculaires', sec: 'sécantes, non perpendiculaires' };
 
 const geoVec = l => ({ x: l.b.x - l.a.x, y: l.b.y - l.a.y });
@@ -701,12 +707,15 @@ function geoBuildPar(spec) {
       choices: perm.map(k => ({ id: ids[k], label: ids[k] === 'unknown' ? 'on ne peut pas savoir' : GEO_REL_NAME[ids[k]] })), answer: truth,
       alt: geoRelAlt({ par: 'par', perp: 'perp', sec: 'sec', unknown: 'unknown' }, truth), explain, sol: { objs: [oid(d), oid(f)] } };
   }
-  /* conc : trois droites concourantes ? */
-  const fig = geoParFig(L), I = geoIsect(L[0], L[1]), yes = !!I && I.int && geoOnLineR(L[2], I), truth = yes ? 'yes' : 'no';
-  return { family: 'par', p, prompt: 'Ces trois droites sont-elles concourantes ?', mode: 'choose', fig, choices: [{ id: 'yes', label: 'oui' }, { id: 'no', label: 'non' }], answer: truth,
-    alt: yes ? { 'no-for-yes': ['no'] } : { 'yes-for-no': ['yes'] },
-    explain: yes ? 'Les trois droites passent par le même point : elles sont concourantes.' : 'Les droites (d) et (e) se coupent en un point, mais (f) ne passe pas par ce point : les trois droites ne sont pas concourantes.',
-    sol: yes ? { points: [{ x: I.x, y: I.y }] } : { objs: [oid(0), oid(1), oid(2)] } };
+  /* conc : que dire de ces trois droites ? (concourantes, triangle, deux parallèles : trois choix exclusifs) */
+  const fig = geoParFig(L), par = [[0, 1], [0, 2], [1, 2]].filter(([i, j]) => geoVCross(vec(i), vec(j)) === 0);
+  const truth = par.length ? 'par2' : geoHasConcurrent(L) ? 'conc' : 'tri', ids = ['conc', 'tri', 'par2'], I = truth === 'conc' ? geoIsect(L[0], L[1]) : null;
+  const explain = truth === 'conc' ? 'Les trois droites passent par le même point : elles sont concourantes.'
+    : truth === 'tri' ? 'Les trois droites se coupent deux à deux, mais pas toutes au même point : elles forment un triangle, elles ne sont pas concourantes.'
+    : par.length === 1 ? tg(par[0][0]) + ' et ' + tg(par[0][1]) + ' ont la même direction et ne se coupent jamais : elles sont parallèles. La troisième droite les coupe toutes les deux.' : '';
+  return { family: 'par', p, prompt: 'Ces trois droites sont…', mode: 'choose', fig, choices: perm.filter(k => k < 3).map(k => ({ id: ids[k], label: GEO_CONC_LABEL[ids[k]] })), answer: truth,
+    alt: geoRelAlt({ conc: 'conc', tri: 'tri', par2: 'par2' }, truth), explain,
+    sol: truth === 'conc' ? { points: [{ x: I.x, y: I.y }] } : truth === 'tri' ? { objs: [oid(0), oid(1), oid(2)] } : { objs: (par[0] || []).map(oid) } };
 }
 
 /* ---- tirages ---- */
@@ -820,12 +829,18 @@ function geoSpecDeduce(rng, given) {
   const order = geoShuffle(rng, [0, 1, 2]), lines = geoAnchorAll(order.map(i => defs[i]), [], rng);
   return lines ? { p: 4, sub: 'deduce', given, lines, perm: geoShuffle(rng, [0, 1, 2, 3]) } : null;
 }
-function geoSpecConc(rng, yes) {
+function geoSpecConc(rng, kind) {
   let defs, avoid;
-  if (yes) { // concourantes
+  if (kind === 'conc') { // concourantes
     const I = geoInner(rng, 3, 7), ws = geoShuffle(rng, GEO_DIR14).slice(0, 3);
     if (!ws.every((a, i) => ws.every((c, j) => i >= j || (geoVCross(a, c) !== 0 && geoApart(a, c))))) return null;
     defs = ws.map(w => ({ P0: I, w })); avoid = [I];
+  } else if (kind === 'par2') { // deux parallèles (écart d'au moins 2 unités) et une transversale qui les coupe en deux nœuds entiers ; jamais trois parallèles
+    const u = geoPickOf(rng, GEO_DIR14), ws = GEO_DIR14.filter(w => geoVCross(u, w) !== 0 && geoApart(u, w));
+    const I = geoInner(rng, 2, 8), w = geoPickOf(rng, ws), t = geoPickOf(rng, [-3, -2, 2, 3]), K = { x: I.x + t * w.x, y: I.y + t * w.y };
+    if (!geoInGrid({ xmin: 1, xmax: 9, ymin: 1, ymax: 9 }, K.x, K.y)) return null;
+    defs = [{ P0: I, w: u }, { P0: K, w: u }, { P0: I, w }]; avoid = [I, K];
+    if (!geoSpacedDefs(defs)) return null;
   } else { // triangle : chaque sommet à au moins 1,5 unité de la droite opposée
     const T = geoTriDefs(rng); if (!T) return null;
     const V = [T.I, T.J, T.K], opp = [{ a: T.J, b: T.K }, { a: T.I, b: T.K }, { a: T.I, b: T.J }]; // I est sur (I,u) et (I,v) : la droite opposée est (JK), etc. — vérifié par géométrie
@@ -835,7 +850,7 @@ function geoSpecConc(rng, yes) {
   const lines = geoAnchorAll(geoShuffle(rng, defs), avoid, rng);
   if (!lines) return null;
   lines.forEach((l, i) => { l.tag = GEO_TAGS[i]; });
-  return { p: 4, sub: 'conc', lines };
+  return { p: 4, sub: 'conc', lines, perm: geoShuffle(rng, [0, 1, 2]) };
 }
 /* la variante (et son paramètre : relation demandée, concourantes ou non, énoncé) est tirée UNE fois, puis ses tirages, bon marché, sont répétés jusqu'à 25 fois :
    une variante plus difficile à réussir ne devient ni un repli, ni plus rare (la répartition des variantes reste celle du tirage initial) */
@@ -844,7 +859,7 @@ function geoSpecPar(p, rng) {
   if (p <= 2) { const rel = geoCoin(rng) ? 'par' : 'perp'; one = r => geoSpecTouch(p, r, rel); }
   else if (p === 3) { const k = geoInt(rng, 0, 2), rel = geoPickOf(rng, ['par', 'perp', 'sec']); one = r => k === 0 ? geoSpecPoint(r) : k === 1 ? geoSpecRel(r, rel) : geoSpecWhich(r); }
   else if (geoCoin(rng)) { const given = geoPickOf(rng, GEO_GIVEN); one = r => geoSpecDeduce(r, given); }
-  else { const yes = geoCoin(rng); one = r => geoSpecConc(r, yes); }
+  else { const kind = geoPickOf(rng, ['conc', 'tri', 'par2']); one = r => geoSpecConc(r, kind); }
   for (let i = 0; i < 25; i++) { const s = one(rng); if (s) return s; }
   return null;
 }
@@ -909,14 +924,21 @@ function geoOkPar(q) {
     if (!has(m[1] === '⊥' ? 'right' : 'par', 'd', 'e') || !has(m[2] === '⊥' ? 'right' : 'par', 'e', 'f')) return false;
     return ['par', 'perp', 'sec', 'unknown'].every(i => ch.filter(c => c.id === i).length === 1) && ch.find(c => c.id === 'unknown').label === 'on ne peut pas savoir' && q.answer !== 'unknown';
   }
-  if (q.p === 4 && q.prompt === 'Ces trois droites sont-elles concourantes ?') {
+  if (q.p === 4 && q.prompt === 'Ces trois droites sont…') {
     if (q.mode !== 'choose' || L.length !== 3 || tagged.length !== 3 || vis.length || fig.marks.length) return false;
-    const I = geoIsect(L[0], L[1]), ch = q.choices;
-    if (!Array.isArray(ch) || ch.length !== 2 || !ch.every(c => (c.id === 'yes' && c.label === 'oui') || (c.id === 'no' && c.label === 'non'))) return false;
+    const ch = q.choices, ids = ['conc', 'tri', 'par2'];
+    if (!Array.isArray(ch) || ch.length !== 3 || !ids.every(i => ch.filter(c => c.id === i && c.label === GEO_CONC_LABEL[i]).length === 1)) return false;
+    const par = [[0, 1], [0, 2], [1, 2]].filter(([i, j]) => geoVCross(L[i].d, L[j].d) === 0);
+    if (par.length > 1) return false; // jamais trois parallèles : deux libellés seraient vrais
+    if (par.length === 1) {
+      const [i, j] = par[0], k = 3 - i - j, a = L[k], I = geoIsect(a, L[i]), J = geoIsect(a, L[j]);
+      return q.answer === 'par2' && geoVCross(a.d, L[i].d) !== 0 && geoApart(a.d, L[i].d) && !!I && !!J && I.int && J.int && geoSpacedDefs([L[i], L[j]].map(l => ({ P0: l.a, w: l.d })));
+    }
+    const I = geoIsect(L[0], L[1]);
     if (!I || !I.int) return false;
-    if (geoOnLineR(L[2], I)) return q.answer === 'yes' && L.every((l, i) => L.every((o, j) => i >= j || geoVCross(l.d, o.d) !== 0));
+    if (geoOnLineR(L[2], I)) return q.answer === 'conc';
     const J = geoIsect(L[0], L[2]), K = geoIsect(L[1], L[2]);
-    return q.answer === 'no' && !!J && !!K && J.int && K.int && geoFarFrom(L[2], { x: I.x, y: I.y }) && geoFarFrom(L[0], { x: K.x, y: K.y }) && geoFarFrom(L[1], { x: J.x, y: J.y });
+    return q.answer === 'tri' && !!J && !!K && J.int && K.int && geoFarFrom(L[2], { x: I.x, y: I.y }) && geoFarFrom(L[0], { x: K.x, y: K.y }) && geoFarFrom(L[1], { x: J.x, y: J.y });
   }
   return false;
 }
