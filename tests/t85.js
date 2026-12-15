@@ -24,11 +24,15 @@ const digitsOf = s => s.replace(',', '');
 function refOf(ex) {
   const U = UN[ex.family], rf = U.indexOf(ex.from.unit), rt = U.indexOf(ex.to.unit), v = ex.from.value, [I, F = ''] = v.split(',');
   const dAt = o => o <= 0 ? (I.length - 1 + o >= 0 ? I[I.length - 1 + o] : '0') : (o <= F.length ? F[o - 1] : '0'); // chiffre à `o` colonnes de l'unité de départ (0 hors du nombre)
-  const left = rf - (I.length - 1), right = rf + F.length, last = U.length - 1, lo = Math.min(left, rt), hi = Math.max(right, rt);
+  const left = rf - (I.length - 1), right = rf + F.length, last = U.length - 1;
+  /* fenêtre affichée : placement + jusqu'à pad.left colonnes à gauche et pad.right à droite si elles existent, 8 colonnes au plus (extras retirés d'abord à droite) */
+  const blo = Math.min(left, rt), bhi = Math.max(right, rt), pad = ex.pad || { left: 0, right: 0 };
+  let eL = Math.min(pad.left, blo), eR = Math.min(pad.right, last - bhi); while (bhi - blo + 1 + eL + eR > 8) { if (eR > 0) eR--; else eL--; }
+  const lo = blo - eL, hi = bhi + eR;
   const R = refShift(v, EXP[ex.from.unit] - EXP[ex.to.unit]), D = digitsOf(R), Ud = digitsOf(v);
   const RV = digitsOf(refShift(v, EXP[ex.to.unit] - EXP[ex.from.unit])), S1 = digitsOf(refShift(R, 1)), S2 = digitsOf(refShift(R, -1));
-  const place = []; for (let r = left; r <= hi; r++) place.push(dAt(r - rf));
-  return { U, rf, rt, v, I, F, dAt, left, right, last, lo, hi, cols: hi - lo + 1, R, D, RV, Ud, S1, S2, place, s: Math.abs(rt - rf), down: rt > rf, slots: hi - lo + 2, after: rt - lo + 1, intLen: R.includes(',') ? R.indexOf(',') : R.length };
+  const place = []; for (let r = left; r <= bhi; r++) place.push(dAt(r - rf));
+  return { U, rf, rt, v, I, F, dAt, left, right, last, lo, hi, blo, bhi, eL, eR, baseCols: bhi - blo + 1, cols: hi - lo + 1, R, D, RV, Ud, S1, S2, place, s: Math.abs(rt - rf), down: rt > rf, slots: hi - lo + 2, after: rt - lo + 1, intLen: R.includes(',') ? R.indexOf(',') : R.length };
 }
 /* code attendu d'un chiffre faux `t` dans la case de placement `i` */
 function refPlaceCode(ref, i, t) {
@@ -73,7 +77,7 @@ function suite(api, N) {
   /* ---------- erreurs de domaine ---------- */
   ok('genConv : RangeError hors 1..3 ou non entier', [0, 4, 5, -1, 1.5, '1', 'x', NaN, null, undefined, Infinity, {}].every(p => rangeErr(() => genConv(p, () => 0.5))), '');
   ok('convFallback : RangeError hors 1..3 ou non entier', [0, 4, 1.5, '1', 'x', NaN, null, undefined].every(p => rangeErr(() => convFallback(p))), '');
-  const base = { p: 3, family: 'length', from: { value: '450', unit: 'cm' }, to: { unit: 'm' }, digits: 3, cols: 3 };
+  const base = { p: 3, family: 'length', from: { value: '450', unit: 'cm' }, to: { unit: 'm' }, digits: 3, cols: 3, pad: { left: 0, right: 0 } };
   const withEx = f => { const e = JSON.parse(JSON.stringify(base)); f(e); return e; };
   ok('solveConv : question saine acceptée', !rangeErr(() => solveConv(base)) && solveConv(base).answer === '4,5', '');
   const bad = {
@@ -85,10 +89,20 @@ function suite(api, N) {
     'virgule finale': withEx(e => { e.from.value = '4,'; }), 'point décimal': withEx(e => { e.from.value = '4.5'; }), 'valeur nombre': withEx(e => { e.from.value = 450; }), 'valeur vide': withEx(e => { e.from.value = ''; }),
     'chiffres à gauche du tableau': withEx(e => { e.from.unit = 'km'; e.to.unit = 'm'; e.from.value = '99'; }),
     'décimales à droite du tableau': withEx(e => { e.from.unit = 'mm'; e.to.unit = 'm'; e.from.value = '2,5'; }),
+    'pad absent': withEx(e => { delete e.pad; }), 'pad gauche 2': withEx(e => { e.pad.left = 2; }), 'pad droite 3': withEx(e => { e.pad.right = 3; }), 'pad négatif': withEx(e => { e.pad.left = -1; }),
+    'pad décimal': withEx(e => { e.pad.right = 0.5; }), 'pad chaîne': withEx(e => { e.pad.right = '1'; }), 'pad nul': withEx(e => { e.pad = null; }),
     'objet unité': withEx(e => { e.from.unit = { toString: () => 'cm' }; })
   };
   for (const [k, e] of Object.entries(bad)) ok('solveConv : RangeError — ' + k, rangeErr(() => solveConv(e)), k);
   ok('createConvRun : RangeError sur question malformée', rangeErr(() => createConvRun(bad['unités identiques'])), '');
+
+  /* ---------- fenêtre affichée : cas fixés (largeur 8 au plus, extras retirés à droite d'abord) ---------- */
+  const exa = (family, value, from, to, pad, units) => { const ex = { p: 3, family, from: { value, unit: from }, to: { unit: to }, digits: value.replace(',', '').length, pad, cols: units.split(' ').length }; let r; try { r = solveConv(ex).cols.map(c => c.unit).join(' '); } catch (e) { r = 'ERR ' + e.message; } return r; };
+  ok('fenêtre : t → g, 7 colonnes de placement + extras : 8 colonnes, extra de droite retiré', exa('mass', '5', 't', 'g', { left: 1, right: 2 }, 't q mag kg hg dag g dg') === 't q mag kg hg dag g dg', exa('mass', '5', 't', 'g', { left: 1, right: 2 }, 'a b'));
+  ok('fenêtre : 6 colonnes de placement, une à gauche et deux à droite possibles : on garde celle de gauche, on retire une à droite', exa('mass', '12', 'kg', 'dg', { left: 1, right: 2 }, 'q mag kg hg dag g dg cg') === 'q mag kg hg dag g dg cg', exa('mass', '12', 'kg', 'dg', { left: 1, right: 2 }, 'a b'));
+  ok('fenêtre : sans colonne disponible à droite (mm) ni à gauche (km), rien n’est ajouté', exa('length', '3', 'm', 'mm', { left: 0, right: 2 }, 'm dm cm mm') === 'm dm cm mm' && exa('length', '3', 'km', 'hm', { left: 1, right: 0 }, 'km hm') === 'km hm', '');
+  ok('fenêtre : colonnes ajoutées à gauche et à droite quand elles existent', exa('length', '3', 'm', 'cm', { left: 1, right: 2 }, 'dam m dm cm mm') === 'dam m dm cm mm', exa('length', '3', 'm', 'cm', { left: 1, right: 2 }, 'a'));
+  ok('fenêtre : pad à zéro = placement seul', exa('capacity', '4', 'L', 'cL', { left: 0, right: 0 }, 'L dL cL') === 'L dL cL', '');
 
   /* ---------- fallback ---------- */
   const fbEx = [1, 2, 3].map(p => convFallback(p));
@@ -99,9 +113,9 @@ function suite(api, N) {
   const bump = (p, k) => { stat.p[p][k] = (stat.p[p][k] || 0) + 1; };
   function verifyEx(ex, p, tag) {
     const w = tag + ' P' + p + ' ' + JSON.stringify(ex);
-    const shape = !!ex && typeof ex === 'object' && ex.p === p && FAMS.includes(ex.family) && !!ex.from && !!ex.to && typeof ex.from.value === 'string' && typeof ex.from.unit === 'string' && typeof ex.to.unit === 'string' && Number.isInteger(ex.digits) && Number.isInteger(ex.cols);
+    const shape = !!ex && typeof ex === 'object' && ex.p === p && FAMS.includes(ex.family) && !!ex.from && !!ex.to && typeof ex.from.value === 'string' && typeof ex.from.unit === 'string' && typeof ex.to.unit === 'string' && Number.isInteger(ex.digits) && Number.isInteger(ex.cols) && !!ex.pad && Number.isInteger(ex.pad.left) && ex.pad.left >= 0 && ex.pad.left <= 1 && Number.isInteger(ex.pad.right) && ex.pad.right >= 0 && ex.pad.right <= 2;
     ok('forme { p, family, from:{value,unit}, to:{unit}, digits, cols }', shape, w); if (!shape) return null;
-    ok('aucune clé superflue (ni réponse, ni résultat dans la question)', Object.keys(ex).sort().join() === 'cols,digits,family,from,p,to' && Object.keys(ex.from).sort().join() === 'unit,value' && Object.keys(ex.to).join() === 'unit', w);
+    ok('aucune clé superflue (ni réponse, ni résultat dans la question)', Object.keys(ex).sort().join() === 'cols,digits,family,from,p,pad,to' && Object.keys(ex.from).sort().join() === 'unit,value' && Object.keys(ex.to).join() === 'unit' && Object.keys(ex.pad).sort().join() === 'left,right', w);
     const U = UN[ex.family], rf = U.indexOf(ex.from.unit), rt = U.indexOf(ex.to.unit);
     ok('unités de la même famille, distinctes, jamais le quintal ni le myriagramme', rf >= 0 && rt >= 0 && rf !== rt && !SKIPPED.includes(ex.from.unit) && !SKIPPED.includes(ex.to.unit), w);
     ok('valeur de départ canonique (pas de zéro final, un seul zéro de tête avant « 0, »)', CANON.test(ex.from.value) && /[1-9]/.test(ex.from.value), w);
@@ -109,7 +123,8 @@ function suite(api, N) {
     const ref = refOf(ex), { I, F, s, down, R, D } = ref;
     ok('le nombre de départ tient dans le tableau (une colonne par chiffre)', ref.left >= 0 && ref.right <= ref.last, w);
     ok('digits et cols exacts', ex.digits === digitsOf(ex.from.value).length && ex.cols === ref.cols, w + ' cols=' + ref.cols);
-    ok('tableau de 7 colonnes au plus', ref.cols <= 7, w);
+    ok('placement de 7 colonnes au plus, tableau affiché de 8 colonnes au plus', ref.baseCols <= 7 && ref.cols <= 8 && ref.cols >= ref.baseCols, w);
+    ok('colonnes supplémentaires : au plus 1 à gauche et 2 à droite, seulement si elles existent (famille), 8 colonnes au plus', ref.eL <= 1 && ref.eR <= 2 && ref.lo >= 0 && ref.hi <= ref.last && (ref.cols === 8 || (ref.eL === Math.min(ex.pad.left, ref.blo) && ref.eR === Math.min(ex.pad.right, ref.last - ref.bhi))), w + JSON.stringify([ref.eL, ref.eR, ex.pad]));
     ok('résultat de 5 chiffres au plus', D.length <= 5, w);
     ok('résultat canonique', CANON.test(R), R);
     const dec = F.length > 0, up = !down, resDec = R.includes(',');
@@ -151,7 +166,7 @@ function suite(api, N) {
     if (/graine/.test(tag)) { // répartition : seulement les tirages à graine (les rng dégénérés ne comptent pas)
       bump(p, down ? 'down' : 'up'); bump(p, 'fam:' + ex.family); bump(p, 's' + s); bump(p, resDec ? 'resDec' : 'resInt'); bump(p, dec ? 'startDec' : 'startInt'); bump(p, 'frac' + F.length);
       if (dec && up) bump(p, 'decUp'); if (dec && down) bump(p, 'decDown'); if (!dec && up && resDec) bump(p, 'intUpDec');
-      bump(p, 'int' + I.length); bump(p, 'pair:' + ex.from.unit + '>' + ex.to.unit); bump(p, 'cols' + ref.cols);
+      bump(p, 'int' + I.length); bump(p, 'pair:' + ex.from.unit + '>' + ex.to.unit); bump(p, 'cols' + ref.cols); bump(p, 'padL' + ex.pad.left); bump(p, 'padR' + ex.pad.right); bump(p, 'idx' + ref.after); bump(p, 'fromRight' + (ref.slots - 1 - ref.after));
       if (ex.family === 'mass' && ref.lo <= 1 && ref.hi >= 1) bump(p, 'qShown');
     }
     return { g, ref };
@@ -202,6 +217,7 @@ function suite(api, N) {
   ok('P3 : entier au départ, sens montant, résultat décimal', S[3].intUpDec > 0, JSON.stringify(S[3]));
   ok('P3 : 1, 2 et 3 décimales ; écarts de 1 à 4', S[3].frac1 > 0 && S[3].frac2 > 0 && S[3].frac3 > 0 && S[3].s1 > 0 && S[3].s2 > 0 && S[3].s3 > 0 && S[3].s4 > 0, '');
   ok('P3 : résultats entiers et décimaux (étape virgule présente et absente)', S[3].resDec > 0 && S[3].resInt > 0, '');
+  ok('colonnes supplémentaires tirées : 0 ou 1 à gauche, 0, 1 ou 2 à droite, à tous les paliers', [1, 2, 3].every(p => S[p].padL0 > 0 && S[p].padL1 > 0 && S[p].padR0 > 0 && S[p].padR1 > 0 && S[p].padR2 > 0), '');
   ok('P3 : tableaux de 2 à 6 colonnes au moins quatre largeurs différentes', Object.keys(S[3]).filter(k => /^cols\d/.test(k)).length >= 4, Object.keys(S[3]).filter(k => /^cols/.test(k)).join());
 
   /* ---------- run : parcours, unicité, diagnostics ---------- */
@@ -305,16 +321,19 @@ function suite(api, N) {
 function probe(api, n) {
   const res = { bad: [], worst: 0, codes: {}, info: [] };
   for (let p = 1; p <= 3; p++) {
-    const rng = lcg(1000 + p); let sumGuess = 0, rightEnd = 0, labelled = 0;
+    const rng = lcg(1000 + p); let sumGuess = 0, rightEnd = 0, labelled = 0; const hAfter = {}, hRight = {};
     for (let i = 0; i < n; i++) {
       const ex = api.genConv(p, rng), ref = refOf(ex), g = api.solveConv(ex), bump = k => { res.codes[k] = (res.codes[k] || 0) + 1; };
-      res.worst = Math.max(res.worst, 1 / g.frontier.slots); sumGuess += 1 / g.frontier.slots; if (g.frontier.after === g.frontier.slots - 1) rightEnd++;
+      res.worst = Math.max(res.worst, 1 / g.frontier.slots); sumGuess += 1 / g.frontier.slots; if (g.frontier.after === g.frontier.slots - 1) rightEnd++; hAfter[g.frontier.after] = (hAfter[g.frontier.after] || 0) + 1; hRight[g.frontier.slots - 1 - g.frontier.after] = (hRight[g.frontier.slots - 1 - g.frontier.after] || 0) + 1;
       const chk = (kind, cell, want, t) => { const lab = labelOf(cell.alt, t); labelled++; bump(kind + ':' + lab); if (lab !== want && res.bad.length < 5) res.bad.push(kind + ' P' + p + ' ' + JSON.stringify(ex) + ' t=' + t + ' ' + lab + ' ≠ ' + want); };
       g.place.forEach((c, k) => { for (const t of [...'0123456789']) if (t !== c.expected) chk('place', c, refPlaceCode(ref, k, t), t); });
       g.read.forEach((c, k) => { for (const t of [...'0123456789']) if (t !== c.expected) chk('read', c, refReadCode(ref, k, t), t); });
       for (let f = 0; f < g.frontier.slots; f++) if (f !== g.frontier.after) chk('frontier', g.frontier, refFrontCode(ref, f), String(f));
     }
     res.info.push('P' + p + ' : hasard moyen sur la frontière ' + (100 * sumGuess / n).toFixed(1) + ' %, pire cas ' + (100 * res.worst).toFixed(1) + ' %, bonne frontière tout à droite dans ' + (100 * rightEnd / n).toFixed(1) + ' % des questions');
+    const share = h => Object.values(h).reduce((a, b) => Math.max(a, b), 0) / n, fmt = h => Object.keys(h).sort((a, b) => a - b).map(k => k + ':' + (100 * h[k] / n).toFixed(0) + '%').join(' ');
+    res.info.push('P' + p + ' : index de la bonne frontière ' + fmt(hAfter) + ' | distance au bord droit ' + fmt(hRight));
+    res['spread' + p] = { shareAfter: share(hAfter), shareRight: share(hRight), rightEnd: rightEnd / n, nAfter: Object.keys(hAfter).length, nRight: Object.keys(hRight).length };
     res['worstP' + p] = res.worst; res.worst = 0;
   }
   return res;
@@ -346,6 +365,7 @@ function probe(api, n) {
   pr.info.forEach(l => console.log('INFO ' + l + ' (' + ((Date.now() - t0) / 1000).toFixed(1) + ' s)'));
   check('frontière : au hasard, jamais plus d’une chance sur trois (20 000 questions par palier)', pr.worstP1 <= 1 / 3 && pr.worstP2 <= 1 / 3 && pr.worstP3 <= 1 / 3, pr.worstP1 + ' ' + pr.worstP2 + ' ' + pr.worstP3);
   check('diagnostics : 0 étiquette incohérente sur 20 000 questions par palier (place, lecture, frontière)', pr.bad.length === 0, pr.bad.join(' | '));
+  for (const p of [1, 2, 3]) { const sp = pr['spread' + p]; check('P' + p + ' : la bonne frontière n’est ni constante, ni presque toujours la plus à droite (index et distance au bord variés)', sp.rightEnd <= 0.5 && sp.shareAfter <= 0.6 && sp.nRight >= 3 && sp.nAfter >= 4, JSON.stringify(sp)); }
   const wantCodes = ['place:zero-forgot', 'place:shift-column', 'place:wrong-digit', 'place:generic', 'read:reversed-direction', 'read:unit-confused', 'read:shift-column', 'read:wrong-digit', 'read:zero-forgot', 'read:generic', 'frontier:comma', 'frontier:unit-confused', 'frontier:reversed-direction'];
   check('diagnostics : chaque code a des cas où il se déclenche légitimement', wantCodes.every(k => pr.codes[k] > 0), wantCodes.filter(k => !pr.codes[k]).join() + ' ' + JSON.stringify(pr.codes));
 
@@ -355,12 +375,19 @@ function probe(api, n) {
   ['masses : colonne du myriagramme absente', "'t', 'q', 'mag', 'kg'", "'t', 'q', 'kg'"],
   ['masses : le myriagramme devient unité de départ ou d’arrivée', "Object.freeze(['q', 'mag'])", "Object.freeze(['q'])"],
   ['le quintal et le myriagramme deviennent unités de départ ou d’arrivée', "const CONV_SKIP = Object.freeze(['q', 'mag'])", 'const CONV_SKIP = Object.freeze([])'],
-  ['place : s’arrête à l’unité d’arrivée (chiffres du nombre oubliés en sens montant)', 'for (let r = left; r <= hi; r++) {\n    const o', 'for (let r = left; r <= rt; r++) {\n    const o'],
-  ['place : commence à la colonne d’arrivée (colonnes à gauche du nombre demandées)', 'for (let r = left; r <= hi; r++) {\n    const o', 'for (let r = lo; r <= hi; r++) {\n    const o'],
+  ['place : s’arrête à l’unité d’arrivée (chiffres du nombre oubliés en sens montant)', 'for (let r = left; r <= bhi; r++) {\n    const o', 'for (let r = left; r <= rt; r++) {\n    const o'],
+  ['place : commence à la colonne d’arrivée (colonnes à gauche du nombre demandées)', 'for (let r = left; r <= bhi; r++) {\n    const o', 'for (let r = lo; r <= bhi; r++) {\n    const o'],
   ['place : zéros de complément remplacés par un autre chiffre', ": (o <= F.length ? F[o - 1] : '0')", ": (o <= F.length ? F[o - 1] : '1')"],
   ['décalage : le résultat garde un zéro final après la virgule', ".slice(pt).replace(/0+$/, '')", '.slice(pt)'],
   ['décalage : zéro de tête conservé', ".slice(0, pt).replace(/^0+(?=\\d)/, '')", '.slice(0, pt)'],
   ['décalage : mauvais exposant en sens montant', 'let ds = I + F, pt = I.length + k;', 'let ds = I + F, pt = I.length + (k < 0 ? k + 1 : k);'],
+  ['tableau : aucune colonne supplémentaire', 'let eL = Math.min(pad.left, blo), eR = Math.min(pad.right, U.length - 1 - bhi);', 'let eL = 0, eR = 0;'],
+  ['tableau : colonnes supplémentaires à droite toujours au maximum', 'eR = Math.min(pad.right, U.length - 1 - bhi)', 'eR = Math.min(CONV_PAD.right, U.length - 1 - bhi)'],
+  ['tableau : colonnes supplémentaires à gauche toujours au maximum', 'let eL = Math.min(pad.left, blo)', 'let eL = Math.min(CONV_PAD.left, blo)'],
+  ['tableau : largeur non bornée', 'bhi - blo + 1 + eL + eR > CONV_MAXWIN', 'bhi - blo + 1 + eL + eR > 99'],
+  ['tableau : extras retirés à gauche d’abord', 'if (eR > 0) eR--; else eL--;', 'if (eL > 0) eL--; else eR--;'],
+  ['génération : colonnes à gauche toujours ajoutées', 'left: convInt(rng, 0, CONV_PAD.left)', 'left: CONV_PAD.left'],
+  ['génération : colonnes à droite toujours ajoutées', 'right: convInt(rng, 0, CONV_PAD.right)', 'right: CONV_PAD.right'],
   ['frontière : seulement les frontières intérieures (moins de 3 choix)', 'const slots = cols.length + 1,', 'const slots = cols.length,'],
   ['frontière : une frontière de trop', 'const slots = cols.length + 1,', 'const slots = cols.length + 2,'],
   ['frontière : bonne position décalée', 'after = rt - lo + 1,', 'after = rt - lo,'],

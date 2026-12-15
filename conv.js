@@ -4,6 +4,9 @@
    un seul zéro de tête et seulement avant « 0, ».
    genConv(p, rng) → Ex { p, family, from:{ value, unit }, to:{ unit }, digits, cols }
    solveConv(ex) → Grid { family, cols:[{ unit }], fromCol, toCol, place:[cases], frontier:{ slots, after, … }, read:[cases], intLen, answer, explain }
+   TABLEAU AFFICHÉ (`cols`) : colonnes de placement + `ex.pad.left` (0..1) colonnes à gauche et `ex.pad.right` (0..2) à droite, tirées au hasard à la génération
+   (indépendamment du résultat) et seulement si elles existent dans la famille ; 8 colonnes au plus (au-delà, on retire d'abord les colonnes de droite puis celles de gauche) ;
+   q et mag restent affichées. Ces colonnes sont vides et jamais demandées ; la frontière se choisit parmi TOUTES les frontières affichées.
    Rangs : l'indice dans CONV_UNITS[famille] (0 = plus grande unité) ; chaque colonne vaut 10 fois la suivante (le tableau des masses compte q et mag entre t et kg).
 
    CONTRAT DU RUN (createConvRun), dans l'ordre :
@@ -24,7 +27,8 @@ const CONV_UNITS = Object.freeze({
 });
 const CONV_FAMILIES = Object.freeze(['length', 'mass', 'capacity']);
 const CONV_SKIP = Object.freeze(['q', 'mag']); // dans le tableau (quintal, myriagramme), mais jamais unité de départ ni d'arrivée
-const CONV_LIVEP = 3, CONV_MAXCOLS = 7, CONV_MAXDIGITS = 5;
+const CONV_LIVEP = 3, CONV_MAXCOLS = 7, CONV_MAXDIGITS = 5; // CONV_MAXCOLS : colonnes de placement au plus
+const CONV_PAD = Object.freeze({ left: 1, right: 2 }), CONV_MAXWIN = 8; // colonnes vides ajoutées (au plus) et largeur maximale affichée (8 × 44 px tiennent à 390 px)
 
 /* entier dans [lo, hi] ; tolère un rng dégénéré (0, 0,999…, ≥ 1, NaN, non numérique) */
 const convInt = (rng, lo, hi) => { if (hi <= lo) return lo; let r = Number(rng()); r = r >= 1 ? 0.999999 : r > 0 ? r : 0; return lo + Math.min(hi - lo, Math.floor(r * (hi - lo + 1))); };
@@ -58,13 +62,20 @@ function convGeom(ex) {
   if (!convIsValue(ex.from.value)) throw new RangeError('Valeur non canonique : ' + String(ex.from.value));
   const { I, F } = convSplit(ex.from.value), left = rf - (I.length - 1), right = rf + F.length;
   if (left < 0 || right > U.length - 1) throw new RangeError('Le nombre ne tient pas dans le tableau');
-  const lo = Math.min(left, rt), hi = Math.max(right, rt);
-  return { U, rf, rt, I, F, left, right, lo, hi, cols: hi - lo + 1, s: Math.abs(rt - rf), down: rt > rf, res: convShift(ex.from.value, rt - rf) };
+  const pad = ex.pad;
+  if (!pad || typeof pad !== 'object' || !Number.isInteger(pad.left) || pad.left < 0 || pad.left > CONV_PAD.left || !Number.isInteger(pad.right) || pad.right < 0 || pad.right > CONV_PAD.right) throw new RangeError('Colonnes supplémentaires invalides');
+  /* Fenêtre affichée = colonnes de placement [blo, bhi] + `pad.left` colonnes vides à gauche et `pad.right` à droite, quand elles existent dans la famille ;
+     si la largeur dépasse CONV_MAXWIN, les colonnes de droite sont retirées d'abord, puis celles de gauche. */
+  const blo = Math.min(left, rt), bhi = Math.max(right, rt);
+  let eL = Math.min(pad.left, blo), eR = Math.min(pad.right, U.length - 1 - bhi);
+  while (bhi - blo + 1 + eL + eR > CONV_MAXWIN && eL + eR > 0) { if (eR > 0) eR--; else eL--; }
+  const lo = blo - eL, hi = bhi + eR;
+  return { U, rf, rt, I, F, left, right, blo, bhi, baseCols: bhi - blo + 1, lo, hi, cols: hi - lo + 1, s: Math.abs(rt - rf), down: rt > rf, res: convShift(ex.from.value, rt - rf) };
 }
 
 /* ---------- Énoncés ---------- */
-function convMake(p, family, value, from, to) {
-  const U = CONV_UNITS[family], ex = { p, family, from: { value, unit: U[from] }, to: { unit: U[to] }, digits: 0, cols: 0 }, g = convGeom(ex);
+function convMake(p, family, value, from, to, pad) {
+  const U = CONV_UNITS[family], ex = { p, family, from: { value, unit: U[from] }, to: { unit: U[to] }, digits: 0, cols: 0, pad: { left: pad.left, right: pad.right } }, g = convGeom(ex);
   ex.digits = g.I.length + g.F.length; ex.cols = g.cols;
   return ex;
 }
@@ -73,7 +84,7 @@ function convOk(ex) {
   let g; try { g = convGeom(ex); } catch (e) { return false; }
   const p = ex.p, { I, F, s, down, res } = g;
   if (!Number.isInteger(p) || p < 1 || p > CONV_LIVEP || ex.digits !== I.length + F.length || ex.cols !== g.cols) return false;
-  if (res.replace(',', '').length > CONV_MAXDIGITS || g.cols > CONV_MAXCOLS) return false;
+  if (res.replace(',', '').length > CONV_MAXDIGITS || g.baseCols > CONV_MAXCOLS) return false;
   const dec = F.length > 0, resDec = res.includes(',');
   if (p < 3) {
     if ((p === 1) !== (ex.family === 'length') || dec || I.length > 3 || s < 1 || s > 3) return false;
@@ -110,14 +121,15 @@ function convDraw(rng, p) {
       value = (ni === 1 ? String(convInt(rng, 0, 9)) : convDigits(rng, 2)) + ',' + convFrac(rng, d);
     }
   }
-  try { return convMake(p, family, value, rf, rt); } catch (e) { return null; }
+  const pad = { left: convInt(rng, 0, CONV_PAD.left), right: convInt(rng, 0, CONV_PAD.right) }; // indépendant du résultat : ne dit rien de la bonne frontière
+  try { return convMake(p, family, value, rf, rt, pad); } catch (e) { return null; }
 }
 
 /* Replis déterministes (jamais tirés au hasard) si 50 essais n'ont rien donné. */
 const CONV_FALLBACK = { 1: ['length', '45', 3, 5], 2: ['capacity', '36', 2, 4], 3: ['length', '450', 5, 3] };
 function convFallback(p) {
   if (!Number.isInteger(p) || p < 1 || p > CONV_LIVEP) throw new RangeError('Palier hors 1..' + CONV_LIVEP + ' : ' + p);
-  const f = CONV_FALLBACK[p]; return convMake(p, f[0], f[1], f[2], f[3]);
+  const f = CONV_FALLBACK[p]; return convMake(p, f[0], f[1], f[2], f[3], { left: 1, right: 1 });
 }
 
 function genConv(p, rng = Math.random) {
@@ -143,13 +155,13 @@ function convAlt(expected, classify) {
 }
 
 function solveConv(ex) {
-  const g = convGeom(ex), U = g.U, { I, F, rf, rt, left, right, lo, hi, res } = g, v = ex.from.value;
+  const g = convGeom(ex), U = g.U, { I, F, rf, rt, left, right, bhi, lo, hi, res } = g, v = ex.from.value;
   const dAt = o => o <= 0 ? (I.length - 1 + o >= 0 ? I[I.length - 1 + o] : '0') : (o <= F.length ? F[o - 1] : '0'); // chiffre à `o` colonnes de l'unité de départ (0 hors du nombre)
   const cols = []; for (let r = lo; r <= hi; r++) cols.push({ unit: U[r] });
   const own = I + F;
-  /* 1. Placer : du chiffre le plus fort jusqu'à la colonne de l'unité d'arrivée (au moins jusqu'au dernier chiffre du nombre) */
+  /* 1. Placer : du chiffre le plus fort jusqu'à la colonne de l'unité d'arrivée (au moins jusqu'au dernier chiffre du nombre) ; les colonnes ajoutées à gauche et à droite restent vides, non demandées */
   const place = [];
-  for (let r = left; r <= hi; r++) {
+  for (let r = left; r <= bhi; r++) {
     const o = r - rf, e = dAt(o), i = r - left;
     place.push({ id: 'p' + i, kind: 'place', col: r - lo, expected: e, alt: convAlt(e, t => t === '0' ? 'zero-forgot' : (t === dAt(o - 1) || t === dAt(o + 1)) ? 'shift-column' : own.includes(t) ? 'wrong-digit' : e === '0' ? 'zero-forgot' : 'generic') });
   }
