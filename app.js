@@ -10,6 +10,8 @@ const routes = [
   [/^\/calcul\/(add|sub|mul|div)(?:\/(\d))?$/, (op, p) => viewAtelierRun(op, p === undefined ? undefined : +p)],
   [/^\/geo$/, viewGeo],
   [/^\/geo\/(pts|dds|par|bis)(?:\/(\d))?$/, (fam, p) => viewGeoRun(fam, p === undefined ? undefined : +p)],
+  [/^\/conv$/, viewConv],
+  [/^\/conv\/(.*)$/, p => viewConvRun(p)], // palier hors 1..3 ou mal écrit : retour au hub (viewConvRun)
   [/^\/progress$/, viewProgress],
   [/^\/new(?:\?(.*))?$/, viewGenerate],
   [/^\/profile$/, viewProfile],
@@ -37,9 +39,9 @@ const routes = [
 function syncAiUi() { document.querySelectorAll('[data-ai]').forEach(a => { a.hidden = !hasAI(); }); }
 function route() {
   const path = location.hash.replace(/^#/, '') || '/';
-  const area = /^\/(courses|new|import|course\/)/.test(path) ? 'courses' : /^\/(revise|library|card\/|subject\/|pack\/|review|daily|path\/|calcul|geo)/.test(path) ? 'revise' : path === '/progress' ? 'progress' : path === '/settings' || path === '/profile' ? 'settings' : 'home';
+  const area = /^\/(courses|new|import|course\/)/.test(path) ? 'courses' : /^\/(revise|library|card\/|subject\/|pack\/|review|daily|path\/|calcul|geo|conv)/.test(path) ? 'revise' : path === '/progress' ? 'progress' : path === '/settings' || path === '/profile' ? 'settings' : 'home';
   syncAiUi();
-  document.body.classList.toggle('focus', /^\/(quiz\/|train\/|daily\/run$|daily\/quiz$|calcul\/(add|sub|mul|div)|geo\/(pts|dds|par|bis))/.test(path)); // pendant un exercice : pas de menu, un bouton Quitter
+  document.body.classList.toggle('focus', /^\/(quiz\/|train\/|daily\/run$|daily\/quiz$|calcul\/(add|sub|mul|div)|geo\/(pts|dds|par|bis)|conv\/[1-3]$)/.test(path)); // pendant un exercice : pas de menu, un bouton Quitter
   if ((path.startsWith('/new') || path === '/import') && !hasAI()) { location.hash = '#/'; return; } // pages de création : réservées à l'IA
   document.querySelectorAll('nav a').forEach(a => { const on = a.dataset.nav === area; a.classList.toggle('active', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
   for (const [re, fn] of routes) {
@@ -308,7 +310,8 @@ function viewHome() {
       <a class="card tile" href="#/library"><span class="ico">🗂️</span><b>Mes cartes</b><span class="muted">${total} carte${total > 1 ? 's' : ''}</span></a>
     </div>
     <a class="card tile atelier-tile" href="#/calcul"><span class="ico" aria-hidden="true">🧮</span><span class="at-txt"><b>Atelier de calcul</b><span class="muted">${esc(atelierTileSub())}</span></span></a>
-    <a class="card tile atelier-tile" href="#/geo"><span class="ico" aria-hidden="true">📐</span><span class="at-txt"><b>Atelier de géométrie</b><span class="muted">${esc(geoTileSub())}</span></span></a>`;
+    <a class="card tile atelier-tile" href="#/geo"><span class="ico" aria-hidden="true">📐</span><span class="at-txt"><b>Atelier de géométrie</b><span class="muted">${esc(geoTileSub())}</span></span></a>
+    <a class="card tile atelier-tile" href="#/conv"><span class="ico" aria-hidden="true">📏</span><span class="at-txt"><b>Atelier de conversions</b><span class="muted">${esc(convTileSub())}</span></span></a>`;
   if (chestPending()) deferredPlay = true; else { deferredPlay = false; playGame($app); } // coffre à ouvrir par-dessus : l'anneau et le compteur partent à sa fermeture
   if (wkend) ackLeague();
   const rmLater = document.getElementById('rmLater');
@@ -335,7 +338,7 @@ function viewRevise() {
       const n = dueItems(c => d.cardIds.includes(c.id)).length;
       return `<div class="card row between"><span><b>${esc(d.name)}</b> <span class="muted">${d.cardIds.length} cartes${n ? ` · ${n} à revoir` : ''}</span></span><a class="btn ghost" href="#/review/deck/${d.id}">Réviser</a></div>`;
     }).join('')}` : ''}
-    <div class="row" style="margin:12px 0"><a class="btn ghost" href="#/library">🗂️ Mes cartes</a><a class="btn ghost" href="#/card/new">+ Carte</a><a class="btn ghost" href="#/calcul">🧮 Atelier de calcul</a><a class="btn ghost" href="#/geo">📐 Atelier de géométrie</a></div>`;
+    <div class="row" style="margin:12px 0"><a class="btn ghost" href="#/library">🗂️ Mes cartes</a><a class="btn ghost" href="#/card/new">+ Carte</a><a class="btn ghost" href="#/calcul">🧮 Atelier de calcul</a><a class="btn ghost" href="#/geo">📐 Atelier de géométrie</a><a class="btn ghost" href="#/conv">📏 Atelier de conversions</a></div>`;
 }
 /* ---------- Progrès : fiche, quête, chiffres, médailles, moyennes ---------- */
 function viewProgress() {

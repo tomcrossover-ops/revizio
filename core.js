@@ -164,10 +164,11 @@ function icsReminder(hour) {
     'END:VEVENT', 'END:VCALENDAR',
   ].map(icsFold).join('\r\n') + '\r\n';
 }
-/* ---------- Séries de maîtrise : normalisation et fusion de db.activity.calc et db.activity.geo ----------
+/* ---------- Séries de maîtrise : normalisation et fusion de db.activity.calc, db.activity.geo et db.activity.conv ----------
    série[clé] = { p: 1..maxP, r: (0|1)[] ≤ maxR, done: entier ≥ 0, m?: true } ; `m: true` mémorise « dernier palier validé » (p reste maxP) ; il n'existe que si p = maxP.
-   calc : clés add|sub|mul|div, 5 paliers, r ≤ 4 ; geo : clés pts|dds|par|bis (les 4 dès le lot 1 : rien ne se perd à la restauration), 4 paliers, r ≤ 5.
-   Listes de clés en littéral : migrate tourne avant le chargement de calc.js et de geo.js. */
+   calc : clés add|sub|mul|div, 5 paliers, r ≤ 4 ; geo : clés pts|dds|par|bis (les 4 dès le lot 1 : rien ne se perd à la restauration), 4 paliers, r ≤ 5 ;
+   conv : une seule progression (clé conv), 5 paliers, r ≤ 4 (normConv/mergeConv).
+   Listes de clés en littéral : migrate tourne avant le chargement de calc.js, de geo.js et de conv.js. */
 function normSeries(c, keys, maxP, maxR) {
   const out = {};
   if (!c || typeof c !== 'object' || Array.isArray(c)) return out;

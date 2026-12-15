@@ -1,0 +1,293 @@
+/* Révizio — Atelier de conversions : écrans (hub des paliers, question au tableau, récapitulatif).
+   Dépend de conv.js (genConv, createConvRun, CONV_MSG, convState, convShown, convFinish, CONV_SERIES, CONV_PASS, CONV_LIVEP) et de core.js.
+   Règles d'écran :
+   - aucun champ éditable (le clavier du téléphone ne s'ouvre jamais) : tout est <button> ; les cases sont des boutons, le pavé a les chiffres 0 à 9, Effacer et Terminé
+     (pas de touche virgule : la virgule se place en choisissant la frontière entre deux colonnes) ;
+   - l'écran ne lit JAMAIS la grille attendue (ni solveConv, ni expected, ni alt) : il ne voit que ce que le run publie (layout, active(), state(), les résultats de type) ;
+     la bonne valeur d'une case n'est écrite que si `run.state(id)` la donne (juste, ou révélée au second échec) ; l'explication n'est écrite qu'après un second échec ;
+   - les cases de lecture sont créées une à une (une seule case en attente à la fois) : la longueur du résultat n'est jamais publiée ;
+   - un exercice terminé = un seul appel à convFinish ; quitter en cours d'exercice ne compte pas ; l'écouteur clavier est retiré à la fin de l'exercice et à la sortie. */
+'use strict';
+
+const CONV_PAL = ['Longueurs : nombres entiers', 'Masses et capacités : nombres entiers', 'Nombres décimaux, dans les deux sens, pour toutes les grandeurs'];
+const CONV_MARK = { ok: '✓', ko: '✗', rev: '!' };
+const CONV_STEP = {
+  place: 'Étape 1 sur 3 : place le nombre dans le tableau, un chiffre par colonne, de gauche à droite. Complète avec des 0 quand le nombre ne remplit pas la colonne.',
+  frontier: 'Étape 2 sur 3 : où se place la virgule du résultat ? Choisis sa position entre deux colonnes.',
+  read: 'Étape 3 sur 3 : lis le résultat dans le tableau, chiffre par chiffre, de gauche à droite. Appuie sur Terminé quand tu as fini.'
+};
+/* nombre décimal (chaîne) → affichage, partie entière groupée par trois avec une espace insécable */
+const convNum = t => { const [i, d] = String(t).split(','); return i.replace(/\B(?=(\d{3})+$)/g, ' ') + (d !== undefined ? ',' + d : ''); };
+
+/* ---------- Rendu du tableau (pur) ----------
+   Ne lit que `run.layout`, `run.active()` et `run.state(id)` ; ui = { hidden: Set d'ids dont la saisie fausse a été effacée (⌫) }.
+   Les colonnes ajoutées (sans case) sont dessinées comme de vraies colonnes : en-tête d'unité et case vide, sans identifiant ni état. */
+function convTableHtml(run, ui) {
+  ui = ui || {};
+  const hidden = ui.hidden || new Set(), L = run.layout, act = run.active(), byCol = new Map(L.place.map(c => [c.col, c.id]));
+  const showStart = !act || act.kind !== 'place';           // la virgule du nombre de départ n'est dessinée qu'une fois l'étape « Placer » terminée
+  const fs = run.state('frontier'), fcol = (fs.status === 'ok' || fs.status === 'revealed') && /^\d+$/.test(fs.value) ? Number(fs.value) - 1 : -1;
+  const head = L.cols.map(c => `<span class="vh">${esc(c.unit)}</span>`).join('');
+  const body = L.cols.map((c, i) => {
+    const id = byCol.get(i), start = showStart && i === L.fromCol, res = i === fcol;
+    const cm = (start ? '<span class="vcm start" aria-hidden="true">,</span>' : '') + (res ? '<span class="vcm res" aria-hidden="true">,</span>' : '');
+    if (id === undefined) return res ? `<span class="vcell vx" data-col="${i}" role="img" aria-label="${esc('Colonne ' + c.unit + ', vide, virgule du résultat à droite')}">${cm}</span>` : `<span class="vcell vx" data-col="${i}" aria-hidden="true">${cm}</span>`; // la virgule du résultat peut tomber dans une colonne que le nombre ne remplit pas (conversion vers une unité plus grande)
+    const s = run.state(id), wasHidden = hidden.has(id) && s.status === 'wrong', status = wasHidden ? 'pending' : s.status, v = status === 'pending' ? '' : esc(s.value);
+    const cls = status === 'ok' ? 'ok' : status === 'wrong' ? 'ko' : status === 'revealed' ? 'rev' : '', active = !!act && act.id === id;
+    const state = status === 'ok' ? ', juste : ' + s.value : status === 'wrong' ? ', faux : ' + s.value : status === 'revealed' ? ', corrigé : ' + s.value : wasHidden ? ', effacée' : active ? ', à remplir' : ', vide';
+    const label = 'Colonne ' + c.unit + state + (start ? ', virgule du nombre de départ à droite' : '') + (res ? ', virgule du résultat à droite' : '');
+    return `<button type="button" class="vcell${active ? ' active' : ''}${cls ? ' ' + cls : ''}" data-id="${esc(id)}" data-col="${i}" data-st="${status}"${active ? ' aria-current="true"' : ' disabled'} aria-label="${esc(label)}"><span class="v">${v}</span>${cm}${cls ? `<span class="mk" aria-hidden="true">${CONV_MARK[cls]}</span>` : ''}</button>`;
+  }).join('');
+  return `<div class="vrow vhead">${head}</div><div class="vrow vbody">${body}</div>`;
+}
+/* Cases de lecture (pure) : celles déjà posées + la case active (ou rien une fois l'exercice fini) ; ui.sides[i] = côté de la virgule noté quand la case i était active */
+function convReadHtml(run, ui) {
+  ui = ui || {};
+  const hidden = ui.hidden || new Set(), sides = ui.sides || [], act = run.active(), live = !!act && act.kind === 'read';
+  let total = 0;
+  if (live) total = Number(act.id.slice(1)) + 1; else while (run.state('r' + total).status !== 'pending') total++;
+  let out = '';
+  for (let i = 0; i < total; i++) {
+    const id = 'r' + i, active = live && i === total - 1, side = sides[i] || (active ? act.side : 'left');
+    if (side === 'right' && (i === 0 || sides[i - 1] === 'left')) out += '<span class="vdot"><span aria-hidden="true">,</span><span class="sr">virgule</span></span>';
+    const s = run.state(id), wasHidden = hidden.has(id) && s.status === 'wrong', status = wasHidden ? 'pending' : s.status, v = status === 'pending' ? '' : esc(s.value);
+    const cls = status === 'ok' ? 'ok' : status === 'wrong' ? 'ko' : status === 'revealed' ? 'rev' : '';
+    const state = status === 'ok' ? ', juste : ' + s.value : status === 'wrong' ? ', faux : ' + s.value : status === 'revealed' ? ', corrigé : ' + s.value : wasHidden ? ', effacée' : active ? ', à remplir' : '';
+    const label = 'Chiffre du résultat, ' + (side === 'left' ? 'avant' : 'après') + ' la virgule' + state;
+    out += `<button type="button" class="vcell vr${active ? ' active' : ''}${cls ? ' ' + cls : ''}" data-id="${id}" data-st="${status}"${active ? ' aria-current="true"' : ' disabled'} aria-label="${esc(label)}"><span class="v">${v}</span>${cls ? `<span class="mk" aria-hidden="true">${CONV_MARK[cls]}</span>` : ''}</button>`;
+  }
+  return `<p class="vrl muted">Ce que tu lis :</p><div class="vrd" role="group" aria-label="Chiffres du résultat">${out}</div>`;
+}
+/* Frontières (pure) : toutes, dans l'ordre fixe de gauche à droite, strictement indiscernables entre elles (une seule peut avoir été essayée à tort) */
+function convFrontHtml(run) {
+  const L = run.layout, a = run.active(), n = L.cols.length, slots = a && a.kind === 'frontier' ? a.slots : 0, st = run.state('frontier'), bad = st.status === 'wrong' ? st.value : '';
+  let out = '';
+  for (let i = 0; i < slots; i++) {
+    const left = i > 0 ? L.cols[i - 1].unit : '', right = i < n ? L.cols[i].unit : '', ko = String(i) === bad;
+    const label = (i === 0 ? 'Virgule avant la colonne ' + right : i === n ? 'Virgule après la colonne ' + left : 'Virgule entre la colonne ' + left + ' et la colonne ' + right) + (ko ? ', essayée : faux' : '');
+    out += `<button type="button" class="vfront${ko ? ' ko' : ''}" data-i="${i}"${ko ? ' aria-disabled="true"' : ''} aria-label="${esc(label)}"><span class="u">${esc(left)}</span><span class="c" aria-hidden="true">,</span><span class="u">${esc(right)}</span></button>`;
+  }
+  return out;
+}
+
+/* ---------- État de l'écran ---------- */
+let convCur = null, convOff = null, convPrevKey = '';
+const convCurrent = () => convCur ? { p: convCur.p, pinned: convCur.pinned, series: convCur.series, ex: convCur.ex, finished: convCur.finished, n: convCur.n, good: convCur.good } : null;
+function convStop() { const f = convOff; convOff = null; convCur = null; if (f) f(); }
+window.addEventListener('hashchange', convStop); // quitter l'écran (changement de route) : écouteur clavier retiré, rien n'est enregistré
+
+/* Sous-titre de la tuile d'accueil : « Commence ici », « Palier n » (plafonné au dernier palier jouable) ou « Maîtrisé ✔ » */
+function convTileSub() {
+  const s = convShown();
+  if (s.mastered) return 'Maîtrisé ✔';
+  return s.beyond || s.p > 1 || s.done > 0 || s.r.length ? 'Palier ' + s.p : 'Commence ici';
+}
+
+/* ---------- Hub ---------- */
+function viewConv() {
+  convStop();
+  const s = convShown(), n = Math.min(s.r.length, CONV_SERIES);
+  const pals = [1, 2, 3].map(i => {
+    const replay = s.beyond || i < s.p, now = !s.beyond && i === s.p, free = !s.beyond && i > s.p; // au-dessus du palier débloqué : essai libre (jouable, progression intacte)
+    const word = now ? 'Palier courant' : free ? 'Essai libre' : s.beyond ? 'Rejeu' : 'Validé ✔';
+    const long = now ? 'palier courant, série ' + n + ' sur ' + CONV_SERIES
+      : free ? 'essai libre : pas encore débloqué, ta progression n’est pas modifiée'
+      : s.beyond ? 'rejeu : ta progression n’est pas modifiée' : 'validé, rejeu : ta série en cours n’est pas modifiée';
+    return `<li><a class="vpal${replay ? ' done replay' : ''}${now ? ' now' : ''}${free ? ' free' : ''}" data-p="${i}" href="#/conv/${i}" aria-label="${esc('P' + i + ', ' + CONV_PAL[i - 1] + ' : ' + long)}"><span class="pn">P${i}</span><span class="pt">${esc(CONV_PAL[i - 1])}</span><span class="ps">${esc(word)}</span></a></li>`; // le nom accessible commence par le texte visible (WCAG 2.5.3)
+  }).join('');
+  $app.innerHTML = `
+    <h1>Atelier de conversions</h1>
+    <div class="atl-intro"><span class="empty-art" aria-hidden="true">${mascot('content', 64, { decorative: true })}</span><p class="muted">Convertis des longueurs, des masses et des capacités avec le tableau : place le nombre, choisis où va la virgule, lis le résultat. Réussis ${CONV_PASS} exercices sur ${CONV_SERIES} sans erreur pour passer au palier suivant.</p></div>
+    <section class="card atelier-op conv-card" aria-label="Atelier de conversions">
+      <div class="row between"><b class="opname"><span aria-hidden="true">📏</span> Conversions</b><span class="chip">${s.mastered ? 'Maîtrisé ✔' : 'Palier ' + s.p + ' sur ' + CONV_LIVEP}</span></div>
+      <p class="pdesc muted">${esc(CONV_PAL[s.p - 1])}</p>
+      ${s.beyond ? '' : `<div class="serie"><div class="qbar" role="progressbar" aria-label="Série en cours : conversions" aria-valuemin="0" aria-valuemax="${CONV_SERIES}" aria-valuenow="${n}"><i style="width:${n / CONV_SERIES * 100}%"></i></div><span class="muted">${n} / ${CONV_SERIES}</span></div>`}
+      <ol class="vpals" aria-label="Paliers">${pals}</ol>
+      <a class="btn" href="#/conv/${s.p}" aria-label="Commencer : Atelier de conversions">Commencer</a>
+    </section>`;
+}
+
+/* ---------- Question ---------- */
+function viewConvRun(pArg) {
+  convStop();
+  const t = String(pArg === undefined || pArg === null ? '' : pArg), p = /^\d$/.test(t) ? Number(t) : 0;
+  if (p < 1 || p > CONV_LIVEP) { location.replace('#/conv'); return; } // palier hors 1..CONV_LIVEP (ou mal écrit) : retour au hub
+  convStart(p, { n: 0, good: 0 });
+}
+
+/* tire un énoncé du palier p, jamais deux fois de suite le même (le repli déterministe, qui peut se répéter, est toléré) */
+const convKey = ex => ex.family + '|' + ex.from.value + '|' + ex.from.unit + '|' + ex.to.unit;
+function convNextEx(p) {
+  let ex = genConv(p);
+  for (let i = 0; i < 20 && convKey(ex) === convPrevKey; i++) ex = genConv(p);
+  convPrevKey = convKey(ex);
+  return ex;
+}
+
+function convStart(pinned, carry, focus) {
+  convStop();
+  const st0 = convState(), p = pinned, series = p === st0.p, free = p > st0.p; // série seulement au palier courant ; au-dessus : essai libre ; en dessous (ou sauvegarde plus récente) : rejeu
+  const ex = convNextEx(p), run = createConvRun(ex), n = ex.cols;
+  const inst = { p, pinned, series, free, ex, run, finished: false, msg: '', hidden: new Set(), sides: [], explain: '', root: null, tg: Date.now(), n: carry.n, good: carry.good, carry: null, isSeries: series, phase: 'place' };
+  const chip = series ? 'Question ' + (st0.r.length + 1) + ' / ' + CONV_SERIES : (free ? 'Essai libre' : 'Rejeu') + ' · ' + (carry.n + 1) + ' / ' + CONV_SERIES;
+  const keys = '123456789'.split('').map(d => `<button type="button" class="key" data-k="${d}">${d}</button>`).join('')
+    + '<button type="button" class="key back ghost" data-k="back" aria-label="Effacer">⌫</button><button type="button" class="key" data-k="0">0</button><button type="button" class="key ok" data-k="ok" disabled>Terminé</button>';
+  $app.innerHTML = `
+    <div class="atelier-run conv-run" id="vrun">
+      <div class="qtop"><button type="button" class="ghost quit" aria-label="Quitter" data-quit="#/conv" data-msg="Quitter ? Cet exercice ne sera pas compté.">✕</button><h1 class="atl-title">Conversions · palier ${p}</h1><span class="chip atl-series">${esc(chip)}</span></div>
+      <div class="sr" id="vlive" role="status" aria-live="polite"></div>
+      <p class="stmt" id="vprompt" tabindex="-1">Convertis : <b>${esc(convNum(ex.from.value))} ${esc(ex.from.unit)} = ? ${esc(ex.to.unit)}</b></p>
+      <p class="muted vstep" id="vstep"></p>
+      <div class="vtabwrap" id="vtabwrap"><div class="vtab" id="vtab" role="group" aria-label="${esc('Tableau de conversion, ' + n + ' colonnes : ' + run.layout.cols.map(c => c.unit).join(', '))}" style="--n:${n}"></div><div class="vread" id="vread" hidden></div></div>
+      <div class="padwrap" id="vpadwrap"><div id="vmsg" class="cmsg" role="status" aria-live="polite"></div><div class="vfronts" id="vfronts" role="group" aria-label="Position de la virgule du résultat" hidden></div><div class="pad vpad" role="group" aria-label="Pavé numérique">${keys}</div></div>
+    </div>`;
+  inst.root = document.getElementById('vrun');
+  convCur = inst;
+  const $ = s => inst.root.querySelector(s);
+  const live = () => convCur === inst && !inst.finished;
+  const phaseOf = () => { const a = run.active(); return run.done() ? 'done' : a ? a.kind : ''; };
+  const fresh = () => !window.REVIZIO_NOGUARD && Date.now() - inst.tg < 450; // anti double-tap : un contrôle qui vient d'apparaître ne répond qu'après 0,45 s
+
+  /* ---- affichage ---- */
+  const paint = refocus => {
+    if (convCur !== inst) return;
+    const act = run.active(), ph = phaseOf();
+    if (act && act.kind === 'read') inst.sides[Number(act.id.slice(1))] = act.side;
+    $('#vtab').innerHTML = convTableHtml(run, inst);
+    const rd = $('#vread'); rd.hidden = ph !== 'read' && ph !== 'done'; rd.innerHTML = ph === 'read' || ph === 'done' ? convReadHtml(run, inst) : '';
+    const fr = $('#vfronts'); fr.hidden = ph !== 'frontier'; fr.innerHTML = ph === 'frontier' ? convFrontHtml(run) : '';
+    const pad = $('.vpad'); if (pad) { pad.hidden = ph === 'frontier'; const ok = pad.querySelector('.key.ok'); if (ok) ok.disabled = ph !== 'read'; }
+    const st = $('#vstep'); if (st) st.textContent = CONV_STEP[ph] || '';
+    const mg = $('#vmsg'); if (mg) mg.textContent = inst.msg;
+    if (ph !== inst.phase) { inst.phase = ph; inst.tg = Date.now(); const lv = $('#vlive'); if (lv && CONV_STEP[ph]) lv.textContent = CONV_STEP[ph]; } // nouveaux contrôles : garde anti double-tap, étape annoncée
+    if (refocus && ph !== 'done') { // focus après chaque case
+      const el = ph === 'frontier' ? $('.vfront:not(.ko)') : $('.vcell.active');
+      if (el && el.focus) el.focus({ preventScroll: true });
+    }
+  };
+
+  /* ---- fin d'exercice : un seul convFinish ---- */
+  const end = () => {
+    inst.finished = true; if (convOff) convOff();
+    const res = run.result(), before = convState(), isSeries = p === before.p, isFree = p > before.p;
+    let fin;
+    try { fin = convFinish(p, res.ok); } catch (e) { toast('Cet exercice ne peut plus être enregistré.'); location.hash = '#/conv'; return; }
+    const after = convState(), good = before.r.reduce((a, b) => a + b, 0) + (res.ok ? 1 : 0), cnt = inst.n + 1, localGood = inst.good + (res.ok ? 1 : 0);
+    const recap = isSeries ? fin.series !== 'continue' : cnt >= CONV_SERIES;
+    let note = isSeries ? 'Série : ' + fin.r.length + ' / ' + CONV_SERIES : isFree ? 'Essai libre du palier ' + p + ' : ta progression n’est pas modifiée.' : 'Rejeu du palier ' + p + ' : ta série en cours n’est pas modifiée.';
+    let title = '';
+    if (recap) {
+      if (isSeries) {
+        title = fin.series === 'passed' && after.p > p ? 'Série réussie : ' + good + ' sur ' + CONV_SERIES + '. Palier ' + after.p + ' débloqué !'
+          : fin.series === 'passed' ? 'Série réussie : ' + good + ' sur ' + CONV_SERIES + '. Palier ' + p + ' validé !' // palier plafond du lot : jamais « palier suivant »
+          : 'Série terminée : ' + good + ' sur ' + CONV_SERIES + ' (il en faut ' + CONV_PASS + ' pour passer). On recommence ce palier.';
+        note = '';
+      } else title = (isFree ? 'Essai libre terminé' : 'Rejeu terminé') + ' : ' + localGood + ' sur ' + CONV_SERIES + ' réussies du premier coup.';
+    }
+    const L = run.layout, where = id => id === 'frontier' ? 'la virgule du résultat' : id === 'finish' ? 'le bouton Terminé' : /^r\d+$/.test(id) ? 'chiffre ' + (Number(id.slice(1)) + 1) + ' du résultat' : (() => { const c = L.place.find(x => x.id === id); return c ? 'colonne ' + L.cols[c.col].unit : ''; })();
+    const groups = {}; res.errors.forEach(e => { (groups[e.code] || (groups[e.code] = [])).push(where(e.cellId)); });
+    const errs = Object.keys(groups).map(code => `<li>${esc(CONV_MSG[code] || CONV_MSG.generic)} <span class="muted">${esc([...new Set(groups[code].filter(Boolean))].join(' ; '))}</span></li>`).join('');
+    const answer = run.answer(), eq = convNum(ex.from.value) + ' ' + ex.from.unit + ' = ' + convNum(answer) + ' ' + ex.to.unit;
+    const sum = document.createElement('section');
+    sum.id = recap ? 'vrecap' : 'vsum'; sum.className = 'card csum'; sum.setAttribute('role', 'region'); sum.setAttribute('aria-label', recap ? 'Récapitulatif de la série' : 'Récapitulatif de l’exercice'); sum.dataset.result = res.ok ? 'ok' : 'ko'; sum.tabIndex = -1;
+    sum.innerHTML = `<div class="csum-head"><span aria-hidden="true">${mascot(res.ok ? 'fete' : 'content', 64, { decorative: true })}</span><div><h2>${res.ok ? 'Exercice réussi !' : 'Exercice terminé'}</h2><p class="muted">${res.ok ? esc(mascotLine('bravo')) : 'Chaque erreur repérée t’aide à progresser.'}</p></div></div>
+      <p>Résultat : <b>${esc(eq)}</b>${res.ok ? ` <span class="chip">+${XP_GAIN.quizOk} XP</span>` : ''}</p>
+      ${errs ? `<h3>Ce qu’on a repéré</h3><ul class="errs">${errs}</ul>` : ''}
+      ${inst.explain ? `<p class="gexp"><b>À retenir :</b> ${esc(inst.explain)}</p>` : ''}
+      <p class="series"><b>${esc(recap && isSeries ? title : note)}</b></p>${recap && !isSeries ? `<p class="series">${esc(title)}</p>` : ''}
+      <div class="row">${recap ? `<button type="button" class="btn" id="vagain">${isSeries && fin.series === 'passed' && after.p > p ? 'Continuer au palier ' + after.p : 'Rejouer'}</button>` : '<button type="button" class="btn" id="vnext">Un autre</button>'}<a class="btn ghost" href="#/conv">Retour à l’Atelier</a></div>`;
+    inst.msg = ''; inst.tg = Date.now(); paint();
+    const padwrap = $('#vpadwrap'); if (padwrap) padwrap.replaceWith(sum);
+    const quit = $('.quit'); if (quit) quit.hidden = true;
+    inst.carry = { n: recap ? 0 : cnt, good: recap ? 0 : localGood }; inst.isSeries = isSeries;
+    if (res.ok) sfx('good');
+    if (fin.series === 'passed' && isSeries) confetti(inst.root);
+    const lv = $('#vlive'); if (lv) lv.textContent = (res.ok ? 'Exercice réussi !' : 'Exercice terminé.') + ' Résultat : ' + eq + '.' + (res.ok ? '' : ' ' + Object.keys(groups).length + ' type(s) d’erreur repéré(s).');
+    if (sum.focus) sum.focus({ preventScroll: true });
+    if (sum.scrollIntoView) { try { sum.scrollIntoView({ block: 'nearest' }); } catch (e) { /* facultatif */ } }
+  };
+
+  /* ---- actions ---- */
+  const announce = (r, again, revealedWord) => {
+    inst.msg = r.status === 'wrong' ? r.msg + ' ' + again : r.status === 'revealed' ? r.msg + ' ' + revealedWord + ' ' + r.explain : '';
+    if (r.status === 'revealed') inst.explain = r.explain;
+  };
+  const press = d => {
+    if (!live() || !/^\d$/.test(String(d))) return;
+    d = String(d);
+    const a = run.active(); if (!a || a.kind === 'frontier') return; // chiffre pendant le choix de la virgule : ignoré
+    const s = run.state(a.id);
+    if (s.status === 'wrong' && s.value === d) { inst.msg = 'Tu as déjà essayé ce chiffre : change-le avant de continuer.'; paint(true); return; } // une touche répétée ne brûle pas l'essai
+    const r = run.type(d);
+    if (r.status === 'ignored') return;
+    inst.hidden.delete(a.id);
+    if (r.status === 'refused') { inst.msg = r.msg; paint(true); return; }
+    announce(r, 'Essaie encore.', 'La bonne valeur est affichée, on continue.');
+    paint(true);
+  };
+  const chooseFront = i => {
+    if (!live()) return;
+    const a = run.active(); if (!a || a.kind !== 'frontier' || !Number.isInteger(i) || i < 0 || i >= a.slots) return;
+    const s = run.state('frontier');
+    if (s.status === 'wrong' && s.value === String(i)) { inst.msg = 'Tu as déjà essayé cette position : choisis-en une autre.'; paint(true); return; }
+    const r = run.typeFrontier(i);
+    if (r.status === 'ignored') return;
+    announce(r, 'Essaie encore.', 'La bonne position est affichée, on continue.');
+    paint(true);
+  };
+  const finishRead = () => {
+    if (!live()) return;
+    const a = run.active(); if (!a || a.kind !== 'read') return;
+    const r = run.finish();
+    if (r.status === 'ignored') return;
+    if (r.status === 'refused') { inst.msg = r.msg; paint(true); return; }
+    end();
+  };
+  const erase = () => {
+    if (!live()) return;
+    const a = run.active(); if (!a || a.kind === 'frontier') return;
+    if (run.state(a.id).status === 'wrong') inst.hidden.add(a.id); // seule la saisie fausse s'efface ; l'essai déjà fait reste compté
+    inst.msg = ''; paint(true);
+  };
+
+  inst.root.addEventListener('click', e => {
+    if (convCur !== inst) return; // exercice périmé (déjà quitté ou remplacé)
+    const b = e.target && e.target.closest ? e.target.closest('button') : null; if (!b || !inst.root.contains(b) || b.disabled) return;
+    if (b.id === 'vnext' || b.id === 'vagain') {
+      if (!inst.finished || fresh()) return;
+      if (b.id === 'vnext') convStart(p, inst.carry, true);
+      else convStart(inst.isSeries ? convShown().p : p, { n: 0, good: 0 }, true);
+      return;
+    }
+    if (!live() || fresh()) return;
+    if (b.classList.contains('key')) { const k = b.dataset.k; if (k === 'back') erase(); else if (k === 'ok') finishRead(); else press(k); }
+    else if (b.classList.contains('vfront')) chooseFront(Number(b.dataset.i));
+  });
+  const onKey = e => {
+    if (convCur !== inst || !inst.root.isConnected) { document.removeEventListener('keydown', onKey); return; }
+    if (inst.finished || e.isComposing || e.ctrlKey || e.metaKey || e.altKey || document.body.classList.contains('chest-open')) return;
+    const t = e.target; if (t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable)) return;
+    const k = e.key, ph = phaseOf();
+    if (/^\d$/.test(k)) { e.preventDefault(); if (!e.repeat) press(k); return; }
+    if (k === 'Backspace') { e.preventDefault(); if (!e.repeat) erase(); return; }
+    if (ph === 'frontier' && t && t.classList && t.classList.contains('vfront') && /^Arrow(Left|Right|Up|Down)$/.test(k)) { // flèches : d'une frontière à l'autre
+      e.preventDefault();
+      const all = [...inst.root.querySelectorAll('.vfront')], i = all.indexOf(t), j = Math.max(0, Math.min(all.length - 1, i + (k === 'ArrowRight' || k === 'ArrowDown' ? 1 : -1)));
+      if (all[j] && all[j].focus) all[j].focus({ preventScroll: true });
+      return;
+    }
+    /* Entrée : les boutons d'action (frontières, Terminé, Quitter, liens) gardent leur clic natif ; sur une touche du pavé ou une case, Entrée termine la lecture
+       (preventDefault : pas de second clic natif qui retaperait le chiffre) */
+    if (k === 'Enter') {
+      const native = !!(t && t.closest && t.closest('a, .quit, .vfront, .key.ok'));
+      if (native) return;
+      if (t && t.closest && t.closest('button')) e.preventDefault();
+      if (ph === 'read' && !e.repeat) { e.preventDefault(); finishRead(); }
+    }
+  };
+  document.addEventListener('keydown', onKey);
+  convOff = () => document.removeEventListener('keydown', onKey);
+  paint(false);
+  const lv = $('#vlive'); if (lv) lv.textContent = CONV_STEP.place;
+  if (focus) { const f = $('#vprompt'); if (f && f.focus) f.focus({ preventScroll: true }); } // nouvel exercice : la consigne est lue, puis Tab mène aux contrôles
+}

@@ -297,3 +297,11 @@ function convFinish(p, ok) {
   save();
   return { series, p: next.p, r: next.r.slice() };
 }
+/* Lecture d'un état pour l'écran (hub, tuile) : ne réécrit jamais le p stocké. Un p > CONV_LIVEP ne peut venir que d'une sauvegarde d'un lot ultérieur :
+   on l'affiche plafonné à CONV_LIVEP, `beyond` vrai, et la série n/5 (qui appartient à un autre palier) masquée ; tous les paliers jouables sont alors des rejeux.
+   `st` = un état comme celui de convState() ; tout autre argument (absent, null, non objet) donne l'état courant. */
+function convShown(st) {
+  const s = st && typeof st === 'object' && !Array.isArray(st) ? st : convState();
+  const p = Number.isInteger(s.p) ? Math.min(CONV_MAXP, Math.max(1, s.p)) : 1, beyond = p > CONV_LIVEP;
+  return { p: Math.min(p, CONV_LIVEP), beyond, r: beyond || !Array.isArray(s.r) ? [] : s.r.filter(x => x === 0 || x === 1).slice(0, CONV_MAXR), mastered: p === CONV_MAXP && s.mastered === true, done: Number.isInteger(s.done) && s.done > 0 ? s.done : 0 };
+}

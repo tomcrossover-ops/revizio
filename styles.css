@@ -628,6 +628,51 @@ html .geo-run button.gnum-fld { border-style: solid; border-width: 3px; backgrou
 .gfig-sola { fill: none; stroke: var(--g-sol); stroke-linecap: round; }
 .gfig-2 .gfig-solt { paint-order: stroke; stroke: var(--card); stroke-width: 4px; stroke-linejoin: round; }
 /* fin angles et droites étiquetées */
+/* ---------- Atelier de conversions : hub, tableau de conversion, frontières de la virgule (3.44 ; couleurs = variables du thème) ---------- */
+.conv-card .vpals { list-style: none; display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; }
+.vpal { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 4px 10px; min-height: 44px; padding: 8px 12px; border: 2px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--text); text-decoration: none; }
+.vpal .pn { font-weight: 800; }
+.vpal .pt { font-size: .9rem; min-width: 0; overflow-wrap: anywhere; }
+.vpal .ps { font-size: .78rem; font-weight: 700; white-space: nowrap; }
+.vpal.now { border-color: var(--primary); }
+.vpal.done { border-color: var(--ok); background: color-mix(in srgb, var(--ok) 12%, var(--card)); }
+.vpal.free { border-style: dashed; border-color: var(--muted); }
+.conv-run .vstep { margin: 4px 0 8px; font-size: .9rem; }
+.vtabwrap { padding: 0; margin: 0 0 8px; }
+.vtab { border: 1px solid var(--line); border-radius: 10px; background: var(--card); overflow: hidden; }
+.vtab .vrow { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); }
+.vtab .vh { display: grid; place-items: center; min-height: 36px; padding: 0 1px; border-bottom: 1px solid var(--line); border-right: 1px solid var(--line); background: color-mix(in srgb, var(--primary) 10%, var(--card)); font-size: .82rem; font-weight: 800; color: var(--text); overflow: hidden; }
+.vtab .vcell { position: relative; display: grid; place-items: center; box-sizing: border-box; min-width: 0; min-height: 44px; height: 48px; padding: 0; border: 0; border-right: 1px solid var(--line); border-radius: 0; background: var(--card); color: var(--text); font-size: 1.5rem; font-weight: 700; line-height: 1; box-shadow: none; text-shadow: none; text-transform: none; letter-spacing: 0; touch-action: manipulation; }
+.vtab .vrow > :last-child { border-right: 0; }
+.vtab button.vcell:disabled { opacity: 1; cursor: default; }
+.vtab button.vcell:hover { background: var(--card); }
+html .vtab button.vcell.active { z-index: 1; outline: 3px solid var(--primary); outline-offset: -3px; background: color-mix(in srgb, var(--primary) 14%, var(--card)); color: var(--text); }
+html .vtab button.vcell.ok { background: color-mix(in srgb, var(--ok) 16%, var(--card)); color: var(--text); }
+html .vtab button.vcell.ko { background: color-mix(in srgb, var(--ko) 14%, var(--card)); color: var(--text); }
+html .vtab button.vcell.rev { background: color-mix(in srgb, var(--warn) 18%, var(--card)); color: var(--text); }
+.vtab .mk, .vrd .mk { position: absolute; top: 1px; right: 3px; font-size: .68rem; font-weight: 800; line-height: 1; color: var(--text); }
+.vtab .vcm { position: absolute; bottom: 3px; right: 2px; font-size: 1.5rem; font-weight: 900; line-height: 1; color: var(--muted); pointer-events: none; }
+.vtab .vcm.res { color: var(--primary); right: 1px; }
+.vtab .vcell:has(> .vcm.res) { border-right: 3px solid var(--primary); }
+.vread { margin-top: 8px; }
+.vread .vrl { margin: 0 0 4px; font-size: .9rem; }
+.vrd { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 4px; }
+.vrd .vcell { position: relative; display: grid; place-items: center; box-sizing: border-box; width: 44px; min-width: 44px; height: 48px; min-height: 44px; padding: 0; border: 2px solid var(--line); border-radius: 8px; background: var(--card); color: var(--text); font-size: 1.5rem; font-weight: 700; line-height: 1; box-shadow: none; text-shadow: none; text-transform: none; letter-spacing: 0; }
+.vrd button.vcell:disabled { opacity: 1; cursor: default; }
+html .vrd button.vcell.active { border-color: var(--primary); outline: 3px solid var(--primary); outline-offset: 1px; background: color-mix(in srgb, var(--primary) 14%, var(--card)); color: var(--text); }
+html .vrd button.vcell.ok { border-color: var(--ok); background: color-mix(in srgb, var(--ok) 16%, var(--card)); color: var(--text); }
+html .vrd button.vcell.ko { border-color: var(--ko); background: color-mix(in srgb, var(--ko) 14%, var(--card)); color: var(--text); }
+html .vrd button.vcell.rev { border-style: dashed; border-color: var(--warn); background: color-mix(in srgb, var(--warn) 18%, var(--card)); color: var(--text); }
+.vrd .vdot { align-self: flex-end; padding: 0 2px 6px; font-size: 1.6rem; font-weight: 900; line-height: 1; }
+.vfronts { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; max-width: 360px; margin: 0 auto; }
+.vfronts[hidden], .vpad[hidden], .vread[hidden] { display: none; }
+.vfront { display: inline-flex; align-items: center; justify-content: center; gap: 2px; min-width: 44px; min-height: 44px; padding: 0 8px; border: 2px solid var(--primary); border-radius: 10px; background: var(--card); color: var(--text); font-size: .85rem; font-weight: 700; box-shadow: none; text-shadow: none; text-transform: none; letter-spacing: 0; touch-action: manipulation; }
+.vfront .c { font-size: 1.5rem; font-weight: 900; line-height: 1; color: var(--primary); }
+.vfront:hover { background: var(--card); }
+html .vfront.ko { border-style: dashed; border-color: var(--ko); background: color-mix(in srgb, var(--ko) 14%, var(--card)); color: var(--text); opacity: 1; }
+.vpad .key.ok { font-size: 1rem; }
+.vpad .key.ok:disabled { opacity: .55; }
+
 /* ---------- Atelier de calcul : hub, grille posée, pavé numérique (couleurs = variables du thème) ---------- */
 .atl-intro { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
 .atl-intro p { margin: 0; }
