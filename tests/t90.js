@@ -39,7 +39,7 @@ function expectCode(prompt, i, a, b) {
   if (prompt === 'Place M sur la demi-droite [AB).') return 'pla-wrong-side';
   if (prompt === 'Place M sur la droite (AB), mais pas sur la demi-droite [AB).') return i === a ? 'pla-endpoint' : 'pla-inside';
   if (prompt === 'Place M sur [AB), mais pas sur [AB].') return behind ? 'pla-wrong-side' : ends ? 'pla-endpoint' : 'pla-inside';
-  if (prompt === 'Place M sur la demi-droite [AB) et sur la demi-droite [BA).') return 'pla-beyond-end';
+  if (prompt === 'Place M sur la demi-droite [AB) et sur la demi-droite [BA).') return 'pla-one-cond';
   if (prompt === 'Place le milieu M du segment [AB].') return Math.abs(i - (a + b) / 2) === 1 ? 'pla-near-mid' : ends ? 'pla-endpoint' : !inSeg ? 'pla-beyond-end' : 'pla-wrong-mark';
   return !behind && i !== a ? 'pla-sym-side' : Math.abs(i - (2 * a - b)) === 1 ? 'pla-near-mid' : 'pla-wrong-mark';
 }
@@ -87,7 +87,7 @@ const leaks = q => {
         if (!(r && r.ok === false && CODES.includes(r.code) && r.msg === T.GEO_MSG[r.code] && !msgBad(r.msg))) { fail('repère faux : code connu, message sans chiffre ni lettre ni notation', tag + JSON.stringify(r)); continue; }
         codes.add(r.code);
         { const k = Number(m.id.slice(1)); if (r.code !== expectCode(q.prompt, k, o.a, o.b)) fail('code de diagnostic attendu', tag + q.prompt + ' a=' + o.a + ' b=' + o.b + ' ' + m.id + ' ' + r.code); }
-        if (r.code === 'pla-one-cond') fail('pla-one-cond est réservé au palier 4', tag);
+        if (r.code === 'pla-one-cond' && !/ et sur /.test(q.prompt)) fail('pla-one-cond : seulement pour le gabarit à deux conditions', tag);
       }
       for (const bad2 of ['zz', 3, null, undefined, {}, 'm9', 'm-1', ['m0']]) if (!rangeErr(() => T.checkQ(q, bad2))) fail('réponse hors des repères → RangeError', tag + JSON.stringify(bad2));
       /* sonde : positions constantes, A, B */
@@ -133,19 +133,21 @@ const leaks = q => {
   check('geoFallback(pla, 0 / invalide) → RangeError', [0, -1, 1.5, '1', null].every(p => rangeErr(() => T.geoFallback('pla', p))));
 
   /* figCheck : repères (cands) — contrôles négatifs, sans effet sur les autres familles */
-  { const q = T.genQ('pla', 1, lcg(11)), cl = () => JSON.parse(JSON.stringify(q.fig)), bad = (name, mut) => { const f = cl(); mut(f); check('figCheck refuse : ' + name, T.figCheck(f).ok === false, JSON.stringify(T.figCheck(f).problems)); };
+  { const q = T.genQ('pla', 1, lcg(11)), cl = () => JSON.parse(JSON.stringify(q.fig));
+    /* chaque contrôle est isolé : le message attendu figure dans les problèmes, et c'est le seul problème portant sur les repères */
+    const bad = (name, re, mut) => { const f = cl(); mut(f); const pr = T.figCheck(f).problems, own = pr.filter(s => /repère|point nommé/.test(s)); check('figCheck refuse : ' + name, T.figCheck(f).ok === false && own.length === 1 && re.test(own[0]), JSON.stringify(pr)); };
     check('figCheck accepte une figure à repères saine', T.figCheck(cl()).ok === true);
-    bad('cands qui n’est pas un tableau', f => { f.cands = {}; });
-    bad('un seul repère', f => { f.cands = f.cands.slice(0, 1); });
-    bad('repères non alignés', f => { f.cands[4].y += 1; });
-    bad('repères non équidistants', f => { f.cands.slice(5).forEach(m => { m.x += 1; }); });
-    bad('repères confondus', f => { f.cands[2].x = f.cands[1].x; });
-    bad('identifiant en double', f => { f.cands[2].id = 'm1'; });
-    bad('identifiant hors suite m0, m1…', f => { f.cands[2].id = 'x2'; });
-    bad('repère hors de la vue', f => { f.cands.forEach(m => { m.x += 4; }); });
-    bad('coordonnée non entière', f => { f.cands[2].x = 4.5; });
-    bad('un point nommé qui n’est pas sur un repère', f => { f.points[0].y += 1; });
-    bad('repère mal formé', f => { f.cands[2] = null; });
+    bad('cands qui n’est pas un tableau', /au moins deux repères/, f => { f.cands = {}; });
+    bad('un seul repère', /au moins deux repères/, f => { f.cands = f.cands.slice(0, 1); });
+    bad('repères non alignés', /non alignés/, f => { f.cands[4].y += 1; });
+    bad('repères non équidistants', /non alignés ou non équidistants/, f => { f.cands.slice(5).forEach(m => { m.x += 1; }); });
+    bad('repères confondus (pas nul)', /repères confondus/, f => { f.cands[1].x = f.cands[0].x; });
+    bad('identifiant en double', /identifiant de repère inattendu : m1/, f => { f.cands[2].id = 'm1'; });
+    bad('identifiant hors suite m0, m1…', /identifiant de repère inattendu : x2/, f => { f.cands[2].id = 'x2'; });
+    bad('repères alignés au-delà de la vue (A et B restent sur des repères)', /repère hors de la vue/, f => { [11, 12, 13].forEach((x, k) => f.cands.push({ id: 'm' + (9 + k), x, y: f.cands[0].y })); });
+    bad('coordonnée non entière', /repères mal formés/, f => { f.cands[2].x = 4.5; });
+    bad('un point nommé sur la droite mais pas sur un repère', /point nommé hors des repères/, f => { f.points[0].x = 1; });
+    bad('repère mal formé', /repères mal formés/, f => { f.cands[2] = null; });
     const g = T.genQ('pts', 1, lcg(3)); check('figures sans cands : validation inchangée', T.figCheck(g.fig).ok === true && T.figCheck(T.genQ('dds', 3, lcg(3)).fig).ok === true);
   }
 

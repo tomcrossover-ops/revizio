@@ -81,14 +81,14 @@ const GEO_MSG = {
   'conc-for-par2': 'Des droites concourantes passent toutes par un même point : regarde si ces trois droites se croisent toutes au même endroit.',
   'par2-for-conc': 'Deux droites parallèles ne se coupent jamais : regarde si deux de ces droites ont la même direction.',
   'par2-for-tri': 'Deux droites parallèles ne se coupent jamais : regarde si deux de ces droites ont la même direction.',
-  /* pla : ni chiffre, ni lettre de point, ni notation ; jamais la bonne valeur ni le nombre de bonnes réponses */
+  /* pla (pla-one-cond : gabarit « sur [AB) et sur [BA) » ; réservé aussi aux deux contraintes du palier 4) : ni chiffre, ni lettre de point, ni notation ; jamais la bonne valeur ni le nombre de bonnes réponses */
   'pla-wrong-side': 'Ce repère est bien sur la droite, mais du mauvais côté : une demi-droite commence à son origine et ne part que dans un sens. Regarde de quel côté de l’origine tu as touché.',
   'pla-beyond-end': 'Ce repère est au-delà d’une extrémité : un segment s’arrête à ses deux extrémités. Regarde où il s’arrête.',
   'pla-inside': 'Ce repère se trouve dans la partie que la consigne exclut : relis bien ce qui est interdit.',
   'pla-endpoint': 'Fais attention aux extrémités : relis la consigne pour savoir si une extrémité est comprise ou exclue.',
   'pla-near-mid': 'Presque : ce repère est tout près du bon endroit, mais les deux distances ne sont pas tout à fait égales. Compare-les avec soin.',
   'pla-sym-side': 'Ce repère est du mauvais côté : quand un point est le milieu, les deux autres sont de part et d’autre de lui.',
-  'pla-one-cond': 'Ce repère respecte une seule des deux conditions : il doit les respecter toutes les deux en même temps.',
+  'pla-one-cond': 'Ce repère ne respecte que l’une des deux conditions de la consigne : il doit les respecter toutes les deux à la fois.',
   'pla-wrong-mark': 'Ce n’est pas le bon repère : relis la consigne, puis regarde où est ce repère sur la droite.'
 };
 
@@ -1185,7 +1185,8 @@ const geoPlaValid = (st, a, b) => geoRange(0, GEO_PLA_N - 1).filter(i => geoPlaO
 /* diagnostic d'un repère NON valable (null : repli pla-wrong-mark) ; jamais la bonne valeur */
 function geoPlaCode(st, i, a, b) {
   const s = Math.sign(b - a), end = i === a || i === b, inSeg = GEO_PLA_COND.seg(i, a, b), behind = s * (i - a) < 0;
-  if (st === 'seg' || st === 'rays') return 'pla-beyond-end';
+  if (st === 'seg') return 'pla-beyond-end';
+  if (st === 'rays') return 'pla-one-cond'; // sur l'une des deux demi-droites seulement
   if (st === 'outseg') return end ? 'pla-endpoint' : 'pla-inside';
   if (st === 'ray') return 'pla-wrong-side';
   if (st === 'outray') return i === a ? 'pla-endpoint' : 'pla-inside';
