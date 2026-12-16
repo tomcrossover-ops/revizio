@@ -31,12 +31,12 @@ function refOf(ex) {
   const lo = blo - eL, hi = bhi + eR;
   const R = refShift(v, EXP[ex.from.unit] - EXP[ex.to.unit]), D = digitsOf(R), Ud = digitsOf(v);
   const RV = digitsOf(refShift(v, EXP[ex.to.unit] - EXP[ex.from.unit])), S1 = digitsOf(refShift(R, 1)), S2 = digitsOf(refShift(R, -1));
-  const place = []; for (let r = left; r <= bhi; r++) place.push(dAt(r - rf));
+  const place = []; for (let r = blo; r <= bhi; r++) place.push(dAt(r - rf)); // arrivée à gauche du nombre : 0 de tête à placer dans les colonnes intermédiaires
   return { U, rf, rt, v, I, F, dAt, left, right, last, lo, hi, blo, bhi, eL, eR, baseCols: bhi - blo + 1, cols: hi - lo + 1, R, D, RV, Ud, S1, S2, place, s: Math.abs(rt - rf), down: rt > rf, slots: hi - lo + 2, after: rt - lo + 1, startCol: left - lo, fromCol: rf - lo, intLen: R.includes(',') ? R.indexOf(',') : R.length };
 }
 /* code attendu d'un chiffre faux `t` dans la case de placement `i` */
 function refPlaceCode(ref, i, t) {
-  const e = ref.place[i], o = ref.left - ref.rf + i;
+  const e = ref.place[i], o = ref.blo - ref.rf + i;
   if (t === '0') return 'zero-forgot';
   if (t === ref.dAt(o - 1) || t === ref.dAt(o + 1)) return 'shift-column';
   if (ref.Ud.includes(t)) return 'wrong-digit';
@@ -150,7 +150,11 @@ function suite(api, N) {
     ok('Grid.cols : colonnes contiguës de la famille, une par rang utile', Array.isArray(g.cols) && g.cols.length === ref.cols && g.cols.every((c, i) => c.unit === U[ref.lo + i]), w + JSON.stringify(g.cols));
     ok('Grid : colonnes de départ et d’arrivée repérées', g.fromCol === ref.rf - ref.lo && g.toCol === ref.rt - ref.lo, w);
     ok('place : une case par colonne, de gauche à droite, du chiffre le plus fort à l’unité d’arrivée (au moins le nombre)', g.place.length === ref.place.length && g.place.map(c => c.expected).join('') === ref.place.join(''), w + ' ' + g.place.map(c => c.expected).join('') + ' vs ' + ref.place.join(''));
-    ok('place : zéros de complément = cases à 0', g.place.slice(ref.right - ref.left + 1).every(c => c.expected === '0') && g.place.length - (ref.right - ref.left + 1) === Math.max(0, ref.rt - ref.right), w);
+    { const lead = ref.left - ref.blo, own = ref.right - ref.left + 1, trail = Math.max(0, ref.rt - ref.right);
+      ok('place : zéros de tête (arrivée à gauche du nombre) = cases à 0, puis le nombre, puis zéros de complément à droite', g.place.length === lead + own + trail && g.place.slice(0, lead).every(c => c.expected === '0') && g.place.slice(lead + own).every(c => c.expected === '0') && g.place[lead].col === ref.startCol, w);
+      ok('place : la première case est la colonne d’arrivée quand elle est à gauche du nombre, sinon le premier chiffre', g.place[0].col === ref.blo - ref.lo && (lead === 0 ? g.place[0].col === g.start.expected * 1 : g.place[0].col === g.toCol), w);
+      ok('étape 1 : la colonne attendue est celle du premier chiffre du nombre de départ, jamais un 0 de tête', Number(g.start.expected) === ref.startCol && g.place[lead].expected === ref.Ud[0], w);
+      bump(p, lead > 0 ? 'zéros de tête' : 'sans zéro de tête'); }
     ok('place : les cases sont des chiffres, ids distincts', g.place.every(c => /^\d$/.test(c.expected) && typeof c.id === 'string' && c.kind === 'place'), w);
     ok('read : chiffres du résultat canonique de gauche à droite', g.read.map(c => c.expected).join('') === D && g.read.every(c => c.kind === 'read'), w);
     const fr = g.frontier;
@@ -205,6 +209,7 @@ function suite(api, N) {
 
   /* ---------- répartition ---------- */
   const S = stat.p, sum = (p, ks) => ks.reduce((n, k) => n + (S[p][k] || 0), 0);
+  ok('zéros de tête : au moins 100 énoncés de P3 sur l’échantillon, aucun en P1/P2 (leur sens montant est un multiple, sans zéro de tête)', S[3]['zéros de tête'] >= 100 && !S[1]['zéros de tête'] && !S[2]['zéros de tête'], [1, 2, 3].map(q => S[q]['zéros de tête']).join('/'));
   ok('P1 : seulement des longueurs', sum(1, ['fam:mass', 'fam:capacity']) === 0 && S[1]['fam:length'] > 0, JSON.stringify(S[1]));
   ok('P1 : sens descendant majoritaire, sens montant présent', S[1].down > 2 * (S[1].up || 0) && S[1].up > 0, S[1].down + '/' + S[1].up);
   ok('P1 : écarts de 1, 2 et 3 rangs tous présents', S[1].s1 > 0 && S[1].s2 > 0 && S[1].s3 > 0, '');
@@ -246,7 +251,7 @@ function suite(api, N) {
       ok('run : answer() absent avant la fin', run.answer() === null && !run.done(), '');
       /* étape 0 : colonne du premier chiffre */
       { const rs = createConvRun(ex), a0 = rs.active(), sc = ref.startCol, gs = g.start;
-        ok('start : la grille porte l’étape (toutes les colonnes affichées, ≥ 3), la bonne = colonne du chiffre le plus à gauche du nombre de départ', !!gs && gs.kind === 'start' && gs.id === 'start' && gs.slots === ref.cols && ref.cols >= 3 && gs.expected === String(sc) && g.place[0].col === sc, JSON.stringify(gs && { slots: gs.slots, expected: gs.expected }) + ' ' + sc);
+        ok('start : la grille porte l’étape (toutes les colonnes affichées, ≥ 3), la bonne = colonne du chiffre le plus à gauche du nombre de départ', !!gs && gs.kind === 'start' && gs.id === 'start' && gs.slots === ref.cols && ref.cols >= 3 && gs.expected === String(sc) && g.place.some(c => c.col === sc && c.expected === ref.Ud[0]), JSON.stringify(gs && { slots: gs.slots, expected: gs.expected }) + ' ' + sc);
         ok('start : alt = codes de la classification indépendante, jamais la bonne colonne', Array.from({ length: ref.cols }, (_, f) => f).every(f => f === sc || labelOf(gs.alt, String(f)) === refStartCode(ref, f)) && !Object.values(gs.alt).flat().includes(String(sc)) && !gs.alt.generic, JSON.stringify(gs.alt));
         ok('start : la première étape du run est le choix de la colonne, neutre (aucune colonne désignée)', same(a0, { id: 'start', kind: 'start', slots: ref.cols }) && neutral(a0), JSON.stringify(a0));
         ok('start : chiffre, frontière et « Terminé » ignorés tant que la colonne n’est pas choisie', rs.type(ref.place[0]).status === 'ignored' && rs.typeFrontier(ref.after).status === 'ignored' && rs.finish().status === 'ignored' && rs.result().errors.length === 0, '');
@@ -257,10 +262,10 @@ function suite(api, N) {
           if (f === sc) continue; const q = createConvRun(ex), want = refStartCode(ref, f), x = q.typeStart(f); markSeen('start', want);
           ok('start fausse : wrong, code attendu, message du code, cellule neutre, ni explication ni révélation', x.status === 'wrong' && x.code === want && x.msg === CONV_MSG[want] && neutral(x.cell) && x.cell.id === 'start' && x.explain === undefined && q.state('start').status === 'wrong' && same(q.active(), a0), JSON.stringify(x));
           const y = q.typeStart(f === 0 ? 1 === sc ? 2 : 1 : 0 === sc ? 1 : 0);
-          ok('start : un 2ᵉ essai faux révèle la bonne colonne, explication, « Placer » s’ouvre sur cette colonne', y.status === 'revealed' && typeof y.explain === 'string' && y.explain === g.explain && q.state('start').status === 'revealed' && q.state('start').value === String(sc) && q.active().kind === 'place' && q.active().col === sc && q.result().errors.length === 1, JSON.stringify(y));
+          ok('start : un 2ᵉ essai faux révèle la bonne colonne, explication, « Placer » s’ouvre sur cette colonne', y.status === 'revealed' && typeof y.explain === 'string' && y.explain === g.explain && q.state('start').status === 'revealed' && q.state('start').value === String(sc) && q.active().kind === 'place' && q.active().col === g.place[0].col && q.result().errors.length === 1, JSON.stringify(y));
         }
         const r3 = createConvRun(ex), z = r3.typeStart(sc);
-        ok('start juste : ok, « Placer » commence à la colonne choisie, aucune erreur', z.status === 'ok' && neutral(z.cell) && r3.state('start').status === 'ok' && r3.active().kind === 'place' && r3.active().col === sc && r3.result().errors.length === 0 && r3.typeStart(sc).status === 'ignored', JSON.stringify(z));
+        ok('start juste : ok, « Placer » commence à la colonne choisie, aucune erreur', z.status === 'ok' && neutral(z.cell) && r3.state('start').status === 'ok' && r3.active().kind === 'place' && r3.active().col === g.place[0].col && r3.result().errors.length === 0 && r3.typeStart(sc).status === 'ignored', JSON.stringify(z));
         const r4 = createConvRun(ex); r4.typeStart((sc + 1) % ref.cols === sc ? 0 : (sc + 1) % ref.cols); const z4 = r4.typeStart(sc);
         ok('start : faux puis bon : ok, erreur comptée, run non réussi', z4.status === 'ok' && r4.result().errors.length === 1 && r4.result().ok === false && r4.result().errors[0].cellId === 'start', JSON.stringify(r4.result())); }
       /* mauvaise phase : ignoré, rien n'est consommé */
@@ -427,8 +432,10 @@ function probe(api, n) {
   ['masses : colonne du myriagramme absente', "'t', 'q', 'mag', 'kg'", "'t', 'q', 'kg'"],
   ['masses : le myriagramme devient unité de départ ou d’arrivée', "Object.freeze(['q', 'mag'])", "Object.freeze(['q'])"],
   ['le quintal et le myriagramme deviennent unités de départ ou d’arrivée', "const CONV_SKIP = Object.freeze(['q', 'mag'])", 'const CONV_SKIP = Object.freeze([])'],
-  ['place : s’arrête à l’unité d’arrivée (chiffres du nombre oubliés en sens montant)', 'for (let r = left; r <= bhi; r++) {\n    const o', 'for (let r = left; r <= rt; r++) {\n    const o'],
-  ['place : commence à la colonne d’arrivée (colonnes à gauche du nombre demandées)', 'for (let r = left; r <= bhi; r++) {\n    const o', 'for (let r = lo; r <= bhi; r++) {\n    const o'],
+  ['place : s’arrête à l’unité d’arrivée (chiffres du nombre oubliés en sens montant)', 'for (let r = Math.min(left, rt); r <= bhi; r++) {', 'for (let r = Math.min(left, rt); r <= rt; r++) {'],
+  ['place : zéros de tête non demandés (le placement commence au premier chiffre)', 'for (let r = Math.min(left, rt); r <= bhi; r++) {', 'for (let r = left; r <= bhi; r++) {'],
+  ['place : commence à la colonne d’arrivée (colonnes à gauche du nombre demandées)', 'for (let r = Math.min(left, rt); r <= bhi; r++) {', 'for (let r = lo; r <= bhi; r++) {'],
+  ['start : confondue avec la première case de Placer (zéro de tête)', 'const sc = left - lo,', 'const sc = Math.min(left, rt) - lo,'],
   ['place : zéros de complément remplacés par un autre chiffre', ": (o <= F.length ? F[o - 1] : '0')", ": (o <= F.length ? F[o - 1] : '1')"],
   ['décalage : le résultat garde un zéro final après la virgule', ".slice(pt).replace(/0+$/, '')", '.slice(pt)'],
   ['décalage : zéro de tête conservé', ".slice(0, pt).replace(/^0+(?=\\d)/, '')", '.slice(0, pt)'],
@@ -449,8 +456,8 @@ function probe(api, n) {
   ['frontière : comparaison de décimaux inversée', "return x.I.length < y.I.length ? -1 : 1;", "return x.I.length < y.I.length ? 1 : -1;"],
   ['frontière : valeur composée mal décalée', 'convShift(v, lo + f - 1 - rf)', 'convShift(v, lo + f - rf)'],
   ['frontière : toute mauvaise frontière décalée dans alt', '.push(String(f));', '.push(String(f + 1));'],
-  ['start : la bonne colonne décalée', "expected: String(place[0].col)", "expected: String(place[0].col + 1)"],
-  ['start : la bonne colonne = celle de l’unité de départ', "expected: String(place[0].col)", "expected: String(rf - lo)"],
+  ['start : la bonne colonne décalée', "expected: String(sc)", "expected: String(sc + 1)"],
+  ['start : la bonne colonne = celle de l’unité de départ', "expected: String(sc)", "expected: String(rf - lo)"],
   ['start : un seul choix (colonnes - 1)', "slots: cols.length, alt: startAlt", "slots: cols.length - 1, alt: startAlt"],
   ['start : colonne de l’unité de départ non reconnue', "i === rf - lo ? 'start-unit'", "false ? 'start-unit'"],
   ['start : colonne voisine non reconnue', "Math.abs(i - sc) === 1 ? 'shift-column'", "false ? 'shift-column'"],

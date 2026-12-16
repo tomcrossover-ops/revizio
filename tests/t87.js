@@ -56,7 +56,7 @@ const css = rd('styles.css');
     check('l\'écran ne lit jamais la grille attendue : ni solveConv, ni .expected, ni .alt, ni data-expected', !/solveConv\s*\(/.test(src.replace(/\/\*[\s\S]*?\*\//g, '')) && !/\.expected\b|\.alt\b|data-(expected|answer|ok|correct)/.test(src.replace(/\/\*[\s\S]*?\*\//g, '')));
     check('convFinish n\'est appelé qu\'à un seul endroit de l\'écran', (src.match(/convFinish\(/g) || []).length === 1, String((src.match(/convFinish\(/g) || []).length));
     check('mode concentré : le routeur connaît conv/<palier>', /conv\\\/\[1-3\]/.test(app) || /conv\\\/\(/.test(app), 'regex focus');
-    check('version 3.44 : app et sw', /APP_VERSION = '3\.44'/.test(rd('core.js')) && /^const VERSION = '3\.44'/.test(rd('sw.js'))); }
+    check('version 3.44.1 : app et sw', /APP_VERSION = '3\.44\.1'/.test(rd('core.js')) && /^const VERSION = '3\.44\.1'/.test(rd('sw.js'))); }
   check('convscreen.js déclaré : index.html, sw.js ASSETS, harness, t3', /<script src="convscreen\.js"><\/script>/.test(rd('index.html')) && /'convscreen\.js'/.test(rd('sw.js')) && /'convscreen\.js'/.test(rd('tests/harness.js')) && /convscreen\.js,app\.js/.test(rd('tests/t3.js')));
 
   /* ---------- routes ---------- */
@@ -115,7 +115,7 @@ const css = rd('styles.css');
     check('P' + p + ' : chip « Question 1 / 5 », titre « palier ' + p + ' »', /Question 1 \/ 5/.test(h.$('.atl-series').textContent) && new RegExp('palier ' + p).test(h.$('.atl-title').textContent));
     check('P' + p + ' : avant le choix de la colonne : aucune case active ni surlignée, en-têtes cliquables (un par colonne, ordre fixe), étape 1 sur 4, pavé masqué', h.$$('#vtab .vcell.active, #vtab [aria-current], #vtab .chosen').length === 0 && h.$$('#vtab .vh.pick').length === ex.cols && J(h.$$('#vtab .vh.pick').map(b => b.dataset.i)) === J([...Array(ex.cols).keys()].map(String)) && h.$$('#vtab .vh.pick').every(b => b.tagName === 'BUTTON' && b.textContent === heads[Number(b.dataset.i)]) && /^Étape 1 sur 4/.test(h.$('#vstep').textContent) && h.$('#vrun .pad').hidden && ex.cols >= 3, h.$('#vstep').textContent);
     startIt(h, G);
-    check('P' + p + ' : après le choix : exactement une case active, la première du placement, sur la colonne choisie, surlignée ensuite', h.$$('#vtab .vcell.active').length === 1 && h.$('#vtab .vcell.active').dataset.id === 'p0' && h.$('#vtab .vcell.active').dataset.col === G.start.expected && h.$('#vtab .vcell.active').getAttribute('aria-current') === 'true' && h.$$('#vtab .vh.chosen').length === 1 && h.$('#vtab .vh.chosen').textContent === heads[Number(G.start.expected)] && !h.$('#vtab .vh.pick') && /^Étape 2 sur 4/.test(h.$('#vstep').textContent) && !h.$('#vrun .pad').hidden);
+    check('P' + p + ' : après le choix : exactement une case active, la première du placement, première colonne du placement, colonne choisie surlignée', h.$$('#vtab .vcell.active').length === 1 && h.$('#vtab .vcell.active').dataset.id === 'p0' && h.$('#vtab .vcell.active').dataset.col === String(G.place[0].col) && h.$('#vtab .vcell.active').getAttribute('aria-current') === 'true' && h.$$('#vtab .vh.chosen').length === 1 && h.$('#vtab .vh.chosen').textContent === heads[Number(G.start.expected)] && !h.$('#vtab .vh.pick') && /^Étape 2 sur 4/.test(h.$('#vstep').textContent) && !h.$('#vrun .pad').hidden);
     check('P' + p + ' : les colonnes sans case (ajoutées) sont dessinées comme de vraies colonnes : même rangée, en-tête d\'unité, case vide', h.$$('#vtab .vbody > *').length === ex.cols && h.$$('#vtab .vbody .vcell').every(c => c.textContent.trim() === '') && h.$$('#vtab .vh').every(e => /\S/.test(e.textContent)));
     check('P' + p + ' : pavé 0 à 9, Effacer, Terminé ; pas de touche virgule ; Terminé inactif avant la lecture', ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'back', 'ok'].every(k => !!h.$('#vrun .pad .key[data-k="' + k + '"]')) && h.$$('#vrun .pad .key').length === 12 && !h.$$('#vrun .pad .key').some(b => /[,.]/.test(b.textContent + b.dataset.k)) && h.$('#vrun .pad .key[data-k="ok"]').disabled && /Terminé/.test(h.$('#vrun .pad .key[data-k="ok"]').textContent));
     check('P' + p + ' : zones role=status (message et annonce), titre h1, bouton Quitter confirmé', h.$('#vmsg').getAttribute('role') === 'status' && h.$('#vlive').getAttribute('role') === 'status' && h.$$('#vrun h1').length === 1 && h.$('#vrun .quit').dataset.quit === '#/conv' && /pas comptée|compté/.test(h.$('#vrun .quit').dataset.msg));
@@ -569,6 +569,28 @@ const css = rd('styles.css');
       press(h, G.read[G.intLen].expected); check('B1 : après le premier chiffre décimal : la virgule est là, une seule fois', h.$$('#vread .vdot').length === 1);
       press(h, 'ok'); } } check('B1 : résultat décimal trouvé', ok1); }
     check('B1 : la consigne de lecture parle des zéros inutiles à la fin', /sans z[ée]ros inutiles/.test(rd('convscreen.js').match(/read: '[^']*'/)[0]));
+  }
+
+  /* I3 (décision de Tom) : les zéros de tête sont placés par l'élève, comme au cahier */
+  { let found = 0;
+    for (let t = 0; t < 600 && found < 4; t++) {
+      const h = await mk(); await h.go('#/conv/3'); const G = grid(h), lead = G.place.findIndex(c => c.col === Number(G.start.expected));
+      if (lead < 1) continue; found++;
+      const tag = cur(h).ex.from.value + ' ' + cur(h).ex.from.unit + ' → ' + cur(h).ex.to.unit;
+      startIt(h, G);
+      const act = h.$('#vtab .vcell.active');
+      check('I3 ' + tag + ' : après l\'étape 1, la case active est la colonne d\'arrivée (zéro de tête), pas la colonne choisie', !!act && act.dataset.id === 'p0' && Number(act.dataset.col) === G.place[0].col && Number(act.dataset.col) < Number(G.start.expected) && /Complète avec des 0, même à gauche/.test(h.$('#vstep').textContent), act && act.dataset.col);
+      press(h, wrong('0', 0)); const m1 = msg(h);
+      check('I3 ' + tag + ' : un chiffre au lieu du 0 de tête : message nommé, sans chiffre, 1 essai consommé', /colonne/.test(m1) && !/\d/.test(m1) && h.$('#vtab .vcell.active').dataset.st === 'wrong', m1);
+      press(h, '0');
+      check('I3 ' + tag + ' : le 0 de tête est accepté, la case suivante s\'ouvre', h.$('#vtab .vcell[data-id="p0"]').dataset.st === 'ok' && !!h.$('#vtab .vcell.active') && h.$('#vtab .vcell.active').dataset.id === 'p1');
+      G.place.slice(1).forEach(c => press(h, c.expected)); front(h, G.frontier.after); G.read.forEach(c => press(h, c.expected));
+      press(h, 'ok');
+      check('I3 ' + tag + ' : fin : un seul exercice compté, résultat affiché', h.t.convState().done === 1 && /Résultat/.test(sumTxt(h)), sumTxt(h).slice(0, 120));
+      { const h2 = await mk(); await h2.go('#/conv/3'); const G2 = grid(h2); if (G2.place.findIndex(c => c.col === Number(G2.start.expected)) >= 1) { placeAll(h2, G2); front(h2, G2.frontier.after); G2.read.forEach(c => press(h2, c.expected)); press(h2, 'ok'); check('I3 : placer 0 de tête puis tout juste : exercice réussi', /Exercice réussi/.test(sumTxt(h2)), sumTxt(h2).slice(0, 100)); } }
+      noErr(h, 'I3');
+    }
+    check('I3 : au moins 3 énoncés à zéros de tête rencontrés à l\'écran (' + found + ')', found >= 3);
   }
   noErr(h, 'fin');
   done();

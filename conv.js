@@ -177,8 +177,8 @@ function solveConv(ex) {
   const own = I + F;
   /* 1. Placer : du chiffre le plus fort jusqu'à la colonne de l'unité d'arrivée (au moins jusqu'au dernier chiffre du nombre) ; les colonnes ajoutées à gauche et à droite restent vides, non demandées */
   const place = [];
-  for (let r = left; r <= bhi; r++) {
-    const o = r - rf, e = dAt(o), i = r - left;
+  for (let r = Math.min(left, rt); r <= bhi; r++) { // si l'arrivée est à gauche du nombre, les colonnes entre elles reçoivent des 0 de tête (comme au cahier)
+    const o = r - rf, e = dAt(o), i = r - Math.min(left, rt);
     place.push({ id: 'p' + i, kind: 'place', col: r - lo, expected: e, alt: convAlt(e, t => t === '0' ? 'zero-forgot' : (t === dAt(o - 1) || t === dAt(o + 1)) ? 'shift-column' : own.includes(t) ? 'wrong-digit' : e === '0' ? 'zero-forgot' : 'generic') });
   }
   /* contrôle : lire les colonnes donne bien le résultat décimal exact (la virgule est à droite de la colonne d'arrivée) */
@@ -198,9 +198,9 @@ function solveConv(ex) {
   }
   const frontier = { id: 'frontier', kind: 'frontier', expected: String(after), alt: frontAlt, slots, after };
   /* 0. Colonne du premier chiffre (chiffre le plus à gauche du nombre de DÉPART = première case de « Placer ») : toutes les colonnes affichées. */
-  const sc = place[0].col, startAlt = {};
+  const sc = left - lo, startAlt = {};
   for (let i = 0; i < cols.length; i++) { if (i === sc) continue; const code = i === rf - lo ? 'start-unit' : Math.abs(i - sc) === 1 ? 'shift-column' : 'generic'; if (code !== 'generic') (startAlt[code] = startAlt[code] || []).push(String(i)); }
-  const start = { id: 'start', kind: 'start', expected: String(place[0].col), slots: cols.length, alt: startAlt };
+  const start = { id: 'start', kind: 'start', expected: String(sc), slots: cols.length, alt: startAlt };
   /* 3. Lire : les chiffres du résultat canonique. Une lecture fautive complète (sens inverse, nombre de départ, bonne valeur décalée d'un rang) n'étiquette
      un chiffre que si les chiffres déjà posés suivent cette lecture et que ce chiffre est le premier à s'écarter de la bonne. */
   const D = res.replace(',', ''), dg = x => x.replace(',', '');

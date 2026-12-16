@@ -13,7 +13,7 @@ const CONV_PAL = ['Longueurs : nombres entiers', 'Masses et capacités : nombres
 const CONV_MARK = { ok: '✓', ko: '✗', rev: '!' };
 const CONV_STEP = {
   start: 'Étape 1 sur 4 : touche le haut de la colonne où tombe le premier chiffre, le plus à gauche.',
-  place: 'Étape 2 sur 4 : place le nombre, un chiffre par colonne, de gauche à droite. Complète avec des 0.',
+  place: 'Étape 2 sur 4 : place le nombre, un chiffre par colonne. Complète avec des 0, même à gauche.',
   frontier: 'Étape 3 sur 4 : où se place la virgule du résultat ? Choisis sa position entre deux colonnes.',
   read: 'Étape 4 sur 4 : lis le résultat de gauche à droite, sans zéros inutiles à la fin, puis touche Terminé.'
 };
