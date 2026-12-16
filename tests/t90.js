@@ -1,12 +1,15 @@
-/* Atelier de géométrie : famille « Placer un point sur une droite » (pla), paliers 1 à 3, mode de réponse `tap-mark` (moteur pur de geo.js).
+/* Atelier de géométrie : famille « Placer un point sur une droite » (pla), paliers 1 à 4, mode de réponse `tap-mark` (moteur pur de geo.js).
    Les attendus (ensemble des repères valables d'après le texte de la consigne, diagnostic, gabarits) sont recalculés ici, indépendamment de geo.js :
    la consigne est relue par expression régulière puis évaluée par des inégalités écrites à la main (min/max), jamais par la table du moteur. */
-const { make, check, done } = require('./harness');
+const { make, check, done } = require('./harness'); const fs = require('fs'), vm = require('vm'), path = require('path');
+const SRC = fs.readFileSync(path.join(__dirname, '..', 'geo.js'), 'utf8');
 const lcg = seed => { let s = seed >>> 0; return () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; }; };
 const rangeErr = f => { try { f(); } catch (e) { return !!e && e.name === 'RangeError'; } return false; };
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
-/* les 7 gabarits (exactement) → prédicat sur les indices (a = A, b = B, i = repère) */
+const btw = (i, x, y) => i >= Math.min(x, y) && i <= Math.max(x, y);
+const rayOf = (i, a, b) => b > a ? i >= a : i <= a;
+/* les 9 gabarits (exactement) → prédicat sur les indices (a, b, c, d = A, B, C, D ; i = repère) */
 const TPL = {
   'Place M sur le segment [AB].': (i, a, b) => i >= Math.min(a, b) && i <= Math.max(a, b),
   'Place M sur la droite (AB), mais pas sur [AB].': (i, a, b) => i < Math.min(a, b) || i > Math.max(a, b),
@@ -15,25 +18,28 @@ const TPL = {
   'Place M sur [AB), mais pas sur [AB].': (i, a, b) => b > a ? i > b : i < b,
   'Place M sur la demi-droite [AB) et sur la demi-droite [BA).': (i, a, b) => (b > a ? i >= a : i <= a) && (b > a ? i <= b : i >= b),
   'Place le milieu M du segment [AB].': (i, a, b) => 2 * i === a + b,
-  'Place M pour que A soit le milieu de [MB].': (i, a, b) => i + b === 2 * a
+  'Place M pour que A soit le milieu de [MB].': (i, a, b) => i + b === 2 * a,
+  'Place M sur [AB) et sur [CD].': (i, a, b, c, d) => rayOf(i, a, b) && btw(i, c, d),
+  'Place M sur la droite (AB), mais ni sur [AB] ni sur [CD].': (i, a, b, c, d) => !btw(i, a, b) && !btw(i, c, d)
 };
 const BY_P = {
   1: ['Place M sur le segment [AB].', 'Place M sur la droite (AB), mais pas sur [AB].'],
   2: ['Place M sur la demi-droite [AB).', 'Place M sur la droite (AB), mais pas sur la demi-droite [AB).', 'Place M sur [AB), mais pas sur [AB].', 'Place M sur la demi-droite [AB) et sur la demi-droite [BA).'],
-  3: ['Place le milieu M du segment [AB].', 'Place M pour que A soit le milieu de [MB].']
+  3: ['Place le milieu M du segment [AB].', 'Place M pour que A soit le milieu de [MB].'],
+  4: ['Place M sur [AB) et sur [CD].', 'Place M sur la droite (AB), mais ni sur [AB] ni sur [CD].']
 };
 const CODES = ['pla-wrong-side', 'pla-beyond-end', 'pla-inside', 'pla-endpoint', 'pla-near-mid', 'pla-sym-side', 'pla-one-cond', 'pla-wrong-mark'];
 
-/* indices de A et B, ids valables recalculés */
+/* indices de A, B (et C, D au palier 4), repères valables recalculés */
 function oracle(q) {
-  const c = q.fig.cands, at = id => c.findIndex(m => { const pt = q.fig.points.find(x => x.id === id); return pt && m.x === pt.x && m.y === pt.y; });
-  const a = at('A'), b = at('B'), f = TPL[q.prompt];
-  if (!f || a < 0 || b < 0 || a === b) return null;
-  return { a, b, ids: c.map((m, i) => f(i, a, b) ? m.id : null).filter(Boolean) };
+  const c = q.fig.cands, ix = id => { const pt = q.fig.points.find(x => x.id === id); return pt ? c.findIndex(m => m.x === pt.x && m.y === pt.y) : -1; };
+  const a = ix('A'), b = ix('B'), cc = q.p === 4 ? ix('C') : -2, d = q.p === 4 ? ix('D') : -3, f = TPL[q.prompt];
+  if (!f || a < 0 || b < 0 || a === b || (q.p === 4 && (cc < 0 || d < 0 || new Set([a, b, cc, d]).size < 4))) return null;
+  return { a, b, c: cc, d, n: c.length, ids: c.map((m, i) => f(i, a, b, cc, d) ? m.id : null).filter(Boolean) };
 }
 /* code de diagnostic attendu d'un repère non valable, écrit ici d'après la description du modèle de question (pas d'après geo.js) */
-function expectCode(prompt, i, a, b) {
-  const dir = b > a ? 1 : -1, ends = i === a || i === b, inSeg = i >= Math.min(a, b) && i <= Math.max(a, b), behind = dir * (i - a) < 0;
+function expectCode(prompt, i, o) {
+  const { a, b, c, d } = o, dir = b > a ? 1 : -1, ends = i === a || i === b, inSeg = btw(i, a, b), behind = dir * (i - a) < 0;
   if (prompt === 'Place M sur le segment [AB].') return 'pla-beyond-end';
   if (prompt === 'Place M sur la droite (AB), mais pas sur [AB].') return ends ? 'pla-endpoint' : 'pla-inside';
   if (prompt === 'Place M sur la demi-droite [AB).') return 'pla-wrong-side';
@@ -41,6 +47,8 @@ function expectCode(prompt, i, a, b) {
   if (prompt === 'Place M sur [AB), mais pas sur [AB].') return behind ? 'pla-wrong-side' : ends ? 'pla-endpoint' : 'pla-inside';
   if (prompt === 'Place M sur la demi-droite [AB) et sur la demi-droite [BA).') return 'pla-one-cond';
   if (prompt === 'Place le milieu M du segment [AB].') return Math.abs(i - (a + b) / 2) === 1 ? 'pla-near-mid' : ends ? 'pla-endpoint' : !inSeg ? 'pla-beyond-end' : 'pla-wrong-mark';
+  if (prompt === 'Place M sur [AB) et sur [CD].') return rayOf(i, a, b) !== btw(i, c, d) ? 'pla-one-cond' : 'pla-wrong-mark';
+  if (prompt === 'Place M sur la droite (AB), mais ni sur [AB] ni sur [CD].') return btw(i, a, b) && btw(i, c, d) ? 'pla-inside' : 'pla-one-cond';
   return !behind && i !== a ? 'pla-sym-side' : Math.abs(i - (2 * a - b)) === 1 ? 'pla-near-mid' : 'pla-wrong-mark';
 }
 /* un message pédagogique : ni chiffre, ni crochet/parenthèse, ni lettre de point isolée, ni oui/non */
@@ -51,6 +59,75 @@ const leaks = q => {
   return /valid|valable|good|correct|answer|right|ok"/i.test(s.replace(/"family":"pla"/, '')) || q.fig.cands.some(m => Object.keys(m).sort().join() !== 'id,x,y');
 };
 
+
+const GEO_U = [[1, 0], [2, 1], [2, -1]];
+const rangeErrIn = f => { try { f(); } catch (e) { return !!e && e.name === 'RangeError'; } return false; };
+/* Batterie : ne dépend que de genQ / checkQ / figCheck / GEO_MSG / geoFallback ; elle tourne sur le vrai moteur puis sur des copies mutées de geo.js (qui doivent toutes échouer).
+   Retourne la liste des constats { name, ok, extra } (un seul par nom : le premier échec, sinon un succès). */
+function suite(api, N) {
+  const { genQ, checkQ, figCheck, GEO_MSG } = api, res = new Map(), stats = {};
+  const note = (name, ok, extra = '') => { const r = res.get(name); if (!r || (r.ok && !ok)) res.set(name, { name, ok, extra: String(extra).slice(0, 240) }); };
+  for (let p = 1; p <= 4; p++) {
+    const rng = lcg(90 + p), seen = new Set(), codes = new Set(), orient = new Set(), ys = new Set(), sizes = new Set(), dirs = new Set(), ns = new Set();
+    const win = { k: Array(9).fill(0), r: Array(9).fill(0), L: { A: 0, B: 0, C: 0, D: 0 } }; let prev = null, rep = 0, bad = 0;
+    const P = 'P' + p + ' (' + N + ' tirages) : ';
+    for (let i = 0; i < N; i++) {
+      const q = genQ('pla', p, rng), o = oracle(q), tag = 'P' + p + ' #' + i + ' ';
+      const f = (n, ok, d) => { if (!ok) bad++; note(P + n, ok, tag + d); return ok; };
+      if (!f('structure', q && q.family === 'pla' && q.p === p && q.mode === 'tap-mark' && typeof q.prompt === 'string' && typeof q.explain === 'string' && q.explain && Array.isArray(q.answer) && q.alt && typeof q.alt === 'object' && q.sol && same(q.sol.cands, q.answer), JSON.stringify(q).slice(0, 150))) continue;
+      if (!f('gabarit du palier', BY_P[p].includes(q.prompt), q.prompt)) continue;
+      if (!f('A, B' + (p === 4 ? ', C, D' : '') + ' sur des repères distincts', !!o, '')) continue;
+      seen.add(q.prompt); orient.add(o.b > o.a);
+      const key = q.prompt + [o.a, o.b, o.c, o.d, o.n, q.fig.cands[1].x - q.fig.cands[0].x, q.fig.cands[1].y - q.fig.cands[0].y].join(',');
+      if (prev !== null && key === prev) rep++;
+      prev = key;
+      f('answer = ensemble recalculé', same(q.answer, o.ids), q.prompt + ' ' + JSON.stringify([o.a, o.b, o.c, o.d]) + ' ' + JSON.stringify(q.answer) + ' vs ' + JSON.stringify(o.ids));
+      f('1 ≤ |answer| ≤ ' + (p === 3 ? '1' : p === 4 ? '3 ou 4 selon le gabarit' : '4'), q.answer.length >= 1 && q.answer.length <= (p === 3 ? 1 : p === 4 && /\[CD\]\.$/.test(q.prompt) && !/ni sur/.test(q.prompt) ? 3 : 4), JSON.stringify(q.answer));
+      sizes.add(q.answer.length);
+      const fg = q.fig, c = fg.cands, sx = c[1].x - c[0].x, sy = c[1].y - c[0].y;
+      f('figCheck', figCheck(fg).ok, JSON.stringify(figCheck(fg).problems));
+      if (p < 4) f('9 repères alignés, horizontaux, m0.. dans l’ordre', c.length === 9 && c.every((m, k) => m.id === 'm' + k && m.x === 2 + k && m.y === c[0].y && m.y >= 2 && m.y <= 6), JSON.stringify(c));
+      else {
+        const g = Math.max(Math.abs(sx), Math.abs(sy)) === 2 && sy === 0 ? 2 : Math.abs(sx) === 1 && sy === 0 ? 1 : (sx === 2 && Math.abs(sy) === 1 ? 1 : 0);
+        f('palier 4 : 5 à 7 repères, direction de GEO_U (pas × 1 ou 2), m0.. dans l’ordre, à 2 unités au moins du bord', c.length >= 5 && c.length <= 7 && g > 0 && GEO_U.some(([ux, uy]) => sx === g * ux && sy === g * uy) && c.every((m, k) => m.id === 'm' + k && m.x === c[0].x + k * sx && m.y === c[0].y + k * sy && m.x >= 2 && m.x <= 10 && m.y >= 2 && m.y <= 6), JSON.stringify(c));
+        f('palier 4 : les quatre points sont distincts', fg.points.length === 4 && new Set(fg.points.map(x => x.x + ',' + x.y)).size === 4 && same(fg.points.map(x => x.id), ['A', 'B', 'C', 'D']), JSON.stringify(fg.points));
+        dirs.add(sx + ',' + sy); ns.add(c.length);
+      }
+      f('modèle de figure', fg.view && fg.view.xmin === 0 && fg.view.xmax === 12 && fg.view.ymin === 0 && fg.view.ymax === 8 && fg.grid === null && same(fg.marks, []) && fg.objs.length === 1 && fg.objs[0].kind === 'line' && fg.objs[0].a === 'A' && fg.objs[0].b === 'B' && fg.objs[0].name === '' && fg.points.length === (p === 4 ? 4 : 2), '');
+      f('aucune fuite dans la figure ni la consigne', !leaks(q), '');
+      f('ni la consigne ni le corrigé ne donnent la valeur', !q.answer.some(id => q.prompt.includes(id)) && !/\d/.test(q.explain) && !/\bm\d\b/.test(q.explain), q.explain);
+      ys.add(c[0].y);
+      for (const m of c) {
+        const r = checkQ(q, m.id), good = o.ids.includes(m.id);
+        if (good) { f('repère valable accepté', r && r.ok === true, m.id); continue; }
+        if (!f('repère faux : code connu, message sans chiffre ni lettre ni notation', r && r.ok === false && CODES.includes(r.code) && r.msg === GEO_MSG[r.code] && !msgBad(r.msg), JSON.stringify(r))) continue;
+        codes.add(r.code);
+        f('code de diagnostic attendu', r.code === expectCode(q.prompt, Number(m.id.slice(1)), o), q.prompt + ' ' + JSON.stringify([o.a, o.b, o.c, o.d]) + ' ' + m.id + ' ' + r.code);
+        f('pla-one-cond : seulement pour les gabarits à deux conditions', r.code !== 'pla-one-cond' || / et sur /.test(q.prompt) || /ni sur/.test(q.prompt), q.prompt);
+      }
+      for (const bd of ['zz', 3, null, undefined, {}, 'm' + c.length, 'm-1', ['m0']]) f('réponse hors des repères → RangeError', rangeErrIn(() => checkQ(q, bd)), JSON.stringify(bd));
+      c.forEach((m, k) => { if (o.ids.includes(m.id)) { win.k[k]++; win.r[c.length - 1 - k]++; } });
+      ['A', 'B', 'C', 'D'].forEach((L, j) => { const ii = [o.a, o.b, o.c, o.d][j]; if (ii >= 0 && o.ids.includes('m' + ii)) win.L[L]++; });
+      if (bad > 40) break;
+    }
+    note(P + 'tous les gabarits du palier apparaissent, et eux seuls', same([...seen].sort(), BY_P[p].slice().sort()), JSON.stringify([...seen]));
+    note(P + 'aucune question identique deux fois d’affilée (anti-répétition)', rep === 0, rep + ' répétitions');
+    note(P + 'A à gauche comme à droite de B', orient.size === 2);
+    note(P + 'plusieurs tailles d’ensemble valable (sauf palier 3 : un seul repère)', p === 3 ? same([...sizes], [1]) : sizes.size >= 2, JSON.stringify([...sizes]));
+    note(P + 'des diagnostics variés (≥ ' + (p === 3 ? 3 : 2) + ' codes)', codes.size >= (p === 3 ? 3 : 2), JSON.stringify([...codes]));
+    if (p < 4) note(P + 'la droite change de hauteur', ys.size >= 4, JSON.stringify([...ys]));
+    else { note(P + 'les trois directions (horizontale, obliques montante et descendante) apparaissent', ['1,0', '2,0', '2,1', '2,-1'].every(d2 => dirs.has(d2)), JSON.stringify([...dirs])); note(P + '5, 6 et 7 repères apparaissent', ns.has(5) && ns.has(6) && ns.has(7), JSON.stringify([...ns])); }
+    /* sonde : aucune position constante (depuis la gauche ou depuis la droite), ni « toujours A, B, C ou D », ne gagne plus de 45 % des tirages */
+    const rate = x => x / N;
+    win.k.forEach((x, k) => note(P + 'sonde : repère constant d’indice ' + k + ' ≤ 45 % (' + (100 * rate(x)).toFixed(1) + ' %)', rate(x) <= 0.45));
+    win.r.forEach((x, k) => note(P + 'sonde : repère constant d’indice ' + k + ' depuis la droite ≤ 45 % (' + (100 * rate(x)).toFixed(1) + ' %)', rate(x) <= 0.45));
+    Object.keys(win.L).forEach(L => note(P + 'sonde : « toujours le repère de ' + L + ' » ≤ 45 % (' + (100 * rate(win.L[L])).toFixed(1) + ' %)', p === 4 || (L !== 'C' && L !== 'D') ? rate(win.L[L]) <= 0.45 : true));
+    stats[p] = win;
+  }
+  return [...res.values()];
+}
+const loadEngine = text => vm.runInNewContext(text + '\n;({genQ,checkQ,figCheck,GEO_MSG,geoFallback})', {});
+
 (async () => {
   const h = make({ store: { v: 2, settings: { profileDone: true }, courses: [], cards: [], decks: [], activity: { days: [] } } }), T = h.t; await h.wait(80);
   check('GEO_FAMS contient pla (5 familles)', same(T.GEO_FAMS, ['pts', 'dds', 'par', 'bis', 'pla']), JSON.stringify(T.GEO_FAMS));
@@ -58,57 +135,33 @@ const leaks = q => {
   check('GEO_MSG : un message par code de diagnostic', CODES.every(k => typeof T.GEO_MSG[k] === 'string' && !msgBad(T.GEO_MSG[k])), JSON.stringify(CODES.filter(k => msgBad(T.GEO_MSG[k]))));
   check('constantes de série inchangées', T.GEO_SERIES === 6 && T.GEO_PASS === 5 && T.GEO_PALIERS === 4);
 
-  const N = 2000, stat = {};
-  for (let p = 1; p <= 3; p++) {
-    const rng = lcg(90 + p), seen = new Set(), codes = new Set(), orient = new Set(), ys = new Set(), sizes = new Set();
-    const win = { k: Array(9).fill(0), A: 0, B: 0 }; let bad = {};
-    const fail = (n, d) => { if (!(n in bad)) bad[n] = String(d).slice(0, 220); };
-    for (let i = 0; i < N; i++) {
-      const q = T.genQ('pla', p, rng), o = oracle(q), tag = 'P' + p + ' #' + i;
-      if (!(q && q.family === 'pla' && q.p === p && q.mode === 'tap-mark' && typeof q.prompt === 'string' && typeof q.explain === 'string' && q.explain && Array.isArray(q.answer) && q.alt && typeof q.alt === 'object' && q.sol && same(q.sol.cands, q.answer))) { fail('structure', tag + JSON.stringify(q).slice(0, 150)); continue; }
-      if (!BY_P[p].includes(q.prompt)) { fail('gabarit du palier', tag + q.prompt); continue; }
-      if (!o) { fail('A et B sur des repères distincts', tag); continue; }
-      seen.add(q.prompt); orient.add(o.b > o.a);
-      if (!same(q.answer, o.ids)) fail('answer = ensemble recalculé', tag + ' ' + q.prompt + ' a=' + o.a + ' b=' + o.b + ' ' + JSON.stringify(q.answer) + ' vs ' + JSON.stringify(o.ids));
-      if (!(q.answer.length >= 1 && q.answer.length <= (p === 3 ? 1 : 4))) fail('1 ≤ |answer| ≤ 4 (palier 3 : 1)', tag + JSON.stringify(q.answer));
-      sizes.add(q.answer.length);
-      /* figure */
-      const f = q.fig, c = f.cands;
-      if (!T.figCheck(f).ok) fail('figCheck', tag + JSON.stringify(T.figCheck(f).problems));
-      if (!(c.length === 9 && c.every((m, k) => m.id === 'm' + k && m.x === 2 + k && m.y === c[0].y && m.y >= 2 && m.y <= 6))) fail('9 repères alignés, horizontaux, m0.. dans l’ordre', tag + JSON.stringify(c));
-      ys.add(c[0].y);
-      if (!(f.view && f.view.xmin === 0 && f.view.xmax === 12 && f.view.ymin === 0 && f.view.ymax === 8 && f.grid === null && same(f.marks, []) && f.objs.length === 1 && f.objs[0].kind === 'line' && f.objs[0].a === 'A' && f.objs[0].b === 'B' && f.objs[0].name === '' && f.points.length === 2)) fail('modèle de figure', tag);
-      if (leaks(q)) fail('aucune fuite dans la figure ni la consigne', tag);
-      if (q.answer.some(id => q.prompt.includes(id)) || /\d/.test(q.explain) || /\bm\d\b/.test(q.explain)) fail('ni la consigne ni le corrigé ne donnent la valeur', tag + q.explain);
-      /* correction de tous les repères */
-      for (const m of c) {
-        const r = T.checkQ(q, m.id), good = o.ids.includes(m.id);
-        if (good) { if (!(r && r.ok === true)) fail('repère valable accepté', tag + m.id); continue; }
-        if (!(r && r.ok === false && CODES.includes(r.code) && r.msg === T.GEO_MSG[r.code] && !msgBad(r.msg))) { fail('repère faux : code connu, message sans chiffre ni lettre ni notation', tag + JSON.stringify(r)); continue; }
-        codes.add(r.code);
-        { const k = Number(m.id.slice(1)); if (r.code !== expectCode(q.prompt, k, o.a, o.b)) fail('code de diagnostic attendu', tag + q.prompt + ' a=' + o.a + ' b=' + o.b + ' ' + m.id + ' ' + r.code); }
-        if (r.code === 'pla-one-cond' && !/ et sur /.test(q.prompt)) fail('pla-one-cond : seulement pour le gabarit à deux conditions', tag);
-      }
-      for (const bad2 of ['zz', 3, null, undefined, {}, 'm9', 'm-1', ['m0']]) if (!rangeErr(() => T.checkQ(q, bad2))) fail('réponse hors des repères → RangeError', tag + JSON.stringify(bad2));
-      /* sonde : positions constantes, A, B */
-      c.forEach((m, k) => { if (o.ids.includes(m.id)) win.k[k]++; });
-      if (o.ids.includes('m' + o.a)) win.A++; if (o.ids.includes('m' + o.b)) win.B++;
-    }
-    Object.keys(bad).forEach(n => check('P' + p + ' (' + N + ' tirages) : ' + n, false, bad[n]));
-    check('P' + p + ' : aucune anomalie sur ' + N + ' tirages', Object.keys(bad).length === 0);
-    check('P' + p + ' : tous les gabarits du palier apparaissent, et eux seuls', same([...seen].sort(), BY_P[p].slice().sort()), JSON.stringify([...seen]));
-    check('P' + p + ' : A à gauche comme à droite de B', orient.size === 2);
-    check('P' + p + ' : la droite change de hauteur', ys.size >= 4, JSON.stringify([...ys]));
-    check('P' + p + ' : plusieurs tailles d’ensemble valable (sauf palier 3 : un seul repère)', p === 3 ? same([...sizes], [1]) : sizes.size >= 2, JSON.stringify([...sizes]));
-    check('P' + p + ' : des diagnostics variés (≥ ' + (p === 3 ? 3 : 2) + ' codes)', codes.size >= (p === 3 ? 3 : 2), JSON.stringify([...codes]));
-    /* sonde statistique : aucune position constante (ni A, ni B, ni le repère central) ne gagne plus de 45 % des tirages.
-       Palier 2 : les gabarits à demi-droite non bornée contiennent toujours un repère extrême ; le 4ᵉ gabarit (borné : segment [AB]) pèse 25 % des tirages pour que le meilleur repère constant reste sous 45 %. */
-    const rate = x => x / N;
-    win.k.forEach((x, k) => check('P' + p + ' sonde : repère constant d’indice ' + k + ' ≤ 45 % (' + (100 * rate(x)).toFixed(1) + ' %)', rate(x) <= 0.45));
-    check('P' + p + ' sonde : « toujours le repère de A » ≤ 45 % (' + (100 * rate(win.A)).toFixed(1) + ' %)', rate(win.A) <= 0.45);
-    check('P' + p + ' sonde : « toujours le repère de B » ≤ 45 % (' + (100 * rate(win.B)).toFixed(1) + ' %)', rate(win.B) <= 0.45);
-    stat[p] = win;
+  /* batterie complète sur le vrai moteur : 2 000 tirages par palier */
+  for (const r of suite(T, 2000)) check(r.name, r.ok, r.extra);
+
+  /* mutants de geo.js : chacun doit être refusé par la batterie */
+  const mutants = [
+    ['inversion [AB) / [BA)', 'ray: (i, a, b) => Math.sign(b - a) * (i - a) >= 0,', 'ray: (i, a, b) => Math.sign(a - b) * (i - a) >= 0,'],
+    ['origine de la demi-droite exclue', 'ray: (i, a, b) => Math.sign(b - a) * (i - a) >= 0,', 'ray: (i, a, b) => Math.sign(b - a) * (i - a) > 0,'],
+    ['extrémités du segment exclues', 'seg: (i, a, b) => i >= Math.min(a, b) && i <= Math.max(a, b),', 'seg: (i, a, b) => i > Math.min(a, b) && i < Math.max(a, b),'],
+    ['answer complet (tous les repères)', "const answer = good.map(i => 'm' + i);", "const answer = cands.map((m, i) => 'm' + i);"],
+    ['symétrie : mauvaise formule', 'sym: (i, a, b) => i + b === 2 * a', 'sym: (i, a, b) => i + b === 2 * a + 1'],
+    ['palier 4 : extrémité D exclue du segment [CD]', 'segCD: (i, a, b, c, d) => i >= Math.min(c, d) && i <= Math.max(c, d)', 'segCD: (i, a, b, c, d) => i >= Math.min(c, d) && i < Math.max(c, d)'],
+    ['palier 4 : union remplacée par un seul segment', "neither: { text: 'Place M sur la droite (AB), mais ni sur [AB] ni sur [CD].', pos: [], neg: ['seg', 'segCD'],", "neither: { text: 'Place M sur la droite (AB), mais ni sur [AB] ni sur [CD].', pos: [], neg: ['segCD'],"],
+    ['anti-répétition retirée', 'if (key !== GEO_PLA_PREV[p]) break;', 'break;'],
+    ['diagnostic : une seule contrainte non reconnue', "return inRay !== inCD ? 'pla-one-cond' : null;", 'return null;']
+  ];
+  /* contrôle : le moteur intact passe la batterie à 300 tirages (hors sondes statistiques, trop bruitées à cet effectif) : un mutant n'est « refusé » que pour une vraie raison */
+  check('contrôle des mutants : moteur intact, batterie à 300 tirages sans échec hors sondes', suite(loadEngine(SRC), 300).filter(r => !r.ok && !/sonde/.test(r.name)).length === 0);
+  for (const [name, from, to] of mutants) {
+    let killed = false, why = '';
+    if (SRC.split(from).length !== 2) { check('mutant « ' + name + ' » : ancre trouvée une fois', false, from.slice(0, 60)); continue; }
+    try { const bad = suite(loadEngine(SRC.replace(from, to)), 300).filter(r => !r.ok && !/sonde/.test(r.name)); killed = bad.length > 0; why = bad.length ? bad[0].name : ''; } catch (e) { killed = true; why = 'exception ' + e.message.slice(0, 60); }
+    check('mutant « ' + name + ' » refusé par la batterie (' + why.slice(0, 70) + ')', killed);
   }
+
+  /* déterminisme : deux moteurs neufs, même graine, mêmes questions (l'anti-répétition garde une mémoire dans un moteur, jamais entre deux moteurs) */
+  { const E1 = loadEngine(SRC), E2 = loadEngine(SRC), q1 = [1, 2, 3, 4].map(p => JSON.stringify(E1.genQ('pla', p, lcg(7 + p)))), q2 = [1, 2, 3, 4].map(p => JSON.stringify(E2.genQ('pla', p, lcg(7 + p))));
+    check('même graine → même question (moteurs neufs) ; graines différentes → questions différentes', same(q1, q2) && new Set(Array.from({ length: 30 }, (_, i) => JSON.stringify(E1.genQ('pla', 2, lcg(100 + i))))).size > 10); }
 
   /* contrôle positif du balayage de fuite : une fuite injectée est détectée */
   { const q = T.genQ('pla', 1, lcg(5)), q2 = JSON.parse(JSON.stringify(q)); q2.fig.cands[3].valid = true; const q3 = JSON.parse(JSON.stringify(q)); q3.fig.cands[0].aria = 'valable';
@@ -116,21 +169,20 @@ const leaks = q => {
 
   /* rng dégénéré, déterminisme, erreurs de palier / famille */
   for (const [name, r] of [['0', () => 0], ['0,999…', () => 0.999999999], ['1', () => 1], ['NaN', () => NaN], ['-1', () => -1]]) {
-    let okAll = true; for (let p = 1; p <= 3; p++) { const q = T.genQ('pla', p, r), o = oracle(q); if (!(o && same(q.answer, o.ids) && T.figCheck(q.fig).ok)) okAll = false; }
-    check('rng dégénéré (' + name + ') : questions valides aux paliers 1 à 3', okAll);
+    let okAll = true; for (let p = 1; p <= 4; p++) { const q = T.genQ('pla', p, r), o = oracle(q); if (!(o && same(q.answer, o.ids) && T.figCheck(q.fig).ok)) okAll = false; }
+    check('rng dégénéré (' + name + ') : questions valides aux paliers 1 à 4', okAll);
   }
-  check('même graine → même question ; graines différentes → questions différentes', same(T.genQ('pla', 2, lcg(7)), T.genQ('pla', 2, lcg(7))) && new Set(Array.from({ length: 30 }, (_, i) => JSON.stringify(T.genQ('pla', 2, lcg(100 + i))))).size > 10);
-  check('rng par défaut (Math.random) accepté', ['1', '2', '3'].every(p => { const q = T.genQ('pla', Number(p)); return !!oracle(q) && same(q.answer, oracle(q).ids); }));
+  check('rng par défaut (Math.random) accepté', ['1', '2', '3', '4'].every(p => { const q = T.genQ('pla', Number(p)); return !!oracle(q) && same(q.answer, oracle(q).ids); }));
   check('genQ(pla, palier invalide) → RangeError', [0, 5, -1, 1.5, NaN, '1', null, undefined].every(p => rangeErr(() => T.genQ('pla', p, lcg(1)))));
   check('checkQ : mode inconnu → RangeError (inchangé)', rangeErr(() => T.checkQ({ mode: 'zzz' }, 'm0')));
 
   /* replis déterministes */
-  for (let p = 1; p <= 3; p++) {
+  for (let p = 1; p <= 4; p++) {
     const f1 = T.geoFallback('pla', p), f2 = T.geoFallback('pla', p), o = oracle(f1);
     check('repli pla P' + p + ' : déterministe, valide, bon palier', same(f1, f2) && f1.family === 'pla' && f1.p === p && f1.mode === 'tap-mark' && !!o && same(f1.answer, o.ids) && T.figCheck(f1.fig).ok && T.checkQ(f1, f1.answer[0]).ok === true, JSON.stringify(f1).slice(0, 150));
-    check('repli pla P' + p + ' : GEO_FALLBACK.pla[' + (p - 1) + '] n’est pas modifié par la construction', same(T.GEO_FALLBACK.pla[p - 1], Object.assign({}, T.GEO_FALLBACK.pla[p - 1])) && Array.isArray(T.GEO_FALLBACK.pla) && T.GEO_FALLBACK.pla.length >= 3);
+    check('repli pla P' + p + ' : GEO_FALLBACK.pla[' + (p - 1) + '] n’est pas modifié par la construction', same(T.GEO_FALLBACK.pla[p - 1], Object.assign({}, T.GEO_FALLBACK.pla[p - 1])) && Array.isArray(T.GEO_FALLBACK.pla) && T.GEO_FALLBACK.pla.length === 4);
   }
-  check('geoFallback(pla, 0 / invalide) → RangeError', [0, -1, 1.5, '1', null].every(p => rangeErr(() => T.geoFallback('pla', p))));
+  check('geoFallback(pla, 0 / invalide) → RangeError', [0, -1, 1.5, '1', null, 5].every(p => rangeErr(() => T.geoFallback('pla', p))));
 
   /* figCheck : repères (cands) — contrôles négatifs, sans effet sur les autres familles */
   { const q = T.genQ('pla', 1, lcg(11)), cl = () => JSON.parse(JSON.stringify(q.fig));
