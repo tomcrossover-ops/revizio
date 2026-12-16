@@ -34,6 +34,11 @@ const css = rd('styles.css');
   const wrong = (e, k) => String((Number(e) + 1 + k) % 10);
   const nChest = h => h.$$('#chest').length;
   const norm = s => String(s).replace(/\s/g, '');
+  const SUBW = { c: 'centaines', d: 'dizaines', u: 'unités' };
+  const colName = c => c.sub ? c.unit + ' ' + SUBW[c.sub] : c.unit;
+  const colLabel = c => colName(c) + (c.aliases && c.aliases.length ? ' (' + c.aliases[0] + ')' : '');
+  const colSel = c => '#vtab .vbody .vcol[data-col="' + c + '"]';
+  const colClick = (h, c) => click(h, colSel(c));
   /* un exercice complet, piloté d'après la grille attendue du test (solveConv) ; plan : { p0: 1|2, f: 1|2, r3: 1|2 } = nombre de saisies fausses avant la bonne ;
      hook(label) est appelé avant chaque action (le test regarde le DOM à tous les états) */
   const solveAll = (h, plan = {}, hook, how = 'pad') => {
@@ -55,7 +60,7 @@ const css = rd('styles.css');
     check('l\'écran ne lit jamais la grille attendue : ni solveConv, ni .expected, ni .alt, ni data-expected', !/solveConv\s*\(/.test(src.replace(/\/\*[\s\S]*?\*\//g, '')) && !/\.expected\b|\.alt\b|data-(expected|answer|ok|correct)/.test(src.replace(/\/\*[\s\S]*?\*\//g, '')));
     check('convFinish n\'est appelé qu\'à un seul endroit de l\'écran', (src.match(/convFinish\(/g) || []).length === 1, String((src.match(/convFinish\(/g) || []).length));
     check('mode concentré : le routeur connaît conv/<palier> pour les paliers 1 à 5', /conv\\\/\[1-5\]\$/.test(app), 'regex focus');
-    check('version 3.46 : app et sw', /APP_VERSION = '3\.46'/.test(rd('core.js')) && /^const VERSION = '3\.46'/.test(rd('sw.js'))); }
+    check('version 3.46.1 : app et sw', /APP_VERSION = '3\.46\.1'/.test(rd('core.js')) && /^const VERSION = '3\.46\.1'/.test(rd('sw.js'))); }
   check('convscreen.js déclaré : index.html, sw.js ASSETS, harness, t3', /<script src="convscreen\.js"><\/script>/.test(rd('index.html')) && /'convscreen\.js'/.test(rd('sw.js')) && /'convscreen\.js'/.test(rd('tests/harness.js')) && /convscreen\.js,app\.js/.test(rd('tests/t3.js')));
 
   /* ---------- routes ---------- */
@@ -238,8 +243,26 @@ const css = rd('styles.css');
       const lab = c.getAttribute('aria-label') || '';
       if (c.textContent.trim() !== '' || /\d/.test(lab)) out.push('case en attente non vide : « ' + c.textContent + ' » ' + lab);
     }
-    for (const c of root.querySelectorAll('#vtab .vcell:not([data-st])')) if (c.textContent.replace(/,/g, '').trim() !== '' || /\d/.test(c.getAttribute('aria-label') || '')) out.push('colonne ajoutée non vide');
+    for (const c of root.querySelectorAll('#vtab .vcell:not([data-st]):not(.vcol)')) if (c.textContent.replace(/,/g, '').trim() !== '' || /\d/.test(c.getAttribute('aria-label') || '')) out.push('colonne ajoutée non vide');
     const fr = [...root.querySelectorAll('#vfronts .vfront')];
+    if (fr.length) { // étape 2 (3.46.1) : toutes les colonnes, en-têtes et cases, se touchent de la même façon : même balise, mêmes attributs, même forme de nom accessible, rien qui désigne la colonne d'arrivée
+      const rx = s => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), STATE = ['ok', 'ko', 'rev', 'fko', 'gs'];
+      const csig = b => b.tagName + '|' + [...b.attributes].map(a => a.name).filter(n => n !== 'aria-disabled').sort().join() + '|' + [...b.classList].filter(c => !STATE.includes(c)).sort().join();
+      const body = [...root.querySelectorAll('#vtab .vbody > *')];
+      if (body.length !== G.cols.length) out.push('colonnes du corps : ' + body.length);
+      if (new Set(body.map(csig)).size !== 1) out.push('les colonnes du corps ne sont pas indiscernables : ' + [...new Set(body.map(csig))].join(' / '));
+      body.forEach((b, i) => {
+        const lab = b.getAttribute('aria-label') || '';
+        if (b.dataset.col !== String(i)) out.push('data-col de la colonne ' + i + ' : ' + b.dataset.col);
+        if (!new RegExp('^Placer la virgule à droite de la colonne ' + rx(colLabel(G.cols[i])) + '(, (chiffre \\d|vide))?(, virgule du nombre de départ à droite)?(, essayée : faux)?$').test(lab)) out.push('libellé de colonne : ' + lab);
+        if (/juste|correct|bonne|arriv|résultat/i.test(lab)) out.push('libellé de colonne révélateur : ' + lab);
+      });
+      for (const sel of ['#vtab .vhead > .vh:not(.vg)', '#vtab .vsub > .vs', '#vtab .vcap > .vc']) {
+        const hs = [...root.querySelectorAll(sel)]; if (!hs.length) continue;
+        if (new Set(hs.map(csig)).size !== 1) out.push('les en-têtes ' + sel + ' ne sont pas indiscernables : ' + [...new Set(hs.map(csig))].join(' / '));
+        hs.forEach((e, i) => { if (e.dataset.col !== String(i)) out.push('data-col de l\'en-tête ' + sel + ' ' + i + ' : ' + e.dataset.col); });
+      }
+    }
     if (fr.length) {
       const sig = b => [...b.attributes].map(a => a.name).filter(n => n !== 'aria-disabled').sort().join() + '|' + [...b.classList].filter(c => c !== 'ko').sort().join();
       if (new Set(fr.map(sig)).size !== 1) out.push('les boutons de frontière ne sont pas indiscernables : ' + [...new Set(fr.map(sig))].join(' / '));
@@ -292,10 +315,153 @@ const css = rd('styles.css');
     h.$('#vfronts .vfront[data-i="' + G.frontier.after + '"]').classList.remove('good');
     inj('une bonne frontière marquée d\'un attribut', () => h.$('#vfronts .vfront[data-i="' + G.frontier.after + '"]').setAttribute('data-ok', '1'), /attribut data-ok/);
     h.$('#vfronts .vfront[data-i="' + G.frontier.after + '"]').removeAttribute('data-ok');
+    { const A = G.frontier.after - 1, sel = colSel(A), hd = () => h.$('#vtab .vhead .vh[data-col="' + A + '"], #vtab .vsub .vs[data-col="' + A + '"]');
+      check('étape 2 : la colonne d\'arrivée existe et se touche comme les autres (contrôle positif du détecteur)', !!h.$(sel) && !!hd() && leaks(h, G, {}).length === 0, J(leaks(h, G, {})));
+      inj('la colonne d\'arrivée porte une classe', () => h.$(sel).classList.add('good'), /colonnes du corps ne sont pas indiscernables/);
+      h.$(sel).classList.remove('good');
+      inj('la colonne d\'arrivée porte un attribut', () => h.$(sel).setAttribute('data-ok', '1'), /attribut data-ok/);
+      h.$(sel).removeAttribute('data-ok');
+      inj('la colonne d\'arrivée dit « juste » dans son nom accessible', () => h.$(sel).setAttribute('aria-label', 'Placer la virgule à droite de la colonne ' + colLabel(G.cols[A]) + ', juste'), /libellé de colonne/);
+      h.$(sel).setAttribute('aria-label', 'Placer la virgule à droite de la colonne ' + colLabel(G.cols[A]) + ', vide');
+      inj('la colonne d\'arrivée est une autre balise', () => { const o = h.$(sel), n = h.w.document.createElement('span'); n.className = o.className; n.setAttribute('data-col', String(A)); n.setAttribute('aria-label', o.getAttribute('aria-label')); n.setAttribute('type', 'button'); o.replaceWith(n); }, /colonnes du corps ne sont pas indiscernables/);
+      await h.go('#/conv'); await h.go('#/conv/3'); G = grid(h); placeAll(h, G);
+      const A2 = G.frontier.after - 1, hd2 = () => h.$('#vtab .vhead .vh[data-col="' + A2 + '"], #vtab .vsub .vs[data-col="' + A2 + '"]');
+      inj('l\'en-tête de la colonne d\'arrivée porte une classe', () => hd2().classList.add('hot'), /en-têtes .* ne sont pas indiscernables/);
+      hd2().classList.remove('hot');
+      inj('l\'en-tête de la colonne d\'arrivée porte un attribut', () => hd2().setAttribute('data-a', '1'), /attribut data-a/);
+      hd2().removeAttribute('data-a');
+      check('étape 2 : retour à l\'état sain, sans fuite', leaks(h, G, {}).length === 0, J(leaks(h, G, {})));
+      await h.go('#/conv'); await h.go('#/conv/3'); G = grid(h); placeAll(h, G); }
     inj('l\'ordre des frontières n\'est plus fixe', () => { const s = h.$('#vfronts'); s.insertBefore(s.lastElementChild, s.firstElementChild); }, /ordre des frontières/);
     }
   { h = await mk(convSt({ p: 2, r: [], done: 0 })); T = h.t; await h.go('#/conv/3'); const G = grid(h);
     check('contrôle négatif : écran frais sans fuite', leaks(h, G, {}).length === 0, J(leaks(h, G, {}))); }
+
+  /* ---------- étape 2 (3.46.1) : la virgule se pose aussi en touchant une colonne (à droite de la colonne touchée = frontière c + 1) ---------- */
+  { const pb = [], A = () => h.w.document.activeElement, rxs = x => String(x).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const finishReading = (hh, G, ref) => { G.read.forEach(c => { press(hh, c.expected); if (ref) ref.type(c.expected); }); press(hh, 'ok'); if (ref) ref.finish(); };
+    /* structure : n colonnes = n boutons .vcol, en-têtes touchables (data-col), noms accessibles, aucun défaut sur les paliers 1 à 5 */
+    for (const p of [1, 2, 3, 4, 5]) {
+      h = await mk(convSt({ p: p === 1 ? 2 : 1, r: [], done: 0 })); T = h.t;
+      for (let t = 0; t < 6; t++) {
+        await h.go('#/conv'); await h.go('#/conv/' + p); const G = grid(h), n = G.cols.length, two = G.cols.some(c => !!c.sub);
+        placeAll(h, G);
+        const cells = [...h.$$('#vtab .vbody > *')];
+        if (cells.length !== n || !cells.every((b, i) => b.tagName === 'BUTTON' && b.type === 'button' && b.classList.contains('vcol') && b.dataset.col === String(i) && !b.disabled && !b.hasAttribute('data-id') && !b.hasAttribute('data-st'))) pb.push('P' + p + ' colonnes : ' + cells.map(b => b.tagName + '.' + b.className).join());
+        cells.forEach((b, i) => { if (b.getAttribute('aria-label').indexOf('Placer la virgule à droite de la colonne ' + colLabel(G.cols[i])) !== 0) pb.push('P' + p + ' nom accessible : ' + b.getAttribute('aria-label')); });
+        const heads = [...h.$$(two ? '#vtab .vsub .vs' : '#vtab .vhead .vh')];
+        if (heads.length !== n || !heads.every((e, i) => e.dataset.col === String(i))) pb.push('P' + p + ' en-têtes touchables : ' + heads.length + '/' + n);
+        if (two) { const caps = [...h.$$('#vtab .vcap .vc')]; if (caps.length !== n || !caps.every((e, i) => e.dataset.col === String(i))) pb.push('P' + p + ' rangée des noms portés touchable'); }
+        if (h.$$('#vtab .vh.vg[data-col]').length !== h.$$('#vtab .vh.vg').length) pb.push('P' + p + ' unité sans repère');
+        if (!/virgule/.test(h.$('#vstep').textContent) || !/colonne/.test(h.$('#vstep').textContent) || !/frontière|entre deux colonnes/.test(h.$('#vstep').textContent) || !/^Étape 2 sur 3/.test(h.$('#vstep').textContent)) pb.push('consigne de l\'étape 2 : ' + h.$('#vstep').textContent);
+        if (!A() || !A().classList.contains('vfront')) pb.push('focus à l\'ouverture de l\'étape 2 : ' + (A() && A().className));
+        if (h.$$('#vfronts .vfront').length !== n + 1) pb.push('les frontières restent : ' + h.$$('#vfronts .vfront').length);
+      }
+      noErr(h, 'étape 2 structure P' + p);
+    }
+    check('étape 2 : P1 à P5, une colonne = un bouton (nom « Placer la virgule à droite de la colonne … »), en-têtes touchables, consigne des deux gestes, frontières conservées', pb.length === 0, pb.slice(0, 3).join(' | '));
+
+    /* équivalence : toucher la colonne c = choisir la frontière c + 1 (même statut, même message, mêmes codes), pour toutes les colonnes, deux essais, gestes mêlés */
+    const eq = [];
+    for (const p of [1, 2, 3, 4, 5]) {
+      h = await mk(convSt({ p: p === 1 ? 2 : 1, r: [], done: 0 })); T = h.t;
+      for (let t = 0; t < 14; t++) {
+        await h.go('#/conv'); await h.go('#/conv/' + p); const G = grid(h), n = G.cols.length, a = G.frontier.after, s = G.frontier.slots, ref = T.createConvRun(cur(h).ex), d0 = T.convState().done;
+        placeAll(h, G); G.place.forEach(c => ref.type(c.expected));
+        const w1 = (a + 1 + (t % (s - 1))) % s, w2 = (w1 + 1 + (t % 2)) % s === a ? (w1 + 2) % s : (w1 + 1 + (t % 2)) % s, W = [w1, w2].map(x => x === a ? (x + 1) % s : x);
+        const kind = t % 7, step = (g, i) => { // g : 'c' colonne, 'f' frontière ; l'indice de frontière est i pour 'f' et i + 1 pour 'c'
+          const before = msg(h); let ok;
+          if (g === 'c') ok = i >= 0 && i < n ? colClick(h, i) : false; else ok = front(h, i);
+          const fi = g === 'c' ? i + 1 : i, rs = ref.state('frontier'), repeat = rs.status === 'wrong' && rs.value === String(fi);
+          if (!ok) { eq.push('P' + p + ' geste impossible ' + g + i); return; }
+          if (repeat) { if (!/déjà essayé/i.test(msg(h))) eq.push('P' + p + ' même position réessayée par ' + g + ' : ' + msg(h)); return; }
+          const r = ref.typeFrontier(fi), shown = msg(h);
+          const want = r.status === 'wrong' ? r.msg + ' Essaie encore.' : r.status === 'revealed' ? r.msg + ' La bonne position est affichée, on continue. ' + r.explain : '';
+          if (shown !== want) eq.push('P' + p + ' ' + g + i + ' (frontière ' + fi + ') : « ' + shown + ' » ≠ « ' + want + ' »');
+        };
+        // scénarios : bonne colonne ; fausse puis bonne ; deux fausses (révélation) ; colonne fausse puis frontière fausse ; frontière fausse puis colonne fausse ; fausse colonne deux fois puis bonne frontière ; mêlé
+        const colOf = fi => fi - 1, okC = a - 1, wC = x => x >= 1 && x <= n ? x - 1 : -1;
+        const seq = [
+          [['c', okC]], [['c', wC(W[0])], ['c', okC]], [['c', wC(W[0])], ['c', wC(W[1])]], [['c', wC(W[0])], ['f', W[1]]], [['f', W[0]], ['c', wC(W[1])]], [['c', wC(W[0])], ['c', wC(W[0])], ['f', a]], [['f', W[0]], ['c', okC]]
+        ][kind].filter(x => x[0] === 'f' || x[1] >= 0);
+        if (kind !== 0 && wC(W[0]) < 0) { /* frontière 0 : pas de colonne équivalente, scénario remplacé */ }
+        let ran = 0; for (const [g, i] of seq) { if (ref.active() && ref.active().kind === 'frontier') { step(g, i); ran++; } }
+        if (ref.active() && ref.active().kind === 'frontier') { step('c', okC); }
+        if (h.$('#vfronts') && !h.$('#vfronts').hidden) eq.push('P' + p + ' la frontière n\'est pas posée après ' + J(seq));
+        if (!h.$('#vtab .vcm.res') || h.$$('#vtab .vcm.res').length !== 1 || h.$('#vtab .vcm.res').closest('.vcell').dataset.col !== String(a - 1)) eq.push('P' + p + ' virgule d\'arrivée mal placée');
+        finishReading(h, G, ref);
+        const res = ref.result(), codes = [...new Set(res.errors.map(e => e.code))], lis = h.$$('#vsum .errs li, #vrecap .errs li').map(l => l.textContent);
+        if (T.convState().done !== d0 + 1) eq.push('P' + p + ' done ' + d0 + '→' + T.convState().done);
+        if (h.$('#vsum, #vrecap').dataset.result !== (res.ok ? 'ok' : 'ko')) eq.push('P' + p + ' résultat écran ≠ moteur');
+        if (codes.length !== lis.length || !codes.every(c => lis.some(l => l.indexOf(T.CONV_MSG[c] || T.CONV_MSG.generic) === 0))) eq.push('P' + p + ' codes d\'erreur ' + J(codes) + ' ≠ écran ' + J(lis.map(l => l.slice(0, 30))));
+      }
+      noErr(h, 'étape 2 équivalence P' + p);
+    }
+    check('étape 2 : toucher la colonne c = frontière c + 1 : même statut, même message, même explication, mêmes codes, 2 essais, une même position ne se rejoue pas, gestes mêlés (P1 à P5, ' + 5 * 14 + ' exercices)', eq.length === 0, eq.slice(0, 3).join(' | '));
+
+    /* une colonne essayée à tort : marquée comme sa frontière, sans révéler la bonne ; la 2e faute révèle ; focus */
+    { const pf = []; h = await mk(convSt({ p: 2, r: [], done: 0 })); T = h.t;
+      for (let t = 0; t < 10; t++) {
+        await h.go('#/conv'); await h.go('#/conv/' + (1 + t % 5)); const G = grid(h), n = G.cols.length, a = G.frontier.after, okC = a - 1;
+        placeAll(h, G); const bad = [...Array(n).keys()].filter(c => c !== okC)[t % (n - 1)];
+        colClick(h, bad);
+        const b = h.$(colSel(bad)), fb = h.$('#vfronts .vfront[data-i="' + (bad + 1) + '"]');
+        if (!b || !b.classList.contains('fko') || b.getAttribute('aria-disabled') !== 'true' || !/, essayée : faux$/.test(b.getAttribute('aria-label')) || !fb.classList.contains('ko')) pf.push('colonne fausse non marquée : ' + (b && b.className));
+        if (h.$$('#vtab .vcol.fko').length !== 1 || h.$$('#vtab .vcol[aria-disabled]').length !== 1) pf.push('une seule colonne essayée attendue');
+        if (!A() || !A().classList.contains('vcol') || A().classList.contains('fko')) pf.push('focus après une colonne fausse : ' + (A() && A().className));
+        if (/\d/.test(msg(h)) || h.$('#vrun').textContent.indexOf(G.explain) >= 0 || !/Essaie encore/.test(msg(h))) pf.push('message de la 1re faute : ' + msg(h));
+        colClick(h, bad); if (!/déjà essayé/i.test(msg(h)) || h.$('#vtab .vcm.res')) pf.push('même colonne rejouée comptée : ' + msg(h));
+        const other = [...Array(n).keys()].find(c => c !== okC && c !== bad);
+        colClick(h, other); const rv = h.$('#vtab .vcm.res');
+        if (!rv || rv.closest('.vcell').dataset.col !== String(okC) || msg(h).indexOf(G.explain) < 0 || !h.$('#vfronts').hidden || h.$$('#vtab .vcol').length) pf.push('2e faute : virgule non révélée ou colonnes encore touchables : ' + msg(h));
+        if (!h.$('#vread .vcell.active') || h.$$('#vread .vcell').length !== 1) pf.push('lecture non ouverte après la révélation');
+      }
+      check('étape 2 : une colonne fausse est marquée (trait pointillé, « essayée : faux ») comme sa frontière, le focus reste dans les colonnes, la 2e faute révèle la virgule et ferme les deux gestes', pf.length === 0, pf.slice(0, 3).join(' | ')); }
+
+    /* clavier : flèches de colonne en colonne, Entrée = clic natif ; en-tête touché = la même colonne ; unité de deux niveaux = sous-colonne sous le doigt */
+    { const pk = []; h = await mk(convSt({ p: 2, r: [], done: 0 })); T = h.t;
+      await h.go('#/conv/3'); let G = grid(h), n = G.cols.length; placeAll(h, G);
+      const cs = [...h.$$('#vtab .vbody .vcol')]; cs[1].focus(); key(h, 'ArrowRight', {}, cs[1]);
+      if (A() !== cs[2]) pk.push('flèche droite');
+      key(h, 'ArrowDown', {}, cs[2]); if (A() !== cs[3 > n - 1 ? n - 1 : 3]) pk.push('flèche bas');
+      cs[0].focus(); key(h, 'ArrowLeft', {}, cs[0]); if (A() !== cs[0]) pk.push('flèche gauche au bord');
+      cs[n - 1].focus(); key(h, 'ArrowRight', {}, cs[n - 1]); if (A() !== cs[n - 1]) pk.push('flèche droite au bord');
+      check('étape 2 : flèches entre les colonnes (d\'une colonne à l\'autre, sans sortir du tableau)', pk.length === 0, pk.join());
+      /* en-tête d'unité (paliers 1 à 3) touché = la colonne ; hors étape 2 (étape 1, 3, fin) : rien ne se passe */
+      const hd = h.$('#vtab .vhead .vh[data-col="' + (G.frontier.after - 1) + '"]'); hd.click();
+      check('étape 2 : toucher l\'en-tête d\'une colonne = toucher la colonne (virgule à sa droite, étape 3 ouverte)', !!h.$('#vtab .vcm.res') && h.$('#vfronts').hidden && h.$('#vtab .vcm.res').closest('.vcell').dataset.col === String(G.frontier.after - 1) && /^Étape 3 sur 3/.test(h.$('#vstep').textContent), h.$('#vstep').textContent);
+      const ph = [];
+      const snap = () => h.$('#app').innerHTML + '|' + msg(h) + '|' + T.convState().done;
+      const poke = tag => { const before = snap(); h.$$('#vtab .vh, #vtab .vs, #vtab .vc, #vtab .vcell, #vtab .vrow').forEach(e => e.click()); if (snap() !== before) ph.push(tag + ' : un clic de colonne a changé l\'écran'); };
+      poke('lecture');
+      G.read.forEach(c => press(h, c.expected)); press(h, 'ok'); poke('fin');
+      for (const p of [1, 4]) { await h.go('#/conv'); await h.go('#/conv/' + p); const G2 = grid(h); poke('étape 1 P' + p); G2.place.forEach((c, i) => { press(h, c.expected); if (i < G2.place.length - 1) poke('placement P' + p); }); }
+      check('hors étape 2 (placement, lecture, fin) : toucher une colonne ou un en-tête ne fait rien (aucun essai, aucun message, aucun comptage)', ph.length === 0, ph.slice(0, 3).join(' | '));
+      /* aires et volumes : la sous-colonne exacte ; l'unité à deux ou trois sous-colonnes désigne celle sous le doigt */
+      const pa = [];
+      for (const p of [4, 5]) for (let t = 0; t < 6; t++) {
+        await h.go('#/conv'); await h.go('#/conv/' + p); const G5 = grid(h); placeAll(h, G5); const okC = G5.frontier.after - 1, nn = G5.cols.length;
+        const hs = [...h.$$('#vtab .vsub .vs')], vc = [...h.$$('#vtab .vcap .vc')], vg = [...h.$$('#vtab .vh.vg')];
+        if (hs.length !== nn || vg.some(e => !e.hasAttribute('data-col'))) { pa.push('en-têtes P' + p); continue; }
+        const via = t % 3; // sous-colonne d/u/c, rangée des noms portés, ou unité (pointeur au centre de la sous-colonne)
+        if (via === 0) hs[okC].click();
+        else if (via === 1) vc[okC].click();
+        else { const g = vg.find(e => { const c0 = Number(e.dataset.col), k = Number((/\bg(\d)\b/.exec(e.className) || [])[1]); return okC >= c0 && okC < c0 + k; }), c0 = Number(g.dataset.col), k = Number((/\bg(\d)\b/.exec(g.className) || [])[1]);
+          g.getBoundingClientRect = () => ({ left: 100, right: 100 + 40 * k, width: 40 * k, top: 0, bottom: 30, height: 30 });
+          g.dispatchEvent(new h.w.MouseEvent('click', { bubbles: true, clientX: 100 + 40 * (okC - c0) + 20 })); }
+        const rv = h.$('#vtab .vcm.res');
+        if (!rv || rv.closest('.vcell').dataset.col !== String(okC) || cur(h).finished) pa.push('P' + p + ' via ' + via + ' : sous-colonne ' + okC + ' non désignée');
+      }
+      check('aires et volumes : toucher l\'en-tête de la sous-colonne, la rangée des noms portés ou l\'unité (à l\'endroit de la sous-colonne) désigne la sous-colonne exacte', pa.length === 0, pa.slice(0, 3).join(' | '));
+      noErr(h, 'étape 2 clavier et en-têtes'); }
+
+    /* un seul comptage par exercice, quelle que soit la façon de poser la virgule (P1 à P5) */
+    { const pc = []; for (const p of [1, 3, 4, 5]) { h = await mk(convSt({ p: p === 1 ? 2 : 1, r: [], done: 0 })); T = h.t;
+        for (let t = 0; t < 3; t++) { await h.go('#/conv'); await h.go('#/conv/' + p); const G = grid(h), d0 = T.convState().done, a = G.frontier.after; placeAll(h, G);
+          colClick(h, a - 1); colClick(h, a - 1); front(h, a); G.read.forEach(c => press(h, c.expected)); press(h, 'ok'); colClick(h, 0); press(h, 'ok');
+          if (T.convState().done !== d0 + 1 || !cur(h).finished) pc.push('P' + p + ' done ' + d0 + '→' + T.convState().done); } }
+      check('étape 2 par la colonne : un seul comptage par exercice, gestes répétés ou tardifs sans effet', pc.length === 0, pc.join()); }
+  }
 
   /* ---------- la largeur du tableau ne dit pas la longueur du résultat ---------- */
   { const byN = {}; let bad = 0;
@@ -573,7 +739,7 @@ const css = rd('styles.css');
       press(h, wrong('0', 0)); const m1 = msg(h);
       check('I3 ' + tag + ' : un chiffre au lieu du 0 de tête : message nommé, sans chiffre, 1 essai consommé', /colonne|chiffre/.test(m1) && !/\d/.test(m1) && h.$('#vtab .vcell.active').dataset.st === 'wrong', m1);
       press(h, '0');
-      check('I3 ' + tag + ' : le 0 de tête est accepté, la case suivante s\'ouvre', h.$('#vtab .vcell[data-id="p' + k + '"]').dataset.st === 'ok');
+      check('I3 ' + tag + ' : le 0 de tête est accepté, la case suivante s\'ouvre', (() => { const c = h.$('#vtab .vcell[data-id="p' + k + '"]') || h.$$('#vtab .vcol')[G.place[k].col]; return !!c && (c.dataset.st === 'ok' || c.classList.contains('ok')); })()); // dernière case posée : l'étape 2 a commencé, ses colonnes n'ont plus d'identifiant
       G.place.slice(k + 1).forEach(c => press(h, c.expected)); front(h, G.frontier.after); G.read.forEach(c => press(h, c.expected));
       press(h, 'ok');
       check('I3 ' + tag + ' : fin : un seul exercice compté, résultat affiché', h.t.convState().done === 1 && /Résultat/.test(sumTxt(h)), sumTxt(h).slice(0, 120));
@@ -595,7 +761,7 @@ const css = rd('styles.css');
     const hash = require('crypto').createHash('sha1'); let n = 0;
     for (const p of [1, 2, 3]) {
       const g = await mk(convSt({ p: p === 1 ? 2 : 1, r: [], done: 0 })); g.w.Math.random = lcg(9000 + p);
-      const snap = () => { hash.update(g.$('#app').innerHTML + '\u0001'); n++; };
+      const snap = () => { if (g.$('#vfronts') && !g.$('#vfronts').hidden) return; hash.update(g.$('#app').innerHTML + '\u0001'); n++; }; // l'étape 2 (colonnes touchables, 3.46.1) est vérifiée à part
       for (let t = 0; t < 14; t++) {
         await g.go('#/conv'); await g.go('#/conv/' + p);
         const G = grid(g), wr = e => String((Number(e) + 1) % 10), bad = t % 3;
@@ -608,7 +774,7 @@ const css = rd('styles.css');
       }
     }
     const fp = hash.digest('hex');
-    check('paliers 1 à 3 : l\'écran est inchangé octet pour octet (' + n + ' états, empreinte sha1 mesurée sur la base c42211a)', fp === 'b9f763ee912b0460de891268de31ae32cb8e3136', fp + ' / ' + n); }
+    check('paliers 1 à 3 : l\'écran est inchangé octet pour octet (' + n + ' états hors étape 2, empreinte sha1 mesurée sur la base 44d6fa5 ; l\'étape 2 a ses propres contrôles)', fp === '69ce2832813efa0552271c6d34602f133be3f069', fp + ' / ' + n); }
 
   /* référence INDÉPENDANTE de l'écran : l'en-tête attendu d'après les colonnes publiées (unité, sous-colonne, noms) */
   const SUBS = { area: ['d', 'u'], volume: ['c', 'd', 'u'] };
@@ -647,7 +813,7 @@ const css = rd('styles.css');
     for (const p of [4, 5]) {
       const g = await mk(convSt({ p: 1, r: [], done: 0 }));
       for (let t = 0; t < 8; t++) {
-        await g.go('#/conv'); await g.go('#/conv/' + p); const hd = () => [...g.$$('#vtab .vhead, #vtab .vsub, #vtab .vcap')].map(e => e.outerHTML).join('|'), h0 = hd(); nQ++;
+        await g.go('#/conv'); await g.go('#/conv/' + p); const hd = () => [...g.$$('#vtab .vhead, #vtab .vsub, #vtab .vcap')].map(e => e.outerHTML.replace(/ data-col="\d+"/g, '')).join('|'), h0 = hd(); nQ++; // data-col (étape 2 : en-têtes touchables, indice de colonne fixe) est vérifié par le détecteur de fuite
         if (!h0) bad.push('P' + p + ' : pas d\'en-tête');
         const chk = label => { acts++; if (hd() !== h0) bad.push('P' + p + ' avant « ' + label + ' » : en-tête modifié'); };
         solveAll(g, t % 2 ? { p1: 1, f: 1, r0: 1 } : { p0: 2 }, chk);

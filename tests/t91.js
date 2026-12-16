@@ -77,7 +77,7 @@ const css = rd('styles.css');
     check('routeur : #/geo/pla connu (route et mode concentré)', /geo\\\/\(pts\|dds\|par\|bis\|pla\)/.test(app) && (app.match(/pts\|dds\|par\|bis\|pla/g) || []).length === 2);
     check('le toucher passe par figTouch, jamais par e.target', /figTouch\(q\.fig/.test(src) && !/e\.target\.(dataset|getAttribute)\([^)]*(cand|obj)/.test(src));
     check('l\'écran passe la clé de la question précédente à genQ (4e argument)', /genQ\(fam, p, undefined, carry\.key\)/.test(src) && /key: q\.key/.test(src));
-    check('version 3.46 : core.js l.4 et sw.js l.1', /^const APP_VERSION = '3\.46'/.test(rd('core.js').split('\n')[3]) && /^const VERSION = '3\.46'/.test(rd('sw.js').split('\n')[0]));
+    check('version 3.46.1 : core.js l.4 et sw.js l.1', /^const APP_VERSION = '3\.46\.1'/.test(rd('core.js').split('\n')[3]) && /^const VERSION = '3\.46\.1'/.test(rd('sw.js').split('\n')[0]));
     check('plus aucune mention 3.44.3 comme version courante (core.js, sw.js)', !/APP_VERSION = '3\.44/.test(rd('core.js')) && !/VERSION = '3\.44/.test(rd('sw.js')));
     check('geofig : zones de repères déclaratives (data-cand) en pointer-events:none, figHit gère les repères', /gfig-hitc/.test(fig) && /\.gfig-hitc \{[^}]*pointer-events: none/.test(css)); }
   { const iCalc = css.indexOf('Atelier de calcul : hub'), iCand = css.indexOf('.gfig-cr {');

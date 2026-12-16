@@ -5,6 +5,8 @@
      (pas de touche virgule : la virgule se place en choisissant la frontière entre deux colonnes) ;
    - l'écran ne lit JAMAIS la grille attendue (ni solveConv, ni expected, ni alt) : il ne voit que ce que le run publie (layout, active(), state(), les résultats de type) ;
      la bonne valeur d'une case n'est écrite que si `run.state(id)` la donne (juste, ou révélée au second échec) ; l'explication n'est écrite qu'après un second échec ;
+   - étape 2 (3.46.1) : la virgule se pose SOIT en choisissant une frontière, SOIT en touchant une colonne (en-tête ou case) : la virgule va à DROITE de la colonne touchée, donc la colonne c = la frontière c + 1 ;
+     toutes les colonnes se rendent et se touchent de façon identique (même balise, mêmes attributs, nom accessible de même forme, jamais la mention de la réponse) ; hors de cette étape, toucher une colonne ne fait rien ;
    - les cases de lecture sont créées une à une (une seule case en attente à la fois) : la longueur du résultat n'est jamais publiée ;
    - un exercice terminé = un seul appel à convFinish ; quitter en cours d'exercice ne compte pas ; l'écouteur clavier est retiré à la fin de l'exercice et à la sortie. */
 'use strict';
@@ -13,7 +15,7 @@ const CONV_PAL = ['Longueurs : nombres entiers', 'Masses et capacités : nombres
 const CONV_MARK = { ok: '✓', ko: '✗', rev: '!' };
 const CONV_STEP = {
   place: 'Étape 1 sur 3 : place d’abord les unités, puis complète vers la gauche, puis vers la droite, avec des 0.',
-  frontier: 'Étape 2 sur 3 : où se place la virgule du résultat ? Choisis sa position entre deux colonnes.',
+  frontier: 'Étape 2 sur 3 : où va la virgule ? Touche une colonne (à sa droite) ou une frontière.',
   read: 'Étape 3 sur 3 : lis le résultat de gauche à droite, sans zéros inutiles à la fin, puis touche Terminé.'
 };
 /* nombre décimal (chaîne) → affichage, partie entière groupée par trois avec une espace insécable */
@@ -33,21 +35,27 @@ function convTableHtml(run, ui) {
   const hidden = ui.hidden || new Set(), L = run.layout, act = run.active(), byCol = new Map(L.place.map(c => [c.col, c.id]));
   const showStart = !act || act.kind === 'frontier' || act.kind === 'read'; // la virgule du nombre de départ n'est dessinée qu'une fois l'étape « Placer » terminée
   const fs = run.state('frontier'), fcol = (fs.status === 'ok' || fs.status === 'revealed') && /^\d+$/.test(fs.value) ? Number(fs.value) - 1 : -1;
+  const fr = !!act && act.kind === 'frontier', bad = fs.status === 'wrong' ? fs.value : '', dc = i => fr ? ` data-col="${i}"` : ''; // étape 2 : colonnes et en-têtes touchables (data-col), les mêmes pour toutes
   const two = L.cols.some(c => !!c.sub), gstart = i => i > 0 && L.cols[i - 1].unit !== L.cols[i].unit; // aires et volumes : en-tête à deux niveaux, filet entre deux unités
   let head;
-  if (!two) head = `<div class="vrow vhead">${L.cols.map(c => `<span class="vh">${esc(c.unit)}</span>`).join('')}</div>`;
+  if (!two) head = `<div class="vrow vhead">${L.cols.map((c, i) => `<span class="vh"${dc(i)}>${esc(c.unit)}</span>`).join('')}</div>`;
   else { // identique pour toutes les colonnes et à chaque état : il ne dépend que des colonnes publiées (jamais de la colonne d'arrivée ni de la réponse)
     const top = L.family === 'volume' ? 'c' : 'd', groups = [];
     L.cols.forEach(c => { const g = groups[groups.length - 1]; if (g && g.unit === c.unit) { g.n++; g.last = c.sub; } else groups.push({ unit: c.unit, n: 1, first: c.sub, last: c.sub }); }); // une fenêtre peut couper une unité : un seul nom, sur ses sous-colonnes visibles
     let at = 0;
-    const g1 = groups.map(g => { const i = at; at += g.n; return `<span class="vh vg g${g.n}${i > 0 ? ' gs' : ''}${g.first !== top ? ' cutl' : ''}${g.last !== 'u' ? ' cutr' : ''}">${esc(g.unit)}</span>`; }).join('');
-    const sub = L.cols.map((c, i) => `<span class="vs${gstart(i) ? ' gs' : ''}">${esc(c.sub.toUpperCase())}</span>`).join('');
-    const cap = `<div class="vrow vcap" aria-hidden="true">${L.cols.map((c, i) => `<span class="vc${gstart(i) ? ' gs' : ''}">${esc((c.aliases || [])[0] || '')}</span>`).join('')}</div>`;
+    const g1 = groups.map(g => { const i = at; at += g.n; return `<span class="vh vg g${g.n}${i > 0 ? ' gs' : ''}${g.first !== top ? ' cutl' : ''}${g.last !== 'u' ? ' cutr' : ''}"${dc(i)}>${esc(g.unit)}</span>`; }).join(''); // étape 2 : data-col = première sous-colonne de l'unité, la sous-colonne touchée est celle sous le doigt
+    const sub = L.cols.map((c, i) => `<span class="vs${gstart(i) ? ' gs' : ''}"${dc(i)}>${esc(c.sub.toUpperCase())}</span>`).join('');
+    const cap = `<div class="vrow vcap" aria-hidden="true">${L.cols.map((c, i) => `<span class="vc${gstart(i) ? ' gs' : ''}"${dc(i)}>${esc((c.aliases || [])[0] || '')}</span>`).join('')}</div>`;
     head = `<div class="vrow vhead" aria-hidden="true">${g1}</div><div class="vrow vsub" aria-hidden="true">${sub}</div>${cap}`;
   }
   const body = L.cols.map((c, i) => {
     const id = byCol.get(i), start = showStart && i === L.fromCol, res = i === fcol, gs = two && gstart(i) ? ' gs' : '';
     const struck = start && fcol >= 0; // la virgule d'arrivée est posée : celle du nombre de départ est barrée (un trait, pas seulement une couleur)
+    if (fr) { // étape 2 : chaque colonne est un bouton, placée ou non, strictement semblable aux autres ; seule la position déjà essayée à tort se distingue (comme sa frontière)
+      const s = id === undefined ? null : run.state(id), dg = s && (s.status === 'ok' || s.status === 'revealed' || s.status === 'wrong') ? s.value : '', k = s ? (s.status === 'ok' ? 'ok' : s.status === 'wrong' ? 'ko' : s.status === 'revealed' ? 'rev' : '') : '', tried = String(i + 1) === bad;
+      const lab = 'Placer la virgule à droite de la colonne ' + convColLabel(c, L.family) + (dg ? ', chiffre ' + dg : ', vide') + (start ? ', virgule du nombre de départ à droite' : '') + (tried ? ', essayée : faux' : '');
+      return `<button type="button" class="vcell vcol${gs}${k ? ' ' + k : ''}${tried ? ' fko' : ''}" data-col="${i}"${tried ? ' aria-disabled="true"' : ''} aria-label="${esc(lab)}">${dg ? `<span class="v">${esc(dg)}</span>` : ''}${start ? '<span class="vcm start" aria-hidden="true">,</span>' : ''}${k ? `<span class="mk" aria-hidden="true">${CONV_MARK[k]}</span>` : ''}</button>`;
+    }
     const cm = (start ? '<span class="vcm start' + (struck ? ' struck' : '') + '" aria-hidden="true">,</span>' : '') + (res ? '<span class="vcm res" aria-hidden="true">,</span>' : '');
     if (id === undefined) return res ? `<span class="vcell vx${gs}" data-col="${i}" role="img" aria-label="${esc('Colonne ' + convColLabel(c, L.family) + ', vide, virgule du résultat à droite')}">${cm}</span>` : `<span class="vcell vx${gs}" data-col="${i}" aria-hidden="true">${cm}</span>`; // la virgule du résultat peut tomber dans une colonne que le nombre ne remplit pas (conversion vers une unité plus grande)
     const s = run.state(id), wasHidden = hidden.has(id) && s.status === 'wrong', status = wasHidden ? 'pending' : s.status, v = status === 'pending' ? '' : esc(s.value);
@@ -151,7 +159,7 @@ function convStart(pinned, carry, focus) {
   convStop();
   const st0 = convState(), p = pinned, series = p === st0.p, free = p > st0.p; // série seulement au palier courant ; au-dessus : essai libre ; en dessous (ou sauvegarde plus récente) : rejeu
   const ex = convNextEx(p), run = createConvRun(ex), n = ex.cols;
-  const inst = { p, pinned, series, free, ex, run, finished: false, msg: '', hidden: new Set(), sides: [], explain: '', root: null, tg: Date.now(), n: carry.n, good: carry.good, carry: null, isSeries: series, phase: 'place' };
+  const inst = { p, pinned, series, free, ex, run, finished: false, msg: '', hidden: new Set(), sides: [], explain: '', root: null, tg: Date.now(), focusCol: null, n: carry.n, good: carry.good, carry: null, isSeries: series, phase: 'place' };
   const chip = series ? 'Question ' + (st0.r.length + 1) + ' / ' + CONV_SERIES : free ? 'Essai libre · ' + ((st0.t && st0.t.p === p ? st0.t.r.length : 0) + 1) + ' / ' + CONV_SERIES : 'Rejeu · ' + (carry.n + 1) + ' / ' + CONV_SERIES;
   const keys = '123456789'.split('').map(d => `<button type="button" class="key" data-k="${d}">${d}</button>`).join('')
     + '<button type="button" class="key back ghost" data-k="back" aria-label="Effacer">⌫</button><button type="button" class="key" data-k="0">0</button><button type="button" class="key ok" data-k="ok" disabled>Terminé</button>';
@@ -186,7 +194,8 @@ function convStart(pinned, carry, focus) {
     const mg = $('#vmsg'); if (mg) mg.textContent = inst.msg;
     if (ph !== inst.phase) { inst.phase = ph; inst.tg = Date.now(); const lv = $('#vlive'); if (lv && CONV_STEP[ph]) lv.textContent = CONV_STEP[ph]; } // nouveaux contrôles : garde anti double-tap, étape annoncée
     if (refocus && ph !== 'done') { // focus après chaque case
-      const el = ph === 'frontier' ? $('.vfront:not(.ko)') : $('.vcell.active');
+      let el = ph === 'frontier' ? $('.vfront:not(.ko)') : $('.vcell.active');
+      if (ph === 'frontier' && inst.focusCol !== null) { const cs = [...inst.root.querySelectorAll('#vtab .vcol')], n = cs.length; for (let k = 1; k <= n; k++) { const x = cs[(inst.focusCol + k) % n]; if (x && !x.classList.contains('fko')) { el = x; break; } } } // colonne touchée à tort : le focus passe à la colonne suivante non essayée
       if (el && el.focus) el.focus({ preventScroll: true });
     }
     if ((ph === 'read' && inst.msg) || (two && (ph === 'read' || ph === 'place'))) { // message long (révélation + explication) : « Terminé » ne doit pas rester sous le bord de l'écran ; aires et volumes : en-tête à trois rangées, le pavé descend (aussi pendant le placement, qui demande les 0 du bas du pavé)
@@ -265,8 +274,9 @@ function convStart(pinned, carry, focus) {
     announce(r, 'Essaie encore.', 'La bonne valeur est affichée, on continue.');
     paint(true);
   };
-  const chooseFront = i => {
+  const chooseFront = (i, col) => {
     if (!live()) return;
+    inst.focusCol = Number.isInteger(col) ? col : null; // le focus reste dans les colonnes si l'élève a touché une colonne
     const a = run.active(); if (!a || a.kind !== 'frontier' || !Number.isInteger(i) || i < 0 || i >= a.slots) return;
     const s = run.state('frontier');
     if (s.status === 'wrong' && s.value === String(i)) { inst.msg = 'Tu as déjà essayé cette position : choisis-en une autre.'; paint(true); return; }
@@ -274,6 +284,11 @@ function convStart(pinned, carry, focus) {
     if (r.status === 'ignored') return;
     announce(r, 'Essaie encore.', 'La bonne position est affichée, on continue.');
     paint(true);
+  };
+  const chooseCol = c => { // la virgule va à droite de la colonne c : c'est la frontière c + 1 (même essai, même diagnostic)
+    if (!live()) return;
+    const a = run.active(); if (!a || a.kind !== 'frontier' || !Number.isInteger(c) || c < 0 || c >= run.layout.cols.length) return;
+    chooseFront(c + 1, c);
   };
   const finishRead = () => {
     if (!live()) return;
@@ -292,6 +307,17 @@ function convStart(pinned, carry, focus) {
 
   inst.root.addEventListener('click', e => {
     if (convCur !== inst) return; // exercice périmé (déjà quitté ou remplacé)
+    const hd = e.target && e.target.closest ? e.target.closest('#vtab .vh, #vtab .vs, #vtab .vc') : null; // en-tête touché : data-col n'existe que pendant l'étape 2
+    if (hd && inst.root.contains(hd) && hd.hasAttribute('data-col')) {
+      if (!live() || fresh()) return;
+      let c = Number(hd.dataset.col);
+      if (hd.classList.contains('vg')) { // unité de deux ou trois sous-colonnes : la sous-colonne est celle sous le doigt
+        const r = hd.getBoundingClientRect ? hd.getBoundingClientRect() : null, k = Number((/\bg(\d)\b/.exec(hd.className) || [])[1]) || 1;
+        if (!r || !(r.width > 0) || typeof e.clientX !== 'number') return;
+        c += Math.max(0, Math.min(k - 1, Math.floor((e.clientX - r.left) / r.width * k)));
+      }
+      chooseCol(c); return;
+    }
     const b = e.target && e.target.closest ? e.target.closest('button') : null; if (!b || !inst.root.contains(b) || b.disabled) return;
     if (b.id === 'vnext' || b.id === 'vagain') {
       if (!inst.finished || fresh()) return;
@@ -302,6 +328,7 @@ function convStart(pinned, carry, focus) {
     if (!live() || fresh()) return;
     if (b.classList.contains('key')) { const k = b.dataset.k; if (k === 'back') erase(); else if (k === 'ok') finishRead(); else press(k); }
     else if (b.classList.contains('vfront')) chooseFront(Number(b.dataset.i));
+    else if (b.classList.contains('vcol')) chooseCol(Number(b.dataset.col));
   });
   const onKey = e => {
     if (convCur !== inst || !inst.root.isConnected) { document.removeEventListener('keydown', onKey); return; }
@@ -310,8 +337,8 @@ function convStart(pinned, carry, focus) {
     const k = e.key;
     if (/^\d$/.test(k)) { e.preventDefault(); if (!e.repeat) press(k); return; }
     if (k === 'Backspace') { e.preventDefault(); if (!e.repeat) erase(); return; }
-    const grp = t && t.classList ? (t.classList.contains('vfront') ? '.vfront' : '') : '';
-    if (grp && /^Arrow(Left|Right|Up|Down)$/.test(k)) { // flèches : d'une frontière à l'autre
+    const grp = t && t.classList ? (t.classList.contains('vfront') ? '.vfront' : t.classList.contains('vcol') ? '.vcol' : '') : '';
+    if (grp && /^Arrow(Left|Right|Up|Down)$/.test(k)) { // flèches : d'une frontière à l'autre, ou d'une colonne à l'autre
       e.preventDefault();
       const all = [...inst.root.querySelectorAll(grp)], i = all.indexOf(t), j = Math.max(0, Math.min(all.length - 1, i + (k === 'ArrowRight' || k === 'ArrowDown' ? 1 : -1)));
       if (all[j] && all[j].focus) all[j].focus({ preventScroll: true });

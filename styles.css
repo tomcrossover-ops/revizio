@@ -666,6 +666,9 @@ html[data-theme] .vtab button.vh.pick { background: color-mix(in srgb, var(--pri
 html[data-theme] .vtab button.vh.pick.ko { background: color-mix(in srgb, var(--ko) 14%, var(--card)); color: var(--text); opacity: 1; text-decoration: line-through; }
 .vtab .vh.chosen, .vtab .vcell.chosen { background: color-mix(in srgb, var(--primary) 12%, var(--card)); }
 .vtab button.vcell:disabled { opacity: 1; cursor: default; }
+/* étape 2 (3.46.1) : toutes les colonnes se touchent de la même façon (case et en-tête) ; un trait pointillé en bas dit « touche-moi » sans la couleur seule */
+.vtab button.vcol { cursor: pointer; border-bottom: 3px dotted var(--link); }
+.vtab .vh[data-col], .vtab .vs[data-col], .vtab .vc[data-col] { cursor: pointer; }
 .vtab button.vcell:hover { background: var(--card); }
 /* thèmes : mêmes précautions que pour .vfront (avant les états, de même spécificité) */
 html[data-theme] .vtab button.vcell, html[data-theme] .vrd button.vcell { background: var(--card); color: var(--text); text-transform: none; letter-spacing: 0; box-shadow: none; text-shadow: none; }
@@ -673,6 +676,9 @@ html .vtab button.vcell.active { z-index: 1; outline: 3px solid var(--link); out
 html .vtab button.vcell.ok { background: color-mix(in srgb, var(--ok) 16%, var(--card)); color: var(--text); }
 html .vtab button.vcell.ko { background: color-mix(in srgb, var(--ko) 14%, var(--card)); color: var(--text); }
 html .vtab button.vcell.rev { background: color-mix(in srgb, var(--warn) 18%, var(--card)); color: var(--text); }
+html .vtab button.vcell.fko { background: color-mix(in srgb, var(--ko) 14%, var(--card)); color: var(--text); outline: 2px dashed var(--ko); outline-offset: -4px; } /* colonne déjà essayée à tort : même pointillé que sa frontière */
+html .vtab button.vcol:active { background: color-mix(in srgb, var(--primary) 14%, var(--card)); }
+html .vtab button.vcol:focus-visible { z-index: 2; outline: 3px solid var(--link); outline-offset: -3px; }
 .vtab .mk, .vrd .mk { position: absolute; top: 1px; right: 3px; font-size: .68rem; font-weight: 800; line-height: 1; color: var(--text); }
 .vtab .vcm { position: absolute; bottom: 3px; right: 2px; font-size: 1.5rem; font-weight: 900; line-height: 1; color: var(--muted); pointer-events: none; }
 .vtab .vcm.res { color: var(--link); right: 1px; }

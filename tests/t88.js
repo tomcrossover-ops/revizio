@@ -13,7 +13,7 @@ const css = rd('styles.css');
 const rule = sel => { const i = css.indexOf('\n' + sel + ' {'); if (i < 0) return ''; return css.slice(i + 1, css.indexOf('}', i) + 1); };
 
 /* ---------- version 3.44 ---------- */
-check('version 3.46 : core.js ligne 4, sw.js ligne 1, t2 et t68', /^const APP_VERSION = '3\.46'/.test(rd('core.js').split('\n')[3]) && /^const VERSION = '3\.46'/.test(rd('sw.js').split('\n')[0]) && /Version installée : 3\\\.46/.test(rd('tests/t2.js')) && /3\\\.46/.test(rd('tests/t68.js')));
+check('version 3.46.1 : core.js ligne 4, sw.js ligne 1, t2 et t68', /^const APP_VERSION = '3\.46\.1'/.test(rd('core.js').split('\n')[3]) && /^const VERSION = '3\.46\.1'/.test(rd('sw.js').split('\n')[0]) && /Version installée : 3\\\.46/.test(rd('tests/t2.js')) && /3\\\.46/.test(rd('tests/t68.js')));
 
 /* ---------- CSS : mise en page à 390 px ---------- */
 check('CSS : tableau en grille de colonnes minmax(0, 1fr), contenu rogné par le cadre (pas de défilement horizontal)', /\.vtab \.vrow \{[^}]*grid-template-columns: repeat\(var\(--n\), minmax\(0, 1fr\)\)/.test(css) && /\.vtab \{[^}]*overflow: hidden/.test(css));
@@ -26,10 +26,17 @@ check('CSS : message d\'erreur compact dans la zone d\'actions (corps 0,85 rem)'
 { const iw = css.indexOf('Atelier de calcul'), ic = css.indexOf('Atelier de conversions : hub');
   check('CSS : bloc des conversions avant « Atelier de calcul », qui reste au-delà de 80 % (t67)', ic > 0 && ic < iw && iw > css.length * 0.8, iw + '/' + css.length); }
 
+/* ---------- étape 2 (3.46.1) : colonnes touchables ---------- */
+check('CSS : colonne touchable = bouton de 44 px de haut au moins (.vtab .vcell), curseur main, trait pointillé en bas (forme, pas la couleur seule)', /\.vtab \.vcell \{[^}]*min-height: 44px/.test(css) && /\.vtab button\.vcol \{[^}]*cursor: pointer; border-bottom: 3px dotted var\(--link\)/.test(css));
+check('CSS : focus visible des colonnes touchables = contour de 3 px (--link), après la règle de la colonne essayée', /html \.vtab button\.vcol:focus-visible \{[^}]*outline: 3px solid var\(--link\)/.test(css) && css.indexOf('html .vtab button.vcol:focus-visible') > css.indexOf('html .vtab button.vcell.fko'));
+check('CSS : colonne essayée à tort = contour pointillé de 2 px (--ko) et fond teinté (pas la couleur seule)', /html \.vtab button\.vcell\.fko \{[^}]*outline: 2px dashed var\(--ko\)/.test(css));
+check('CSS : en-têtes touchables (data-col) : curseur main, aucune règle de défilement horizontal ajoutée', /\.vtab \.vh\[data-col\], \.vtab \.vs\[data-col\], \.vtab \.vc\[data-col\] \{ cursor: pointer; \}/.test(css));
+
 /* ---------- énoncés : 8 colonnes de 44 px dans 358 px, 9 frontières sur 3 colonnes, textes courts ---------- */
 const src = rd('convscreen.js');
 const steps = [...src.matchAll(/^\s*(start|place|frontier|read): '([^']+)'/gm)].map(m => m[2]);
 check('texte d\'étape : 3 textes, 105 caractères au plus (deux lignes à 390 px, corps 0,9 rem)', steps.length === 3 && steps.every(t => t.length <= 105), steps.map(t => t.length).join(','));
+check('texte de l\'étape 2 : dit les deux gestes (une colonne, une frontière), ≤ 88 caractères (deux lignes à 320 px, corps 0,9 rem : mesuré en Chromium, 85 caractères)', steps[1] && /colonne/.test(steps[1]) && /frontière/.test(steps[1]) && /à sa droite/.test(steps[1]) && steps[1].length <= 88, String(steps[1] && steps[1].length));
 check('texte d\'étape : numérotés « Étape n sur 3 » dans l\'ordre', steps.every((t, i) => t.indexOf('Étape ' + (i + 1) + ' sur 3 :') === 0));
 const USABLE = 358, CELL = 44, GAP = 6;
 check('géométrie : 8 colonnes de 44 px tiennent dans 358 px, 9 colonnes non (largeur maximale 8)', 8 * CELL <= USABLE && 9 * CELL > USABLE);
@@ -104,7 +111,7 @@ check('en-têtes : l\'unité la plus longue (dag, mag) tient dans une colonne de
   const pct = (sel, prop, v) => { const m = new RegExp('color-mix\\(in srgb, var\\(--' + v + '\\) (\\d+)%, var\\(--card\\)\\)').exec(rule(sel)); return m ? Number(m[1]) : NaN; };
   const P = { active: pct('html .vtab button.vcell.active', 'background', 'primary'), ok: pct('html .vtab button.vcell.ok', 'background', 'ok'), ko: pct('html .vtab button.vcell.ko', 'background', 'ko'), rev: pct('html .vtab button.vcell.rev', 'background', 'warn'),
     chosen: pct('.vtab .vh.chosen, .vtab .vcell.chosen', 'background', 'primary'), pick: pct('html[data-theme] .vtab button.vh.pick', 'background', 'primary'), pickko: pct('html[data-theme] .vtab button.vh.pick.ko', 'background', 'ko'),
-    frko: pct('html[data-theme] .vfront.ko', 'background', 'ko'), msg: (/\.cmsg:not\(:empty\) \{[^}]*color-mix\(in srgb, var\(--warn\) (\d+)%, var\(--card\)\)/.exec(css) || [])[1] };
+    fko: pct('html .vtab button.vcell.fko', 'background', 'ko'), frko: pct('html[data-theme] .vfront.ko', 'background', 'ko'), msg: (/\.cmsg:not\(:empty\) \{[^}]*color-mix\(in srgb, var\(--warn\) (\d+)%, var\(--card\)\)/.exec(css) || [])[1] };
   check('CSS : pourcentages de mélange lus (actif, juste, faux, révélé, choisi, en-tête, en-tête essayé, frontière essayée, message)', Object.values(P).every(v => Number(v) > 0 && Number(v) < 100), JSON.stringify(P));
   for (const [name, v] of Object.entries(TH)) {
     const c = k => hex(v[k]), card = c('--card'), bg = c('--bg'), text = c('--text'), muted = c('--muted'), prim = c('--primary'), link = c('--link'), ok = c('--ok'), ko = c('--ko'), warn = c('--warn');
@@ -120,6 +127,9 @@ check('en-têtes : l\'unité la plus longue (dag, mag) tient dans une colonne de
     need('unité d\'en-tête essayée à tort (barrée)', text, mix(ko, P.pickko, card), 4.5);
     need('frontière : texte (--text) sur la carte', text, card, 4.5);
     need('frontière essayée à tort : texte', text, mix(ko, P.frko, card), 4.5);
+    need('colonne essayée à tort (étape 2) : texte', text, mix(ko, P.fko, card), 4.5);
+    need('colonne essayée à tort : contour pointillé (--ko) sur la carte', ko, card, 3);
+    need('colonne à toucher : trait pointillé du bas (--link) sur la carte', link, card, 3);
     need('message d\'erreur : texte sur son fond', text, mix(warn, Number(P.msg), card), 4.5);
     need('texte d\'étape et étiquettes (--muted) sur le fond de page', muted, bg, 4.5);
     need('texte d\'aide (--muted) sur la carte', muted, card, 4.5);
