@@ -293,7 +293,7 @@ function suite(api, N, N4 = N) {
   const src = fs.readFileSync(dir + 'geo.js', 'utf8');
   const code = src.split('/* ---------- État')[0].replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
   check('geo.js : toujours pur (ni DOM, ni db, ni stockage)', !/\b(document|window|localStorage|sessionStorage|navigator|db)\b/.test(code) && (code.match(/Math\.random/g) || []).length <= 1);
-  check('dds est disponible : GEO_LIVE (les 4 ateliers depuis le lot 2)', same(T.GEO_LIVE, ['pts', 'dds', 'par', 'bis']));
+  check('dds est disponible : GEO_LIVE (les 5 ateliers depuis 3.45)', same(T.GEO_LIVE, ['pts', 'dds', 'par', 'bis', 'pla']));
 
   const t0 = Date.now();
   let real;

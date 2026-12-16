@@ -329,7 +329,7 @@ const refHit = (fig, x, y, ppu) => {
     ['viseur : cursorLabel vrai par défaut', s => s.replace('ui.cursorLabel === true', 'ui.cursorLabel !== false')],
     ['figSvg impure (horloge dans la sortie)', s => s.replace('data-u="${figN(lay.u)}"', 'data-u="${figN(lay.u)}" data-t="${Math.random()}"')],
     ['largeur de viewBox non plafonnée', s => s.replace('Math.min(FIG_WMAX, Math.max(FIG_WMIN, n))', 'n')],
-    ['une zone d\'objet en double', s => s.replace('`<g class="gfig-hit">${hitO}${hitG}</g></svg>`', '`<g class="gfig-hit">${hitO}${hitO}${hitG}</g></svg>`')],
+    ['une zone d\'objet en double', s => s.replace('`<g class="gfig-hit">${hitO}${hitC}${hitG}</g></svg>`', '`<g class="gfig-hit">${hitO}${hitO}${hitC}${hitG}</g></svg>`')],
     ['étiquette de point absente', s => s.replace('const labels = pts.filter(geoDirOk)', 'const labels = pts.filter(() => false)')],
     ['rayon d\'une demi-droite pris pour une droite (distance)', s => s.replace("if (u.kind !== 'line') t = Math.max(0, t);", '')]
   ];

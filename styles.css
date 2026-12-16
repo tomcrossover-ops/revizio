@@ -627,6 +627,13 @@ html .geo-run button.gnum-fld { border-style: solid; border-width: 3px; backgrou
 .gfig-deg { fill: var(--text); font-weight: 800; paint-order: stroke; stroke: var(--card); stroke-width: 4px; stroke-linejoin: round; font-variant-numeric: tabular-nums; }
 .gfig-sola { fill: none; stroke: var(--g-sol); stroke-linecap: round; }
 .gfig-2 .gfig-solt { paint-order: stroke; stroke: var(--card); stroke-width: 4px; stroke-linejoin: round; }
+/* Droite à repères (pla) : tous les repères sont des anneaux identiques ; sélectionné = anneau plus gros, plein, teinté, halo en tirets ; essayé (faux) = tirets + croix ; solution = anneau en tirets + point plein (formes ET couleurs) */
+.gfig-cr { fill: var(--card); stroke: var(--text); }
+.gfig-cand.sel .gfig-cr { fill: color-mix(in srgb, var(--g-sel) 24%, var(--card)); stroke: var(--g-sel); }
+.gfig-chalo { fill: none; stroke: var(--g-sel); stroke-opacity: .6; }
+.gfig-cand.ko .gfig-cr { fill: color-mix(in srgb, var(--ko) 12%, var(--card)); stroke: var(--ko); stroke-dasharray: 3 2.5; }
+.gfig-cx { stroke: var(--ko); fill: none; stroke-linecap: round; }
+.gfig-hitc { fill: none; stroke: none; pointer-events: none; } /* zone déclarative d'un repère : le toucher est résolu par figHit (repère le plus proche) */
 /* fin angles et droites étiquetées */
 /* ---------- Atelier de conversions : hub, tableau de conversion, frontières de la virgule (3.44 ; couleurs = variables du thème) ---------- */
 .conv-card .vpals { list-style: none; display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; }

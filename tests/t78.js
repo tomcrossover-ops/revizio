@@ -68,12 +68,12 @@ const css = rd('styles.css');
   { const ix = rd('index.html'), sw = rd('sw.js');
     check('index.html : geoscreen.js après geofig.js, avant app.js', ix.indexOf('src="geoscreen.js"') > ix.indexOf('src="geofig.js"') && ix.indexOf('src="app.js"') > ix.indexOf('src="geoscreen.js"'));
     check('sw.js : ASSETS contient geoscreen.js après geofig.js', sw.indexOf("'geoscreen.js'") > sw.indexOf("'geofig.js'") && sw.indexOf("'geoscreen.js'") < sw.indexOf("'app.js'"));
-    check('version 3.44.3', /APP_VERSION = '3\.44\.3'/.test(rd('core.js')) && /VERSION = '3\.44\.3'/.test(sw)); }
+    check('version 3.45', /APP_VERSION = '3\.45'/.test(rd('core.js')) && /VERSION = '3\.45'/.test(sw)); }
 
   /* ---------- hub et routes ---------- */
   await h.go('#/geo');
   let cards = h.$$('#app .geo-card');
-  check('hub : quatre cartes (pts, dds, par, bis), dans l\'ordre', J(cards.map(c => c.dataset.fam)) === '["pts","dds","par","bis"]', J(cards.map(c => c.dataset.fam)));
+  check('hub : cinq cartes (pts, dds, par, bis, pla), dans l\'ordre', J(cards.map(c => c.dataset.fam)) === '["pts","dds","par","bis","pla"]', J(cards.map(c => c.dataset.fam)));
   check('hub : noms français et titre', /Placer un point/.test(cards[0].textContent) && /Droite, demi-droite, segment/.test(cards[1].textContent) && /Atelier de géométrie/.test(h.$('#app h1').textContent));
   check('hub : palier 1 sur 4, série 0 / 6', cards.every(c => /Palier 1 sur 4/.test(c.textContent) && /0 \/ 6/.test(c.textContent)), cards[0].textContent);
   check('hub : lien Commencer vers chaque atelier', cards.every(c => { const a = c.querySelector('a[href="#/geo/' + c.dataset.fam + '"]'); return a && /Commencer/.test(a.textContent); }));
@@ -95,7 +95,7 @@ const css = rd('styles.css');
     check('route ' + hash + ' : écran de question jouable (plus de redirection vers le hub)', h.w.location.hash === hash && h.$$('#app .geo-card').length === 0 && !!cur(h) && cur(h).fam === hash.split('/')[2], h.w.location.hash);
   }
   await h.go('#/geo/pts/9'); await h.wait(40);
-  check('route palier hors 1..4 → hub', h.w.location.hash === '#/geo' && h.$$('#app .geo-card').length === 4, h.w.location.hash);
+  check('route palier hors 1..4 → hub', h.w.location.hash === '#/geo' && h.$$('#app .geo-card').length === 5, h.w.location.hash);
   await h.go('#/geo/pts/0'); await h.wait(40);
   check('route palier 0 → hub', h.w.location.hash === '#/geo');
   noErr(h, 'hub');
@@ -106,8 +106,8 @@ const css = rd('styles.css');
   check('accueil : tuile « 📐 Atelier de géométrie » vers #/geo', !!tile(h) && /📐/.test(tile(h).textContent) && /Atelier de géométrie/.test(tile(h).textContent), h.$('#app').textContent.slice(0, 200));
   check('accueil : sous-titre « Commence ici » sans activité', /Commence ici/.test(tile(h).textContent) && h.$('#app a[href="#/calcul"]'));
   check('accueil : la tuile du calcul reste en place', !!h.$('#app a.atelier-tile[href="#/calcul"]'));
-  h = await mk(base({ activity: { days: [], geo: { par: { p: 3, r: [], done: 4 }, bis: { p: 2, r: [1], done: 2 }, pts: { p: 2, r: [], done: 6 }, dds: { p: 3, r: [], done: 9 } } } })); await h.go('#/');
-  check('accueil : sous-titre = palier du moins avancé des 4 ateliers (par P3, bis P2, pts P2, dds P3 → « Prochain : Points P2 », premier des ex æquo)', /Prochain : Points P2/.test(tile(h).textContent) && h.t.geoTileSub() === 'Prochain : Points P2', h.t.geoTileSub());
+  h = await mk(base({ activity: { days: [], geo: { par: { p: 3, r: [], done: 4 }, bis: { p: 2, r: [1], done: 2 }, pts: { p: 2, r: [], done: 6 }, dds: { p: 3, r: [], done: 9 }, pla: { p: 3, r: [], done: 5 } } } })); await h.go('#/');
+  check('accueil : sous-titre = palier du moins avancé des 5 ateliers (par P3, bis P2, pts P2, dds P3, pla P3 → « Prochain : Points P2 », premier des ex æquo)', /Prochain : Points P2/.test(tile(h).textContent) && h.t.geoTileSub() === 'Prochain : Points P2', h.t.geoTileSub());
   h = await mk(base({ activity: { days: [], geo: { par: { p: 3, r: [1], done: 4 }, bis: { p: 4, m: true, r: [], done: 40 } } } })); await h.go('#/');
   check('accueil : seuls par/bis commencés → ils comptent désormais (« Prochain : Points P1 », pas « Commence ici »)', /Prochain : Points P1/.test(tile(h).textContent) && !/Commence ici/.test(tile(h).textContent), h.t.geoTileSub());
   h = await mk(base({ activity: { days: [], geo: [] } })); await h.go('#/');

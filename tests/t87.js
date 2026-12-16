@@ -55,7 +55,7 @@ const css = rd('styles.css');
     check('l\'écran ne lit jamais la grille attendue : ni solveConv, ni .expected, ni .alt, ni data-expected', !/solveConv\s*\(/.test(src.replace(/\/\*[\s\S]*?\*\//g, '')) && !/\.expected\b|\.alt\b|data-(expected|answer|ok|correct)/.test(src.replace(/\/\*[\s\S]*?\*\//g, '')));
     check('convFinish n\'est appelé qu\'à un seul endroit de l\'écran', (src.match(/convFinish\(/g) || []).length === 1, String((src.match(/convFinish\(/g) || []).length));
     check('mode concentré : le routeur connaît conv/<palier>', /conv\\\/\[1-3\]/.test(app) || /conv\\\/\(/.test(app), 'regex focus');
-    check('version 3.44.3 : app et sw', /APP_VERSION = '3\.44\.3'/.test(rd('core.js')) && /^const VERSION = '3\.44\.3'/.test(rd('sw.js'))); }
+    check('version 3.45 : app et sw', /APP_VERSION = '3\.45'/.test(rd('core.js')) && /^const VERSION = '3\.45'/.test(rd('sw.js'))); }
   check('convscreen.js déclaré : index.html, sw.js ASSETS, harness, t3', /<script src="convscreen\.js"><\/script>/.test(rd('index.html')) && /'convscreen\.js'/.test(rd('sw.js')) && /'convscreen\.js'/.test(rd('tests/harness.js')) && /convscreen\.js,app\.js/.test(rd('tests/t3.js')));
 
   /* ---------- routes ---------- */

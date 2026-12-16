@@ -9,7 +9,7 @@
    Droite à repères (famille pla) : `fig.cands = [{ id: 'm0', x, y }, …]`, alignés et équidistants, A, B… posés sur des repères ; mode de réponse `tap-mark` (id d'un repère) ; `genQ(famille, palier, rng, avoid)` : `avoid` n'est lu que par pla. */
 'use strict';
 
-const GEO_FAMS = ['pts', 'dds', 'par', 'bis', 'pla'], GEO_LIVE = ['pts', 'dds', 'par', 'bis'], GEO_PALIERS = 4, GEO_SERIES = 6, GEO_PASS = 5, GEO_MAXR = GEO_SERIES - 1; // GEO_MAXR : résultats de série conservés (une série se réinitialise à la 6e) ; core.js (normGeo) en garde un littéral, vérifié par tests/t76.js
+const GEO_FAMS = ['pts', 'dds', 'par', 'bis', 'pla'], GEO_LIVE = ['pts', 'dds', 'par', 'bis', 'pla'], GEO_PALIERS = 4, GEO_SERIES = 6, GEO_PASS = 5, GEO_MAXR = GEO_SERIES - 1; // GEO_MAXR : résultats de série conservés (une série se réinitialise à la 6e) ; core.js (normGeo) en garde un littéral, vérifié par tests/t76.js
 
 /* entier dans [lo, hi] ; tolère un rng dégénéré (0, 0,999…, ≥ 1, NaN) */
 const geoInt = (rng, lo, hi) => { if (hi <= lo) return lo; let r = Number(rng()); r = r >= 1 ? 0.999999 : r > 0 ? r : 0; return lo + Math.min(hi - lo, Math.floor(r * (hi - lo + 1))); };

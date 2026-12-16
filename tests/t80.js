@@ -341,7 +341,7 @@ function suite(api, N, N4 = N) {
   const src = fs.readFileSync(dir + 'geo.js', 'utf8');
   const code = src.split('/* ---------- État')[0].replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
   check('geo.js : toujours pur (ni DOM, ni db, ni stockage)', !/\b(document|window|localStorage|sessionStorage|navigator|db)\b/.test(code) && (code.match(/Math\.random/g) || []).length <= 1);
-  check('GEO_LIVE : par est jouable et affichée au hub (écran : tests/t83.js)', same(T.GEO_LIVE, ['pts', 'dds', 'par', 'bis']) && same(T.GEO_FAMS, ['pts', 'dds', 'par', 'bis', 'pla']));
+  check('GEO_LIVE : par est jouable et affichée au hub (écran : tests/t83.js)', same(T.GEO_LIVE, ['pts', 'dds', 'par', 'bis', 'pla']) && same(T.GEO_FAMS, ['pts', 'dds', 'par', 'bis', 'pla']));
   check('genQ(par) joue sans GEO_LIVE (bis aussi depuis la tâche 2 : tests/t81.js)', T.genQ('par', 1, lcg(1)).family === 'par' && T.genQ('bis', 1, lcg(1)).family === 'bis' && rangeErr(() => T.genQ('bis', 5, lcg(1))));
   check('genQ(par, 5) → RangeError', rangeErr(() => T.genQ('par', 5, lcg(1))) && rangeErr(() => T.genQ('par', 0, lcg(1))));
   check('pts et dds inchangés : mêmes questions à graine égale qu’avant (empreinte)', (() => { const r = lcg(5); return ['pts', 'dds'].every(f => [1, 2, 3, 4].every(p => T.genQ(f, p, r).family === f)); })());

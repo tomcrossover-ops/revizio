@@ -62,20 +62,20 @@ const css = rd('styles.css');
 
   /* ---------- API, source ---------- */
   let h = await mk(); let T = h.t;
-  check('GEO_LIVE = les 4 ateliers, dans l\'ordre', J(T.GEO_LIVE) === '["pts","dds","par","bis"]', J(T.GEO_LIVE));
+  check('GEO_LIVE = les 5 ateliers, dans l\'ordre (pla depuis 3.45)', J(T.GEO_LIVE) === '["pts","dds","par","bis","pla"]', J(T.GEO_LIVE));
   { const src = rd('geoscreen.js'), app = rd('app.js');
     check('plus aucune redirection par/bis vers le hub dans l\'écran ni dans le routeur', !/par\/bis \(lot suivant\)/.test(src) && !/par et bis \(lot suivant\)/.test(app) && !/lot suivant/.test(src));
     check('le toucher sur la figure passe par figTouch, jamais par e.target', /figTouch\(q\.fig/.test(src) && !/e\.target\.(dataset|getAttribute)\([^)]*(oid|obj)/.test(src));
-    check('mode concentré : le routeur connaît par et bis', /geo\\\/\(pts\|dds\|par\|bis\)/.test(app)); }
+    check('mode concentré : le routeur connaît par et bis', /geo\\\/\(pts\|dds\|par\|bis\|pla\)/.test(app)); }
 
   /* ---------- hub ---------- */
   await h.go('#/geo');
   let cards = h.$$('#app .geo-card');
-  check('hub : quatre cartes, dans l\'ordre pts, dds, par, bis', J(cards.map(c => c.dataset.fam)) === '["pts","dds","par","bis"]', J(cards.map(c => c.dataset.fam)));
+  check('hub : cinq cartes, dans l\'ordre pts, dds, par, bis, pla', J(cards.map(c => c.dataset.fam)) === '["pts","dds","par","bis","pla"]', J(cards.map(c => c.dataset.fam)));
   check('hub : noms français de par et bis', /Parallèles/.test(cards[2].textContent) && /perpendiculaires/.test(cards[2].textContent) && /Bissectrice/.test(cards[3].textContent), cards[2].textContent + cards[3].textContent);
   check('hub : chaque carte à palier 1 sur 4, série 0 / 6, Commencer, 4 paliers cliquables, rien de verrouillé',
     cards.every(c => /Palier 1 sur 4/.test(c.textContent) && /0 \/ 6/.test(c.textContent) && !!c.querySelector('a[href="#/geo/' + c.dataset.fam + '"]') && [1, 2, 3, 4].every(i => !!c.querySelector('a[href="#/geo/' + c.dataset.fam + '/' + i + '"]')) && !c.querySelector('.lock')));
-  check('hub : chaque carte a une description de palier distincte et non vide', new Set(cards.map(c => c.querySelector('.pdesc').textContent)).size === 4 && cards.every(c => c.querySelector('.pdesc').textContent.length > 8));
+  check('hub : chaque carte a une description de palier distincte et non vide', new Set(cards.map(c => c.querySelector('.pdesc').textContent)).size === 5 && cards.every(c => c.querySelector('.pdesc').textContent.length > 8));
   { const pal = f => [1, 2, 3, 4].map(i => { const c = h.$('.geo-card[data-fam="' + f + '"] a[href="#/geo/' + f + '/' + i + '"]'); return c.getAttribute('aria-label'); });
     check('hub : par et bis, le nom accessible des paliers commence par le texte visible et décrit le palier (WCAG 2.5.3)', ['par', 'bis'].every(f => pal(f).every((l, i) => l.indexOf('P' + (i + 1)) === 0 && l.length > 30 && new Set(pal(f)).size === 4)), J(pal('par'))); }
   h = await mk(geoSt({ pts: { p: 2, r: [1, 0], done: 7 }, dds: { p: 4, m: true, r: [], done: 40 }, par: { p: 3, r: [1, 1, 0], done: 12 }, bis: { p: 4, m: true, r: [], done: 31 } }));
@@ -85,21 +85,21 @@ const css = rd('styles.css');
   check('hub : lire l\'état ne le modifie pas', J(h.t.geoState('par')) === J({ p: 3, r: [1, 1, 0], done: 12, mastered: false }) || (h.t.geoState('par').p === 3 && h.t.geoState('par').done === 12 && J(h.t.geoState('par').r) === '[1,1,0]'), J(h.t.geoState('par')));
   noErr(h, 'hub');
 
-  /* ---------- tuile d'accueil : palier du moins avancé des 4 ---------- */
+  /* ---------- tuile d'accueil : palier du moins avancé des 5 (4 ateliers du lot 2 + pla) ---------- */
   const tileSub = async st => { const hh = await mk(st); await hh.go('#/'); const t = hh.$('#app a.atelier-tile[href="#/geo"]'); const s = hh.t.geoTileSub(); return { s, txt: t ? t.textContent : '', err: hh.errors.length }; };
   { let r = await tileSub(base());
     check('tuile : sans activité → « Commence ici »', r.s === 'Commence ici' && /Commence ici/.test(r.txt), r.s);
-    r = await tileSub(geoSt({ pts: { p: 3, r: [], done: 9 }, dds: { p: 2, r: [], done: 4 }, par: { p: 4, r: [], done: 20 }, bis: { p: 3, r: [1], done: 15 } }));
-    check('tuile : quatre ateliers commencés → « Prochain : <atelier le moins avancé> P2 » (dds)', r.s === 'Prochain : Droites P2' && /Prochain : Droites P2/.test(r.txt), r.s);
-    r = await tileSub(geoSt({ pts: { p: 4, m: true, r: [], done: 30 }, dds: { p: 4, m: true, r: [], done: 30 }, par: { p: 3, r: [], done: 20 }, bis: { p: 4, m: true, r: [], done: 30 } }));
+    r = await tileSub(geoSt({ pts: { p: 3, r: [], done: 9 }, dds: { p: 2, r: [], done: 4 }, par: { p: 4, r: [], done: 20 }, bis: { p: 3, r: [1], done: 15 }, pla: { p: 3, r: [], done: 7 } }));
+    check('tuile : cinq ateliers commencés → « Prochain : <atelier le moins avancé> P2 » (dds)', r.s === 'Prochain : Droites P2' && /Prochain : Droites P2/.test(r.txt), r.s);
+    r = await tileSub(geoSt({ pts: { p: 4, m: true, r: [], done: 30 }, dds: { p: 4, m: true, r: [], done: 30 }, par: { p: 3, r: [], done: 20 }, bis: { p: 4, m: true, r: [], done: 30 }, pla: { p: 4, m: true, r: [], done: 30 } }));
     check('tuile : un atelier maîtrisé ne compte pas comme le moins avancé (« Prochain : Parallèles P3 »)', r.s === 'Prochain : Parallèles P3', r.s);
     r = await tileSub(geoSt({ pts: { p: 2, r: [], done: 6 }, par: { p: 3, r: [], done: 4 } }));
     check('tuile : un atelier jamais commencé est au palier 1 : c\'est le prochain (dds, premier des ex æquo avec bis)', r.s === 'Prochain : Droites P1', r.s);
-    r = await tileSub(geoSt({ pts: { p: 2, r: [], done: 6 }, dds: { p: 2, r: [], done: 6 }, par: { p: 2, r: [], done: 6 }, bis: { p: 2, r: [], done: 6 } }));
+    r = await tileSub(geoSt({ pts: { p: 2, r: [], done: 6 }, dds: { p: 2, r: [], done: 6 }, par: { p: 2, r: [], done: 6 }, bis: { p: 2, r: [], done: 6 }, pla: { p: 2, r: [], done: 6 } }));
     check('tuile : ex æquo → le premier atelier dans l\'ordre du hub (Points)', r.s === 'Prochain : Points P2', r.s);
     r = await tileSub(geoSt({ par: { p: 3, r: [1], done: 4 } }));
     check('tuile : seul par commencé → « Prochain : Points P1 » (par compte comme les autres, pas « Commence ici »)', r.s === 'Prochain : Points P1', r.s);
-    r = await tileSub(geoSt({ pts: { p: 4, m: true, r: [], done: 30 }, dds: { p: 4, m: true, r: [], done: 30 }, par: { p: 4, m: true, r: [], done: 30 }, bis: { p: 4, m: true, r: [], done: 30 } }));
+    r = await tileSub(geoSt({ pts: { p: 4, m: true, r: [], done: 30 }, dds: { p: 4, m: true, r: [], done: 30 }, par: { p: 4, m: true, r: [], done: 30 }, bis: { p: 4, m: true, r: [], done: 30 }, pla: { p: 4, m: true, r: [], done: 30 } }));
     check('tuile : tout maîtrisé → « Maîtrisé ✔ »', r.s === 'Maîtrisé ✔' && !/Prochain/.test(r.s), r.s);
     r = await tileSub(base({ activity: { days: [], geo: [] } }));
     check('tuile : geo mal formé → « Commence ici », sans erreur', r.s === 'Commence ici' && r.err === 0, r.s);
@@ -115,7 +115,7 @@ const css = rd('styles.css');
   }
   for (const hash of ['#/geo/par/5', '#/geo/bis/0', '#/geo/par/9', '#/geo/pts/9', '#/geo/dds/0']) {
     await h.go(hash); await h.wait(30);
-    check('route ' + hash + ' → hub (palier hors 1..4)', h.w.location.hash === '#/geo' && h.$$('#app .geo-card').length === 4 && !cur(h), h.w.location.hash);
+    check('route ' + hash + ' → hub (palier hors 1..4)', h.w.location.hash === '#/geo' && h.$$('#app .geo-card').length === 5 && !cur(h), h.w.location.hash);
   }
   await h.go('#/geo/par'); await h.go('#/geo'); check('retour au hub : plus de question, mode concentré retiré, clavier libéré', !cur(h) && !h.w.document.body.classList.contains('focus') && h.kd.size === 0);
   noErr(h, 'routes');

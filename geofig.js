@@ -1,9 +1,11 @@
 /* Révizio — Atelier de géométrie : rendu SVG des figures (fonctions pures, aucune dépendance à l'état ni au DOM).
    Dépend de core.js (esc), de geo.js (GEO_L, geoNum, geoViewOf, geoObjs).
-   figSvg(fig, ui) → chaîne SVG ; ui = { sel?: id[], cursor?: {x,y}|null, cursorLabel?: boolean (étiquette « (x ; y) » du viseur, fausse par défaut), reveal?: sol|null, width?: nombre }.
+   figSvg(fig, ui) → chaîne SVG ; ui = { sel?: id[], cursor?: {x,y}|null, cursorLabel?: boolean (étiquette « (x ; y) » du viseur, fausse par défaut), reveal?: sol|null, width?: nombre, wrong?: id[] (pla : repères déjà essayés, marqués d'une croix) }.
    figTouch(fig, svgW, svgH, relX, relY, vbWidth) → { obj?, gx?, gy?, miss } : point d'entrée de l'écran (pixels relatifs au SVG → figHit).
    figLayout(fig, width) / figFromPx(lay, px, py) : passage entre l'espace du SVG (unités du viewBox) et celui de la figure.
-   figHit(fig, x, y, pxPerUnit) → { obj?, gx?, gy? } : ce qu'un toucher désigne (x, y en unités de la figure, pxPerUnit = pixels réels par unité).
+   figHit(fig, x, y, pxPerUnit) → { obj?, gx?, gy?, cand? } : ce qu'un toucher désigne (x, y en unités de la figure, pxPerUnit = pixels réels par unité).
+   Droite à repères (pla, `fig.cands`) : les repères sont des anneaux IDENTIQUES (aucun attribut, aucune classe, aucun ordre ne dit lesquels sont valables ; A et B sont des repères comme les autres, avec leur lettre) ;
+   un toucher désigne le repère le plus proche s'il est à moins de FIG_HIT.zone pixels et nettement plus proche que le suivant ; entre deux repères ou loin : aucun (`cand` absent, `miss`).
 
    Règles de conception :
    - Rien dans le SVG ne dit ce qu'est un objet (ni type, ni notation, ni classe nommée d'après son type) : les noms de classes sont génériques et
@@ -19,7 +21,7 @@
 
 const FIG_W = 358, FIG_WMIN = 240, FIG_WMAX = 390; // 358 = 390 − 2 × 16 px de marge de la page
 const FIG_UMAX = 48; // pixels maxi par unité (repère 0–6)
-const FIG_HIT = { zone: 22, shared: 14, tie: 1.5, width: 48 }; // px : demi-largeur de la zone tactile d'un trait ; rayon du marqueur partagé ; écart d'ambiguïté ; largeur déclarée (≥ 44 même réduite de 8 % sur un petit écran)
+const FIG_HIT = { zone: 22, shared: 14, tie: 1.5, width: 48, candTie: 6 }; // px : demi-largeur de la zone tactile d'un trait ; rayon du marqueur partagé ; écart d'ambiguïté ; largeur déclarée (≥ 44 même réduite de 8 % sur un petit écran) ; candTie : écart minimal entre le repère le plus proche et le suivant (sinon « entre deux repères » : aucun)
 const FIG_MARGIN = { grid: { l: 30, r: 26, t: 24, b: 28 }, par: { l: 32, r: 32, t: 24, b: 28 }, view: { l: 8, r: 8, t: 8, b: 8 } }; // par : droites étiquetées (étiquettes hors du repère)
 
 /* Aucun ordre d'entrée ne doit sortir dans le SVG (le moteur range les points [origine, passage, leurre…]) : points triés par nom, objets par identifiant */
@@ -36,8 +38,9 @@ function figBox(fig) {
   return { xmin: Math.min(0, ...xs) - 1, xmax: Math.max(1, ...xs) + 1, ymin: Math.min(0, ...ys) - 1, ymax: Math.max(1, ...ys) + 1, grid: false, labels: false };
 }
 
-/* nature de la figure : 'ang' (fig.angles), 'par' (repère + droites portant un champ `tag`), sinon 'std' (pts, dds) */
+/* nature de la figure : 'pla' (fig.cands : droite à repères), 'ang' (fig.angles), 'par' (repère + droites portant un champ `tag`), sinon 'std' (pts, dds) */
 function figKind(fig) {
+  if (fig && Array.isArray(fig.cands) && fig.cands.length) return 'pla';
   if (fig && Array.isArray(fig.angles) && fig.angles.length) return 'ang';
   if (fig && fig.grid && Array.isArray(fig.objs) && fig.objs.some(o => o && typeof o.tag === 'string')) return 'par';
   return 'std';
@@ -75,9 +78,16 @@ function figDist(u, P) {
   if (u.kind === 'segment') t = Math.min(1, t);
   return Math.hypot(P.x - (A.x + t * dx), P.y - (A.y + t * dy));
 }
+/* droite à repères : le repère le plus proche (distance exacte), s'il est assez près ET nettement plus proche que le suivant */
+function figCandHit(fig, x, y, ppu) {
+  const c = fig.cands.filter(m => m && Number.isFinite(m.x) && Number.isFinite(m.y)).map(m => ({ id: m.id, d: Math.hypot(m.x - x, m.y - y) * ppu })).sort((a, b) => a.d - b.d || figCmp(a.id, b.id));
+  if (!c.length || c[0].d > FIG_HIT.zone || (c.length > 1 && c[1].d - c[0].d < FIG_HIT.candTie)) return {};
+  return { cand: c[0].id };
+}
 function figHit(fig, x, y, pxPerUnit) {
   const out = {}, ppu = Number(pxPerUnit);
   if (!fig || !Number.isFinite(x) || !Number.isFinite(y) || !(ppu > 0)) return out;
+  if (figKind(fig) === 'pla') return figCandHit(fig, x, y, ppu);
   const g = fig.grid;
   if (g && x >= g.xmin - .5 && x <= g.xmax + .5 && y >= g.ymin - .5 && y <= g.ymax + .5) {
     out.gx = Math.min(g.xmax, Math.max(g.xmin, Math.floor(x + .5))); out.gy = Math.min(g.ymax, Math.max(g.ymin, Math.floor(y + .5)));
@@ -93,14 +103,14 @@ function figHit(fig, x, y, pxPerUnit) {
 }
 
 /* toucher en pixels RELATIFS AU SVG (clientX − rect.left, clientY − rect.top) ; svgW × svgH = taille affichée du SVG ; vbWidth = largeur du viewBox demandée à figSvg
-   (ui.width, 358 par défaut). L'échelle est celle de preserveAspectRatio « meet » (le plus petit rapport, contenu centré). → { obj?, gx?, gy?, miss } ; miss = rien de touché. */
+   (ui.width, 358 par défaut). L'échelle est celle de preserveAspectRatio « meet » (le plus petit rapport, contenu centré). → { obj?, gx?, gy?, cand?, miss } ; miss = rien de touché. */
 function figTouch(fig, svgW, svgH, relX, relY, vbWidth) {
   const miss = { miss: true };
   if (!fig || ![svgW, svgH, relX, relY].every(Number.isFinite) || svgW <= 0 || svgH <= 0) return miss;
   const lay = figLayout(fig, vbWidth), s = Math.min(svgW / lay.W, svgH / lay.H), px = (relX - (svgW - lay.W * s) / 2) / s, py = (relY - (svgH - lay.H * s) / 2) / s;
   if (px < 0 || py < 0 || px > lay.W || py > lay.H) return miss;
   const f = figFromPx(lay, px, py), hit = figHit(fig, f.x, f.y, lay.u * s);
-  return Object.assign({}, hit, { miss: hit.obj === undefined && hit.gx === undefined });
+  return Object.assign({}, hit, { miss: hit.obj === undefined && hit.gx === undefined && hit.cand === undefined });
 }
 
 /* ---------- Dessin ---------- */
@@ -190,6 +200,11 @@ function figCursorSvg(lay, c, fig, label) { // label : étiquette « (x ; y) » 
 /* la solution (après le second échec) : tout ce qui est ajouté porte la classe `gfig-sol` ; rien d'autre ne change dans le SVG */
 function figRevealSvg(lay, fig, rev, A) { // fig : aussi pour éviter les points et étiquettes ; A : contexte de l'angle (bis)
   if (lay.kind === 'ang') return figAngReveal(rev, A);
+  if (lay.kind === 'pla') { // repères valables : anneau en tirets + point plein (jamais la couleur seule), triés par identifiant
+    const cs = Array.isArray(fig.cands) ? fig.cands : [];
+    return { under: '', over: (Array.isArray(rev.cands) ? [...rev.cands].map(String).sort(figCmp) : []).map(id => cs.find(m => m.id === id)).filter(Boolean).map(m =>
+      `<circle class="gfig-sol gfig-solr" cx="${figN(lay.X(m.x))}" cy="${figN(lay.Y(m.y))}" r="12.5" stroke-width="3" stroke-dasharray="5 4"/><circle class="gfig-sol gfig-sold2" cx="${figN(lay.X(m.x))}" cy="${figN(lay.Y(m.y))}" r="3.5"/>`).join('') };
+  }
   const under = [], over = [], us = geoObjs(fig);
   (Array.isArray(rev.objs) ? [...rev.objs].sort(figCmp) : []).forEach(id => {
     const u = us.find(v => v.o.id === id); if (!u) return;
@@ -381,6 +396,7 @@ function figAngReveal(rev, A) {
 function figAria(fig, lay) {
   const vis = (Array.isArray(fig.points) ? fig.points : []).filter(p => p && !p.hidden);
   const names = vis.map(p => p && p.label).filter(Boolean).map(String).sort(figCmp); // triés : l'ordre du moteur trahirait l'origine d'une demi-droite
+  if (lay.kind === 'pla') return 'Droite portant des repères.' + (names.length ? ' Points : ' + names.join(', ') + '.' : ''); // contexte seulement : ni nombre de repères, ni rien de la réponse
   if (lay.kind === 'ang') { const { O, rays } = figRays(fig), rl = rays.map(r => r.label).filter(Boolean).sort(figCmp); return 'Angle de sommet ' + (O ? O.label : '') + '.' + (rl.length ? ' Rayons : ' + rl.join(', ') + '.' : ''); }
   if (lay.kind === 'par') {
     const tags = (Array.isArray(fig.objs) ? fig.objs : []).map(o => o && typeof o.tag === 'string' ? o.tag : '').filter(Boolean).sort(figCmp);
@@ -402,12 +418,17 @@ function figSvg(fig, ui) {
   const objs = ang ? (A ? A.rays.filter(r => !sel.has(r.id)).concat(A.rays.filter(r => sel.has(r.id))).map(r => figRaySvg(A, r, sel.has(r.id))).join('') : '')
     : us.filter(u => !sel.has(u.o.id)).concat(us.filter(u => sel.has(u.o.id))).map(u => figObjSvg(lay, u, sel.has(u.o.id))).join(''); // les sélectionnés par-dessus
   const extra = par ? `<g class="gfig-tags">${figTagSvg(lay, fig, us)}</g><g class="gfig-cod">${figParMarks(lay, fig, us)}</g>` : ang && A ? `<g class="gfig-cod">${figAngCod(A)}</g>` : '';
+  const wrong = new Set(Array.isArray(ui.wrong) ? ui.wrong : []);
+  const cands = kind === 'pla' ? `<g class="gfig-cands">${[...fig.cands].filter(m => m && Number.isFinite(m.x) && Number.isFinite(m.y)).sort((a, b) => figCmp(a.id, b.id)).map(m => {
+    const cx = figN(lay.X(m.x)), cy = figN(lay.Y(m.y)), on = sel.has(m.id), ko = wrong.has(m.id), r = on ? 10 : 7;
+    return `<g class="gfig-cand${on ? ' sel' : ''}${ko ? ' ko' : ''}">${on ? `<circle class="gfig-chalo" cx="${cx}" cy="${cy}" r="14" stroke-width="2.5" stroke-dasharray="4 4"/>` : ''}<circle class="gfig-cr" cx="${cx}" cy="${cy}" r="${r}" stroke-width="${on ? 4 : 2.5}"/>${ko ? `<path class="gfig-cx" d="M${figN(lay.X(m.x) - 4)} ${figN(lay.Y(m.y) - 4)}L${figN(lay.X(m.x) + 4)} ${figN(lay.Y(m.y) + 4)}M${figN(lay.X(m.x) + 4)} ${figN(lay.Y(m.y) - 4)}L${figN(lay.X(m.x) - 4)} ${figN(lay.Y(m.y) + 4)}" stroke-width="2.5"/>` : ''}</g>`; }).join('')}</g>` : '';
   const marks = pts.map(p => `<circle class="gfig-pt" cx="${figN(lay.X(p.x))}" cy="${figN(lay.Y(p.y))}" r="4.5"/>`).join('');
   const lbl = (x, y, t) => `<text class="gfig-lbl" x="${figN(x)}" y="${figN(y)}" font-size="${fs}" text-anchor="middle" dominant-baseline="central">${esc(t)}</text>`;
   const labels = pts.filter(geoDirOk).map(p => lbl(lay.X(p.x + p.lx * GEO_L.off / 100), lay.Y(p.y + p.ly * GEO_L.off / 100), p.label)).join('') + (A ? A.rays.map(r => { const q = A.pt(r.deg, A.LL); return lbl(q.x, q.y, r.label); }).join('') : '');
   const cur = ui.cursor && lay.grid ? figCursorSvg(lay, ui.cursor, fig, ui.cursorLabel === true) : '';
-  const hitO = ang ? (A ? A.rays.map(r => figLine('gfig-hito', A.c, A.pt(r.deg, A.LL), FIG_HIT.width, ` data-obj="${esc(r.id)}" stroke-linecap="round"`)).join('') : '')
+  const hitO = kind === 'pla' ? '' : ang ? (A ? A.rays.map(r => figLine('gfig-hito', A.c, A.pt(r.deg, A.LL), FIG_HIT.width, ` data-obj="${esc(r.id)}" stroke-linecap="round"`)).join('') : '')
     : us.map(u => { const e = figEnds(lay, u); return figLine('gfig-hito', e.p, e.q, FIG_HIT.width, ` data-obj="${esc(u.o.id)}" stroke-linecap="round"`); }).join('');
+  const hitC = kind === 'pla' ? [...fig.cands].filter(m => m && Number.isFinite(m.x) && Number.isFinite(m.y)).sort((a, b) => figCmp(a.id, b.id)).map(m => `<circle class="gfig-hitc" cx="${figN(lay.X(m.x))}" cy="${figN(lay.Y(m.y))}" r="${FIG_HIT.zone}" data-cand="${esc(m.id)}"/>`).join('') : '';
   let hitG = '';
   if (lay.grid) for (let i = lay.xmin; i <= lay.xmax; i++) for (let j = lay.ymin; j <= lay.ymax; j++) {
     const x0 = lay.X(i) - lay.u / 2, x1 = lay.X(i) + lay.u / 2, y0 = lay.Y(j) - lay.u / 2, y1 = lay.Y(j) + lay.u / 2; // cases entières, y compris sur le pourtour (dans les marges) : même règle que figHit (demi-case au-delà du repère)
@@ -416,6 +437,6 @@ function figSvg(fig, ui) {
   const under = par ? `<g class="gfig-axes">${figGl(lay).join('')}</g>` : lay.grid ? `<g class="gfig-axes">${figAxes(lay)}</g>` : '';
   return `<svg xmlns="http://www.w3.org/2000/svg" class="${kind === 'std' ? 'gfig' : 'gfig gfig-2'}" role="img" aria-label="${esc(figAria(fig, lay))}" viewBox="0 0 ${figN(lay.W)} ${figN(lay.H)}" data-u="${figN(lay.u)}">` +
     frame + under + (rev && rev.under ? `<g class="gfig-sol">${rev.under}</g>` : '') +
-    `<g class="gfig-objs">${objs}</g>${extra}<g class="gfig-pts">${marks}${labels}</g>` + (rev && rev.over ? `<g class="gfig-sol">${rev.over}</g>` : '') + (ang && A ? `<g class="gfig-degs">${figAngDeg(A)}</g>` : '') + cur +
-    `<g class="gfig-hit">${hitO}${hitG}</g></svg>`;
+    `<g class="gfig-objs">${objs}</g>${extra}${cands}<g class="gfig-pts">${marks}${labels}</g>` + (rev && rev.over ? `<g class="gfig-sol">${rev.over}</g>` : '') + (ang && A ? `<g class="gfig-degs">${figAngDeg(A)}</g>` : '') + cur +
+    `<g class="gfig-hit">${hitO}${hitC}${hitG}</g></svg>`;
 }

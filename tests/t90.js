@@ -139,7 +139,7 @@ const loadEngine = text => vm.runInNewContext(text + '\n;({genQ,checkQ,figCheck,
 (async () => {
   const h = make({ store: { v: 2, settings: { profileDone: true }, courses: [], cards: [], decks: [], activity: { days: [] } } }), T = h.t; await h.wait(80);
   check('GEO_FAMS contient pla (5 familles)', same(T.GEO_FAMS, ['pts', 'dds', 'par', 'bis', 'pla']), JSON.stringify(T.GEO_FAMS));
-  check('GEO_LIVE inchangé (le hub n’affiche pas encore pla)', same(T.GEO_LIVE, ['pts', 'dds', 'par', 'bis']), JSON.stringify(T.GEO_LIVE));
+  check('GEO_LIVE contient pla (3.45 : l’écran rend la famille jouable, tests/t91.js)', same(T.GEO_LIVE, ['pts', 'dds', 'par', 'bis', 'pla']), JSON.stringify(T.GEO_LIVE));
   check('GEO_MSG : un message par code de diagnostic', CODES.every(k => typeof T.GEO_MSG[k] === 'string' && !msgBad(T.GEO_MSG[k])), JSON.stringify(CODES.filter(k => msgBad(T.GEO_MSG[k]))));
   check('constantes de série inchangées', T.GEO_SERIES === 6 && T.GEO_PASS === 5 && T.GEO_PALIERS === 4);
 
