@@ -61,8 +61,8 @@ const css = rd('styles.css');
   /* ---------- routes ---------- */
   await h.go('#/conv');
   check('route #/conv : le hub, aucune question en cours', !!h.$('#app .conv-card') && cur(h) === null && h.w.location.hash === '#/conv');
-  for (const p of [1, 2, 3]) { await h.go('#/conv/' + p); check('route #/conv/' + p + ' : une question du palier ' + p + ', non fixée par la sauvegarde', cur(h) && cur(h).p === p && cur(h).ex.p === p && !!h.$('#vrun') && h.w.location.hash === '#/conv/' + p); }
-  for (const bad of ['0', '4', '5', '9', '12', '1.5', '-1', 'x', '1e1', '', '%31', '03x', '0x2', '+2', '2.0', '2/1', '02']) { await h.go('#/conv/' + bad); check('route #/conv/' + J(bad) + ' (hors 1..3) : retour au hub', !!h.$('#app .conv-card') && cur(h) === null && h.w.location.hash === '#/conv', h.w.location.hash); }
+  for (const p of [1, 2, 3, 4, 5]) { await h.go('#/conv/' + p); check('route #/conv/' + p + ' : une question du palier ' + p + ', non fixée par la sauvegarde', cur(h) && cur(h).p === p && cur(h).ex.p === p && !!h.$('#vrun') && h.w.location.hash === '#/conv/' + p); }
+  for (const bad of ['0', '6', '7', '9', '12', '1.5', '-1', 'x', '1e1', '', '%31', '03x', '0x2', '+2', '2.0', '2/1', '02']) { await h.go('#/conv/' + bad); check('route #/conv/' + J(bad) + ' (hors 1..5) : retour au hub', !!h.$('#app .conv-card') && cur(h) === null && h.w.location.hash === '#/conv', h.w.location.hash); }
   await h.go('#/conv/1'); check('mode concentré actif sur #/conv/1', h.w.document.body.classList.contains('focus'));
   await h.go('#/conv/3'); check('mode concentré actif sur #/conv/3', h.w.document.body.classList.contains('focus'));
   await h.go('#/conv'); check('hub : pas de mode concentré, onglet Réviser actif', !h.w.document.body.classList.contains('focus') && (h.$('nav a.active') || {}).dataset.nav === 'revise');
@@ -78,29 +78,29 @@ const css = rd('styles.css');
     check('tuile : « Commence ici » sans progression', T.convTileSub() === 'Commence ici' && /Commence ici/.test(t.textContent), T.convTileSub());
     await h.go('#/revise'); const b = h.$$('#app a.btn').find(a => a.getAttribute('href') === '#/conv');
     check('Réviser : bouton « Atelier de conversions » vers #/conv, à la suite du calcul et de la géométrie', !!b && /Atelier de conversions/.test(b.textContent) && h.$$('#app a.btn').map(a => a.getAttribute('href')).filter(x => /^#\/(calcul|geo|conv)$/.test(x)).join() === '#/calcul,#/geo,#/conv'); }
-  for (const [st, want] of [[{ p: 1, r: [1], done: 1 }, 'Palier 1'], [{ p: 2, r: [], done: 5 }, 'Palier 2'], [{ p: 3, r: [1, 1], done: 12 }, 'Palier 3'], [{ p: 4, r: [1], done: 20 }, 'Palier 3'], [{ p: 5, r: [], done: 40 }, 'Palier 3'], [{ p: 5, r: [], done: 40, m: true }, 'Maîtrisé ✔'], [{ p: 4, m: true, r: [], done: 1 }, 'Palier 3']]) {
+  for (const [st, want] of [[{ p: 1, r: [1], done: 1 }, 'Palier 1'], [{ p: 2, r: [], done: 5 }, 'Palier 2'], [{ p: 3, r: [1, 1], done: 12 }, 'Palier 3'], [{ p: 4, r: [1], done: 20 }, 'Palier 4'], [{ p: 5, r: [], done: 40 }, 'Palier 5'], [{ p: 5, r: [], done: 40, m: true }, 'Maîtrisé ✔'], [{ p: 4, m: true, r: [], done: 1 }, 'Palier 4']]) {
     const g = await mk(convSt(st)); await g.h; await g.go('#/');
     check('convTileSub ' + J(st) + ' = « ' + want + ' », affiché sur la tuile', g.t.convTileSub() === want && /atelier-tile/.test(g.$('#app a[href="#/conv"]').className) && g.$('#app a[href="#/conv"]').textContent.includes(want), g.t.convTileSub()); }
 
   /* ---------- hub ---------- */
   const hubOf = async st => { const g = await mk(st ? convSt(st) : base()); await g.go('#/conv'); return g; };
   { const g = await hubOf(null); const pals = g.$$('#app .vpal');
-    check('hub neuf : exactement 3 cartes, #/conv/1..3, dans l\'ordre', J(pals.map(a => a.getAttribute('href'))) === '["#/conv/1","#/conv/2","#/conv/3"]', J(pals.map(a => a.getAttribute('href'))));
-    check('hub neuf : P1 courant, P2 et P3 en essai libre, série 0 / 5, chip « Palier 1 sur 3 »', pals[0].classList.contains('now') && !pals[0].classList.contains('free') && pals[1].classList.contains('free') && pals[2].classList.contains('free') && /0 \/ 5/.test(g.$('#app .conv-card').textContent) && /Palier 1 sur 3/.test(g.$('#app .conv-card .chip').textContent));
-    check('hub : aucune carte pour les paliers 4 et 5, aucun « bientôt »', !/Palier [45]\b|bient/i.test(g.$('#app').textContent) && g.$$('#app .vpal').length === 3);
-    check('hub : chaque carte dit son contenu (longueurs, masses et capacités, décimaux)', /longueur/i.test(pals[0].textContent) && /masse|capacité/i.test(pals[1].textContent) && /décima/i.test(pals[2].textContent), pals.map(p => p.textContent).join('|'));
+    check('hub neuf : exactement 5 cartes, #/conv/1..5, dans l\'ordre', J(pals.map(a => a.getAttribute('href'))) === '["#/conv/1","#/conv/2","#/conv/3","#/conv/4","#/conv/5"]', J(pals.map(a => a.getAttribute('href'))));
+    check('hub neuf : P1 courant, P2 à P5 en essai libre, série 0 / 5, chip « Palier 1 sur 5 »', pals[0].classList.contains('now') && !pals[0].classList.contains('free') && pals.slice(1).every(a => a.classList.contains('free')) && /0 \/ 5/.test(g.$('#app .conv-card').textContent) && /Palier 1 sur 5/.test(g.$('#app .conv-card .chip').textContent));
+    check('hub : cinq cartes, aucun « bientôt »', !/bient/i.test(g.$('#app').textContent) && g.$$('#app .vpal').length === 5);
+    check('hub : chaque carte dit son contenu (longueurs, masses et capacités, décimaux, aires avec ha, volumes et litres)', /longueur/i.test(pals[0].textContent) && /masse|capacité/i.test(pals[1].textContent) && /décima/i.test(pals[2].textContent) && /Aires : m², dm², cm², ha/.test(pals[3].textContent) && /Volumes et litres : m³, dm³, L/.test(pals[4].textContent), pals.map(p => p.textContent).join('|'));
     check('hub : essai libre annoncé (« réussis 4 exercices sur 5 pour le débloquer », 3.44.3), dans le nom accessible', pals[1].getAttribute('aria-label').indexOf('P2') === 0 && /essai libre/i.test(pals[1].getAttribute('aria-label')) && /réussis 4 exercices sur 5 pour le débloquer/.test(pals[2].getAttribute('aria-label')) && !/pas modifiée/.test(pals[2].getAttribute('aria-label')), pals[1].getAttribute('aria-label'));
     const go = g.$('#app a.btn[href="#/conv/1"]'); check('hub : bouton Commencer vers le palier courant', !!go && /Commencer/.test(go.textContent) && /Atelier de conversions/.test(go.getAttribute('aria-label')));
     check('hub : barre de série en role=progressbar 0 sur 5', (() => { const b = g.$('#app .conv-card [role="progressbar"]'); return b && b.getAttribute('aria-valuenow') === '0' && b.getAttribute('aria-valuemax') === '5'; })());
     noErr(g, 'hub neuf'); }
   { const g = await hubOf({ p: 2, r: [1, 0], done: 7 }); const pals = g.$$('#app .vpal');
-    check('hub p 2 : P1 validé (rejeu), P2 courant, P3 essai libre ; série 2 / 5 ; bouton Commencer vers #/conv/2', pals[0].classList.contains('done') && !pals[0].classList.contains('free') && pals[1].classList.contains('now') && pals[2].classList.contains('free') && /2 \/ 5/.test(g.$('#app .conv-card').textContent) && !!g.$('#app a.btn[href="#/conv/2"]') && /Palier 2 sur 3/.test(g.$('#app .conv-card .chip').textContent)); }
+    check('hub p 2 : P1 validé (rejeu), P2 courant, P3 à P5 essai libre ; série 2 / 5 ; bouton Commencer vers #/conv/2', pals[0].classList.contains('done') && !pals[0].classList.contains('free') && pals[1].classList.contains('now') && pals.slice(2).every(a => a.classList.contains('free')) && /2 \/ 5/.test(g.$('#app .conv-card').textContent) && !!g.$('#app a.btn[href="#/conv/2"]') && /Palier 2 sur 5/.test(g.$('#app .conv-card .chip').textContent)); }
   { const g = await hubOf({ p: 3, r: [1], done: 20 }); const pals = g.$$('#app .vpal');
-    check('hub p 3 : P1 et P2 validés, P3 courant, série 1 / 5', pals[0].classList.contains('done') && pals[1].classList.contains('done') && pals[2].classList.contains('now') && !pals.some(a => a.classList.contains('free')) && /1 \/ 5/.test(g.$('#app .conv-card').textContent)); }
+    check('hub p 3 : P1 et P2 validés, P3 courant, P4 et P5 en essai libre, série 1 / 5', pals[0].classList.contains('done') && pals[1].classList.contains('done') && pals[2].classList.contains('now') && pals[3].classList.contains('free') && pals[4].classList.contains('free') && !pals.slice(0, 3).some(a => a.classList.contains('free')) && /1 \/ 5/.test(g.$('#app .conv-card').textContent)); }
   for (const st of [{ p: 4, r: [1, 1], done: 30 }, { p: 5, r: [0], done: 40 }, { p: 5, r: [], done: 50, m: true }]) {
     const g = await hubOf(st), pals = g.$$('#app .vpal'), before = J(g.t.db.activity.conv);
-    check('hub d\'une sauvegarde plus récente ' + J(st) + ' : 3 cartes, toutes « Rejeu », aucune « courante » ni « essai libre »', pals.length === 3 && pals.every(a => a.classList.contains('replay') && !a.classList.contains('now') && !a.classList.contains('free')) && pals.every(a => /rejeu/i.test(a.getAttribute('aria-label'))), pals.map(a => a.className).join('|'));
-    check('hub ' + J(st) + ' : série n / 5 masquée (elle appartient à un autre palier), chip plafonné à « Palier 3 sur 3 » (ou Maîtrisé ✔)', !/\d \/ 5/.test(g.$('#app .conv-card').textContent) && !g.$('#app .conv-card [role="progressbar"]') && (st.m ? /Maîtrisé ✔/ : /Palier 3 sur 3/).test(g.$('#app .conv-card .chip').textContent), g.$('#app .conv-card .chip').textContent);
+    check('hub ' + J(st) + ' : 5 cartes, les paliers précédents validés (rejeu), le palier ' + st.p + ' courant, aucun essai libre', pals.length === 5 && pals.slice(0, st.p - 1).every(a => a.classList.contains('replay') && !a.classList.contains('now') && !a.classList.contains('free') && /validé, rejeu/i.test(a.getAttribute('aria-label'))) && pals[st.p - 1].classList.contains('now') && pals.slice(st.p).every(a => a.classList.contains('free')), pals.map(a => a.className).join('|'));
+    check('hub ' + J(st) + ' : série ' + (st.m ? 'et maîtrise' : 'n / 5') + ' affichées, chip « Palier ' + st.p + ' sur 5 » (ou Maîtrisé ✔)', (st.m ? /Maîtrisé ✔/ : new RegExp('Palier ' + st.p + ' sur 5')).test(g.$('#app .conv-card .chip').textContent) && !!g.$('#app .conv-card [role="progressbar"]') && new RegExp(st.r.length + ' / 5').test(g.$('#app .conv-card').textContent), g.$('#app .conv-card .chip').textContent);
     check('hub ' + J(st) + ' : le p stocké n\'est jamais réécrit', J(g.t.db.activity.conv) === before && g.t.db.activity.conv.p === st.p, J(g.t.db.activity.conv));
     noErr(g, 'hub ' + J(st)); }
 
@@ -137,9 +137,9 @@ const css = rd('styles.css');
       if (i < 4) { if (!click(h, '#vnext')) bad.push('q' + i + ' pas de « Un autre »'); }
     }
     const st = T.convState();
-    check('P' + p + ' (' + how + ') : série de 5 sans erreur : tous les exercices terminés, résumé juste, ' + (p < 3 ? 'palier suivant' : 'palier 3 validé sans monter'), bad.length === 0 && st.done === 5 && st.p === (p < 3 ? p + 1 : 3) && st.r.length === 0 && !st.mastered, bad.slice(0, 3).join(' | ') + ' ' + J(st));
+    check('P' + p + ' (' + how + ') : série de 5 sans erreur : tous les exercices terminés, résumé juste, ' + 'palier suivant (P3 mène au palier 4, aires)', bad.length === 0 && st.done === 5 && st.p === p + 1 && st.r.length === 0 && !st.mastered, bad.slice(0, 3).join(' | ') + ' ' + J(st));
     check('P' + p + ' (' + how + ') : XP et objectif du jour : 5 questions comptées une fois chacune', T.questState().qs === qs0 + 5 && T.db.activity.xp >= xp0 + 5 * T.XP_GAIN.quizOk, T.questState().qs + ' ' + T.db.activity.xp);
-    const rc = h.$('#vrecap'); check('P' + p + ' (' + how + ') : récapitulatif de série (palier ' + (p < 3 ? 'débloqué' : 'validé') + ')', !!rc && (p < 3 ? new RegExp('Série réussie : 5 sur 5\\. Palier ' + (p + 1) + ' débloqué !').test(rc.textContent) && /Continuer au palier/.test(rc.textContent) : /Série réussie : 5 sur 5\. Palier 3 validé/.test(rc.textContent) && !/suivant|débloqué/.test(rc.textContent)) && !!rc.querySelector('a[href="#/conv"]') && /Retour à l’Atelier/.test(rc.textContent), rc && rc.textContent);
+    const rc = h.$('#vrecap'); check('P' + p + ' (' + how + ') : récapitulatif de série (palier ' + (p + 1) + ' débloqué)', !!rc && new RegExp('Série réussie : 5 sur 5\\. Palier ' + (p + 1) + ' débloqué !').test(rc.textContent) && /Continuer au palier/.test(rc.textContent) && !!rc.querySelector('a[href="#/conv"]') && /Retour à l’Atelier/.test(rc.textContent), rc && rc.textContent);
     check('P' + p + ' (' + how + ') : écouteur clavier retiré à la fin, jamais accumulé', h.kd.size === nChest(h), h.kd.size + ' / ' + nChest(h));
     noErr(h, 'série P' + p + ' ' + how);
   }
@@ -422,9 +422,15 @@ const css = rd('styles.css');
   { h = await mk(convSt({ p: 3, r: [1, 1, 1], done: 11 })); T = h.t; await h.go('#/conv/3');
     for (let i = 0; i < 2; i++) { solveAll(h); if (i < 1) click(h, '#vnext'); }
     const rc = h.$('#vrecap');
-    check('palier 3 : série réussie = « Palier 3 validé », jamais « suivant » ni « débloqué », p reste 3, pas de m', !!rc && /Série réussie : 5 sur 5\. Palier 3 validé/.test(rc.textContent) && !/suivant|débloqué|Palier 4/.test(rc.textContent) && T.convState().p === 3 && !T.convState().mastered && T.db.activity.conv.m === undefined && /Rejouer/.test(rc.textContent), rc && rc.textContent);
-    click(h, '#vagain'); check('« Rejouer » au palier plafond : nouvelle série au palier 3', cur(h).p === 3 && cur(h).series === true);
-    noErr(h, 'plafond'); }
+    check('palier 3 : série réussie = « Palier 4 débloqué ! », « Continuer au palier 4 », p passe à 4, pas de m', !!rc && /Série réussie : 5 sur 5\. Palier 4 débloqué !/.test(rc.textContent) && /Continuer au palier 4/.test(rc.textContent) && T.convState().p === 4 && !T.convState().mastered && T.db.activity.conv.m === undefined, rc && rc.textContent);
+    click(h, '#vagain'); check('« Continuer au palier 4 » : une question du palier 4, série 1 / 5', cur(h).p === 4 && cur(h).series === true && /Question 1 \/ 5/.test(h.$('.atl-series').textContent));
+    noErr(h, 'palier 3 vers 4'); }
+  { h = await mk(convSt({ p: 5, r: [1, 1, 1], done: 11 })); T = h.t; await h.go('#/conv/5');
+    for (let i = 0; i < 2; i++) { solveAll(h); if (i < 1) click(h, '#vnext'); }
+    const rc = h.$('#vrecap');
+    check('palier 5 (dernier) : série réussie = « Palier 5 validé », jamais « suivant » ni « débloqué », p reste 5, maîtrise posée', !!rc && /Série réussie : 5 sur 5\. Palier 5 validé/.test(rc.textContent) && !/suivant|débloqué|Palier 6/.test(rc.textContent) && T.convState().p === 5 && T.convState().mastered && T.db.activity.conv.m === true && /Rejouer/.test(rc.textContent), rc && rc.textContent);
+    click(h, '#vagain'); check('« Rejouer » au dernier palier : nouvelle série au palier 5', cur(h).p === 5 && cur(h).series === true);
+    noErr(h, 'dernier palier'); }
 
   /* ---------- rejeu et essai libre : mini-série locale, progression intacte ---------- */
   { h = await mk(convSt({ p: 2, r: [1, 0], done: 8 })); T = h.t; await h.go('#/conv/1'); const s0 = J(converted(h)), xp0 = T.db.activity.xp, qs0 = T.questState().qs;
@@ -442,8 +448,8 @@ const css = rd('styles.css');
     check('essai libre : p, r, m intacts ; done +1 ; XP et objectif comme un rejeu', st.p === 1 && J(st.r) === '[1]' && !st.mastered && st.done === 3 && T.questState().qs === qs0 + 1 && T.db.activity.xp >= xp0 + T.XP_GAIN.quizOk && T.db.activity.conv.m === undefined, J(st));
     check('essai libre : « Essai libre du palier 3 : 1 / 5. » (t mémorisé, aucune fausse « progression non modifiée »)', h.$('#vsum').textContent.indexOf('Essai libre du palier 3 : 1 / 5.') >= 0 && !/n’est pas modifiée/.test(h.$('#vsum').textContent) && J(st.t) === J({ p: 3, r: [1] }), h.$('#vsum').textContent);
     for (let i = 0; i < 4; i++) { click(h, '#vnext'); solveAll(h, i === 0 ? { r0: 2 } : {}); }
-    check('essai libre réussi (4 sur 5) : récapitulatif « Essai libre réussi : 4 sur 5. Palier 3 validé ! » (plafond du lot : pas de « palier suivant »), palier 3 débloqué, r [] et t supprimé (3.44.3)', /Essai libre réussi : 4 sur 5\. Palier 3 validé !/.test(h.$('#vrecap').textContent) && !/débloqué|n’est pas modifiée/.test(h.$('#vrecap').textContent) && T.convState().p === 3 && J(T.convState().r) === '[]' && T.convState().t === undefined && T.convState().done === 7 && T.db.activity.conv.m === undefined, h.$('#vrecap').textContent + J(T.convState()));
-    check('essai libre réussi : bouton « Rejouer » (pas de palier suivant) qui mène à la série du palier 3', /Rejouer/.test(h.$('#vrecap').textContent) && (click(h, '#vagain'), cur(h).p === 3 && cur(h).series === true && /Question 1 \/ 5/.test(h.$('.atl-series').textContent)), h.$('.atl-series').textContent);
+    check('essai libre réussi (4 sur 5) : récapitulatif « Essai libre réussi : 4 sur 5. Palier 3 validé ! Palier 4 débloqué. », palier 4 débloqué, r [] et t supprimé (3.44.3)', /Essai libre réussi : 4 sur 5\. Palier 3 validé ! Palier 4 débloqué\./.test(h.$('#vrecap').textContent) && !/n’est pas modifiée/.test(h.$('#vrecap').textContent) && T.convState().p === 4 && J(T.convState().r) === '[]' && T.convState().t === undefined && T.convState().done === 7 && T.db.activity.conv.m === undefined, h.$('#vrecap').textContent + J(T.convState()));
+    check('essai libre réussi : bouton « Continuer au palier 4 » qui mène à la série du palier 4', /Continuer au palier 4/.test(h.$('#vrecap').textContent) && (click(h, '#vagain'), cur(h).p === 4 && cur(h).series === true && /Question 1 \/ 5/.test(h.$('.atl-series').textContent)), h.$('.atl-series').textContent);
     noErr(h, 'essai libre'); }
   { h = await mk(convSt({ p: 1, r: [1], done: 2 })); T = h.t; await h.go('#/conv/2');
     solveAll(h, { r0: 2 }); for (let i = 0; i < 4; i++) { click(h, '#vnext'); solveAll(h, i === 0 ? { r0: 2 } : i === 1 ? { r0: 2 } : {}); }
@@ -458,11 +464,11 @@ const css = rd('styles.css');
     noErr(h, 'essai libre réussi'); }
 
   { h = await mk(convSt({ p: 5, r: [0], done: 40 })); T = h.t; const raw = J(T.db.activity.conv); await h.go('#/conv/2'); const c2 = cur(h);
-    check('sauvegarde d\'un lot ultérieur (p 5) : le palier 2 est un rejeu (jamais la série), chip « Rejeu »', c2.series === false && /Rejeu · 1 \/ 5/.test(h.$('.atl-series').textContent));
+    check('sauvegarde d\'un autre appareil (p 5) : le palier 2 est un rejeu (jamais la série), chip « Rejeu »', c2.series === false && /Rejeu · 1 \/ 5/.test(h.$('.atl-series').textContent));
     solveAll(h); check('… un exercice : done +1 seulement, p stocké (5), r et m jamais réécrits', T.db.activity.conv.p === 5 && J(T.db.activity.conv.r) === '[0]' && T.db.activity.conv.done === 41 && T.db.activity.conv.m === undefined && J(Object.keys(T.db.activity.conv).sort()) === J(Object.keys(JSON.parse(raw)).sort()), J(T.db.activity.conv));
-    await h.go('#/conv'); await h.go('#/conv/3'); check('… le bouton « Commencer » du hub mène au palier plafond 3, en rejeu', true);
-    await h.go('#/conv'); const go = h.$('#app a.btn[href="#/conv/3"]'); check('hub p 5 : Commencer vers #/conv/3', !!go);
-    await h.go('#/conv/4'); check('#/conv/4 avec p stocké 5 : toujours hors 1..3, retour au hub', !!h.$('.conv-card') && cur(h) === null);
+    await h.go('#/conv'); await h.go('#/conv/3'); check('… le palier 3 reste un rejeu (p stocké 5)', cur(h).series === false);
+    await h.go('#/conv'); const go = h.$('#app a.btn[href="#/conv/5"]'); check('hub p 5 : Commencer vers #/conv/5', !!go);
+    await h.go('#/conv/6'); check('#/conv/6 avec p stocké 5 : hors 1..5, retour au hub', !!h.$('.conv-card') && cur(h) === null);
     noErr(h, 'p 5'); }
 
   /* ---------- garde anti-répétition d'énoncé ---------- */

@@ -7,7 +7,10 @@
    TABLEAU AFFICHÉ (`cols`) : colonnes de placement + `ex.pad.left` (0..3) colonnes à gauche et `ex.pad.right` (0..2) à droite, tirées au hasard à la génération
    (indépendamment du résultat) et seulement si elles existent dans la famille ; 8 colonnes au plus (au-delà, on retire d'abord les colonnes de droite puis celles de gauche) ;
    q et mag restent affichées. Ces colonnes sont vides et jamais demandées ; la frontière se choisit parmi TOUTES les frontières affichées.
-   Rangs : l'indice dans CONV_UNITS[famille] (0 = plus grande unité) ; chaque colonne vaut 10 fois la suivante (le tableau des masses compte q et mag entre t et kg).
+   Rangs : l'indice de COLONNE dans CONV_COLS[famille] (0 = la plus grande) ; chaque colonne vaut 10 fois la suivante (le tableau des masses compte q et mag entre t et kg).
+   Longueurs, masses et capacités : une colonne par unité (CONV_COLS = CONV_UNITS, rang = indice de l'unité). Aires : 2 sous-colonnes par unité (d dizaines, u unités), ha = colonne u de hm², a = colonne u de dam².
+   Volumes : 3 sous-colonnes par unité (c centaines, d dizaines, u unités) ; hL, daL, L = c, d, u de dm³ et dL, cL, mL = c, d, u de cm³ (1 L = 1 dm³, 1 mL = 1 cm³). Une unité désigne UNE colonne
+   (CONV_RANK) : le chiffre des unités s'y place, et deux unités de la même colonne (L et dm³, mL et cm³, ha et hm², a et dam²) ne sont jamais posées ensemble (RangeError).
 
    CONTRAT DU RUN (createConvRun), dans l'ordre :
    1. PLACER : type(chiffre), un chiffre par colonne, DANS CET ORDRE : d'abord le chiffre des unités (celui juste avant la virgule, ou le dernier chiffre d'un entier) dans la colonne de
@@ -29,10 +32,25 @@ const CONV_UNITS = Object.freeze({
   mass: Object.freeze(['t', 'q', 'mag', 'kg', 'hg', 'dag', 'g', 'dg', 'cg', 'mg']),
   capacity: Object.freeze(['hL', 'daL', 'L', 'dL', 'cL', 'mL'])
 });
-const CONV_FAMILIES = Object.freeze(['length', 'mass', 'capacity']);
+const CONV_FAMILIES = Object.freeze(['length', 'mass', 'capacity']); // familles des paliers 1 à 3 (tirage inchangé) ; les aires (palier 4) et les volumes (palier 5) sont dans CONV_COLS
+/* Colonnes de chaque famille, de la plus grande à la plus petite : { unit, sub?, aliases? }. `unit` = unité de la colonne (ou du groupe de sous-colonnes), `sub` = c, d ou u,
+   `aliases` = autres noms portés par la colonne (ha, a, capacités). Données fixes du tableau : aucune information sur une question. */
+const convCol = (unit, sub, alias) => { const c = { unit }; if (sub) c.sub = sub; if (alias) c.aliases = Object.freeze([alias]); return Object.freeze(c); };
+const CONV_COLS = Object.freeze({
+  length: Object.freeze(CONV_UNITS.length.map(u => convCol(u))),
+  mass: Object.freeze(CONV_UNITS.mass.map(u => convCol(u))),
+  capacity: Object.freeze(CONV_UNITS.capacity.map(u => convCol(u))),
+  area: Object.freeze([['km²'], ['hm²', 'ha'], ['dam²', 'a'], ['m²'], ['dm²'], ['cm²'], ['mm²']].flatMap(([u, al]) => [convCol(u, 'd'), convCol(u, 'u', al)])),
+  volume: Object.freeze([['m³'], ['dm³', 'hL', 'daL', 'L'], ['cm³', 'dL', 'cL', 'mL']].flatMap(([u, ...al]) => ['c', 'd', 'u'].map((sub, i) => convCol(u, sub, al[i]))))
+});
+/* rang (indice de colonne) de chaque nom d'unité : une colonne sans sous-colonne ou la colonne u porte le nom de son unité, une colonne porte aussi ses alias */
+const CONV_RANK = Object.freeze(Object.fromEntries(Object.keys(CONV_COLS).map(f => { const R = Object.create(null); CONV_COLS[f].forEach((c, i) => { if (!c.sub || c.sub === 'u') R[c.unit] = i; (c.aliases || []).forEach(a => { R[a] = i; }); }); return [f, Object.freeze(R)]; })));
+const CONV_CUBIC = Object.freeze(['m³', 'dm³', 'cm³']); // palier 5 : au moins une des deux unités est un volume (jamais deux capacités seules)
+const convRank = (family, unit) => typeof unit === 'string' && Object.prototype.hasOwnProperty.call(CONV_RANK[family], unit) ? CONV_RANK[family][unit] : -1;
+const convView = c => { const o = { unit: c.unit }; if (c.sub) o.sub = c.sub; if (c.aliases) o.aliases = c.aliases.slice(); return o; }; // colonne telle que publiée (layout, grille)
 const CONV_SKIP = Object.freeze(['q', 'mag']); // dans le tableau (quintal, myriagramme), mais jamais unité de départ ni d'arrivée
 const CONV_SERIES = 5, CONV_PASS = 4, CONV_MAXP = 5, CONV_MAXR = CONV_SERIES - 1; // séries de 5 (4 réussies pour monter) ; core.js (normConv) en garde des littéraux 5 et 4, vérifiés par tests/t86.js
-const CONV_LIVEP = 3, CONV_MAXCOLS = 7, CONV_MAXDIGITS = 5; // CONV_MAXCOLS : colonnes de placement au plus
+const CONV_LIVEP = 5, CONV_MAXCOLS = 7, CONV_MAXDIGITS = 5; // CONV_MAXCOLS : colonnes de placement au plus
 const CONV_PAD = Object.freeze({ left: 3, right: 2 }), CONV_MAXWIN = 8, CONV_MINCOLS = 3; // CONV_MINCOLS : tableau d'au moins 3 colonnes, pour que le choix de la colonne du premier chiffre se devine au plus 1 fois sur 3
 // // colonnes vides ajoutées (au plus) et largeur maximale affichée (8 × 44 px tiennent à 390 px)
 
@@ -60,11 +78,11 @@ function convShift(s, k) {
 /* Valide la question et calcule ses colonnes. Lève RangeError si elle est mal formée. */
 function convGeom(ex) {
   if (!ex || typeof ex !== 'object' || !ex.from || typeof ex.from !== 'object' || !ex.to || typeof ex.to !== 'object') throw new RangeError('Question de conversion mal formée');
-  if (typeof ex.family !== 'string' || !Object.prototype.hasOwnProperty.call(CONV_UNITS, ex.family)) throw new RangeError('Famille inconnue : ' + String(ex.family));
-  const U = CONV_UNITS[ex.family], rf = U.indexOf(ex.from.unit), rt = U.indexOf(ex.to.unit);
+  if (typeof ex.family !== 'string' || !Object.prototype.hasOwnProperty.call(CONV_COLS, ex.family)) throw new RangeError('Famille inconnue : ' + String(ex.family));
+  const U = CONV_COLS[ex.family], rf = convRank(ex.family, ex.from.unit), rt = convRank(ex.family, ex.to.unit);
   if (rf < 0 || rt < 0) throw new RangeError('Unité inconnue pour cette famille');
-  if (rf === rt) throw new RangeError('Unités identiques');
-  if (CONV_SKIP.includes(U[rf]) || CONV_SKIP.includes(U[rt])) throw new RangeError('Unité non utilisée au lot 1 : ' + CONV_SKIP.join());
+  if (rf === rt) throw new RangeError(ex.from.unit === ex.to.unit ? 'Unités identiques' : 'Deux unités de la même colonne : ' + ex.from.unit + ', ' + ex.to.unit);
+  if (CONV_SKIP.includes(ex.from.unit) || CONV_SKIP.includes(ex.to.unit)) throw new RangeError('Unité non utilisée au lot 1 : ' + CONV_SKIP.join());
   if (!convIsValue(ex.from.value)) throw new RangeError('Valeur non canonique : ' + String(ex.from.value));
   const { I, F } = convSplit(ex.from.value), left = rf - (I.length - 1), right = rf + F.length;
   if (left < 0 || right > U.length - 1) throw new RangeError('Le nombre ne tient pas dans le tableau');
@@ -80,8 +98,8 @@ function convGeom(ex) {
 }
 
 /* ---------- Énoncés ---------- */
-function convMake(p, family, value, from, to, pad) {
-  const U = CONV_UNITS[family], ex = { p, family, from: { value, unit: U[from] }, to: { unit: U[to] }, digits: 0, cols: 0, pad: { left: pad.left, right: pad.right } }, g = convGeom(ex);
+function convMake(p, family, value, from, to, pad) { // from, to : rang d'une unité des familles du lot 1, ou nom d'unité
+  const nm = x => typeof x === 'number' ? CONV_UNITS[family][x] : x, ex = { p, family, from: { value, unit: nm(from) }, to: { unit: nm(to) }, digits: 0, cols: 0, pad: { left: pad.left, right: pad.right } }, g = convGeom(ex);
   ex.digits = g.I.length + g.F.length; ex.cols = g.cols;
   return ex;
 }
@@ -91,6 +109,12 @@ function convOk(ex) {
   const p = ex.p, { I, F, s, down, res } = g;
   if (!Number.isInteger(p) || p < 1 || p > CONV_LIVEP || ex.digits !== I.length + F.length || ex.cols !== g.cols) return false;
   if (res.replace(',', '').length > CONV_MAXDIGITS || g.baseCols > CONV_MAXCOLS || g.cols < CONV_MINCOLS) return false;
+  if (p >= 4) { // palier 4 = aires, palier 5 = volumes (au moins une unité de volume) ; entier descendant, entier montant à résultat décimal, ou décimal
+    const dec4 = F.length > 0;
+    return ex.family === (p === 4 ? 'area' : 'volume') && s >= 1 && s <= 6 && (p === 4 || CONV_CUBIC.includes(ex.from.unit) || CONV_CUBIC.includes(ex.to.unit))
+      && ((!dec4 && down && I.length <= 3) || (!dec4 && !down && res.includes(',') && I.length <= 4) || (dec4 && F.length <= 3 && I.length <= 2));
+  }
+  if (!CONV_FAMILIES.includes(ex.family)) return false;
   const dec = F.length > 0, resDec = res.includes(',');
   if (p < 3) {
     if ((p === 1) !== (ex.family === 'length') || dec || I.length > 3 || s < 1 || s > 3) return false;
@@ -103,6 +127,7 @@ function convOk(ex) {
 
 /* Construit un énoncé du palier p, sans filtre : chaque borne est calculée pour que le nombre tienne dans le tableau. Renvoie null si le tirage est impossible. */
 function convDraw(rng, p) {
+  if (p >= 4) return convDrawGeo(rng, p);
   const family = p === 1 ? 'length' : p === 2 ? ['mass', 'capacity'][convInt(rng, 0, 1)] : CONV_FAMILIES[convInt(rng, 0, 2)];
   const U = CONV_UNITS[family], last = U.length - 1, okU = r => r >= 0 && r <= last && !CONV_SKIP.includes(U[r]);
   const pick = list => list.length ? list[convInt(rng, 0, list.length - 1)] : -1;
@@ -140,8 +165,39 @@ function convDraw(rng, p) {
   return ex;
 }
 
+/* Paliers 4 (aires) et 5 (volumes) : tire une paire d'unités de colonnes différentes (de 1 à 4 colonnes d'écart : au-delà, le résultat dépasse 5 chiffres), puis une valeur du type voulu.
+   Au palier 5, au moins une des deux unités est un volume : les litres se convertissent en passant par les colonnes (1 L = 1 dm³, 1 mL = 1 cm³). */
+function convDrawGeo(rng, p) {
+  const family = p === 4 ? 'area' : 'volume', last = CONV_COLS[family].length - 1, R = CONV_RANK[family];
+  const names = Object.keys(R), w = convInt(rng, 1, 10), kind = w <= 2 ? 'whole-down' : w <= 5 ? 'dec-down' : w <= 8 ? 'whole-up' : 'dec-up', down = kind.endsWith('down');
+  const pairs = [];
+  for (const a of names) for (const b of names) {
+    const d = R[b] - R[a];
+    if (down ? d < 1 || d > 4 : d > -1 || d < -4) continue;
+    if (p === 5 && !CONV_CUBIC.includes(a) && !CONV_CUBIC.includes(b)) continue;
+    pairs.push([a, b]);
+  }
+  if (!pairs.length) return null;
+  const [from, to] = pairs[convInt(rng, 0, pairs.length - 1)], rf = R[from], s = Math.abs(R[to] - rf);
+  let value;
+  if (kind === 'whole-down') value = convDigits(rng, convInt(rng, 1, Math.min(3, rf + 1, CONV_MAXDIGITS - s)));
+  else if (kind === 'whole-up') value = convDigits(rng, convInt(rng, 1, Math.min(4, rf + 1)));
+  else {
+    if (last - rf < 1) return null;
+    const ni = convInt(rng, 1, Math.min(down && s > 3 ? 1 : 2, rf + 1)), d = convInt(rng, 1, Math.min(3, last - rf, down ? 3 : Math.max(1, CONV_MAXDIGITS - 1 - s)));
+    value = (ni === 1 ? String(convInt(rng, 0, 9)) : convDigits(rng, 2)) + ',' + convFrac(rng, d);
+  }
+  const mx = CONV_PAD, pad = { left: convInt(rng, 0, mx.left), right: convInt(rng, 0, mx.right) }; // indépendant du résultat
+  const mk = pd => { try { return convMake(p, family, value, from, to, pd); } catch (e) { return null; } };
+  let ex = mk(pad);
+  if (ex && ex.cols < CONV_MINCOLS) { // tableau trop étroit : on ajoute des colonnes vides (la frontière garde au moins 4 positions)
+    for (const pd of [{ left: pad.left, right: Math.max(pad.right, 1) }, { left: 1, right: pad.right }, { left: 1, right: Math.max(pad.right, 1) }, { left: 1, right: CONV_PAD.right }]) { const e2 = mk(pd); if (e2 && e2.cols >= CONV_MINCOLS) { ex = e2; break; } }
+  }
+  return ex;
+}
+
 /* Replis déterministes (jamais tirés au hasard) si 50 essais n'ont rien donné. */
-const CONV_FALLBACK = { 1: ['length', '45', 3, 5], 2: ['capacity', '36', 2, 4], 3: ['length', '450', 5, 3] };
+const CONV_FALLBACK = { 1: ['length', '45', 3, 5], 2: ['capacity', '36', 2, 4], 3: ['length', '450', 5, 3], 4: ['area', '45', 'm²', 'dm²'], 5: ['volume', '2,5', 'L', 'cm³'] };
 function convFallback(p) {
   if (!Number.isInteger(p) || p < 1 || p > CONV_LIVEP) throw new RangeError('Palier hors 1..' + CONV_LIVEP + ' : ' + p);
   const f = CONV_FALLBACK[p]; return convMake(p, f[0], f[1], f[2], f[3], { left: 1, right: 1 });
@@ -170,9 +226,9 @@ function convAlt(expected, classify) {
 }
 
 function solveConv(ex) {
-  const g = convGeom(ex), U = g.U, { I, F, rf, rt, left, right, bhi, lo, hi, res } = g, v = ex.from.value;
+  const g = convGeom(ex), U = g.U, { I, F, rf, rt, left, right, bhi, lo, hi, res } = g, v = ex.from.value, fam = ex.family;
   const dAt = o => o <= 0 ? (I.length - 1 + o >= 0 ? I[I.length - 1 + o] : '0') : (o <= F.length ? F[o - 1] : '0'); // chiffre à `o` colonnes de l'unité de départ (0 hors du nombre)
-  const cols = []; for (let r = lo; r <= hi; r++) cols.push({ unit: U[r] });
+  const cols = []; for (let r = lo; r <= hi; r++) cols.push(convView(U[r]));
   const own = I + F;
   /* 1. Placer : du chiffre le plus fort jusqu'à la colonne de l'unité d'arrivée (au moins jusqu'au dernier chiffre du nombre) ; les colonnes ajoutées à gauche et à droite restent vides, non demandées */
   const place = [], order = []; // ordre de saisie : unités, puis vers la gauche (chiffres, puis 0 de tête), puis vers la droite (décimales, puis 0 de complément)
@@ -192,10 +248,14 @@ function solveConv(ex) {
   /* 2. Frontière de la virgule : toutes les frontières du tableau. Code d'une mauvaise frontière : déduit de la valeur que l'élève lirait avec elle. */
   const slots = cols.length + 1, after = rt - lo + 1, up = convShift(res, 1), dn = convShift(res, -1), startUp = convCmp(res, v) > 0;
   const frontAlt = {};
+  /* Aires et volumes : « une seule colonne par unité » = la colonne atteinte en ne comptant qu'un rang par unité de surface (2 colonnes) ou de volume (3 colonnes), seulement si l'écart est un nombre entier d'unités ;
+     « 1 L = 1 m³ » = arrivée en litres depuis des m³ ou des cm³ : la frontière qui suit la colonne des unités du m³. Ces deux codes passent avant « unit-confused » et « comma ». */
+  const gsz = fam === 'area' ? 2 : fam === 'volume' ? 3 : 0, oneCol = gsz && g.s % gsz === 0 ? rf + (g.down ? 1 : -1) * (g.s / gsz) : NaN; // NaN : jamais égal à une colonne
+  const volCol = fam === 'volume' && ex.to.unit === 'L' && (ex.from.unit === 'm³' || ex.from.unit === 'cm³') ? convRank('volume', 'm³') : NaN;
   for (let f = 0; f < slots; f++) {
     if (f === after) continue;
     const comp = convShift(v, lo + f - 1 - rf); // le nombre lu si l'unité était la colonne à gauche de la frontière f
-    const code = comp === v ? 'unit-confused' : (comp === up || comp === dn) ? 'comma' : (convCmp(comp, v) > 0) !== startUp ? 'reversed-direction' : 'comma';
+    const code = lo + f - 1 === volCol ? 'volume-capacity' : comp === v ? 'unit-confused' : lo + f - 1 === oneCol ? 'one-rank-per-unit' : (comp === up || comp === dn) ? 'comma' : (convCmp(comp, v) > 0) !== startUp ? 'reversed-direction' : 'comma';
     (frontAlt[code] = frontAlt[code] || []).push(String(f));
   }
   const frontier = { id: 'frontier', kind: 'frontier', expected: String(after), alt: frontAlt, slots, after };
@@ -209,7 +269,8 @@ function solveConv(ex) {
   }) }));
   return {
     family: ex.family, cols, fromCol: rf - lo, toCol: rt - lo, place, frontier, read, intLen: res.includes(',') ? res.indexOf(',') : res.length, answer: res,
-    explain: 'De ' + U[rf] + ' à ' + U[rt] + ', on se déplace de ' + g.s + ' colonne' + (g.s > 1 ? 's' : '') + ' vers la ' + (g.down ? 'droite' : 'gauche') + ' : la virgule se place juste après la colonne ' + U[rt] + ', et on lit le nombre à partir de là.'
+    explain: 'De ' + ex.from.unit + ' à ' + ex.to.unit + (gsz ? ' (chaque unité de ' + (fam === 'area' ? 'surface' : 'volume') + ' occupe ' + gsz + ' colonnes)' : '') + ', on se déplace de ' + g.s + ' colonne' + (g.s > 1 ? 's' : '') + ' vers la ' + (g.down ? 'droite' : 'gauche')
+      + ' : la virgule se place juste après la colonne ' + (gsz ? (U[rt].aliases && U[rt].aliases.includes(ex.to.unit) ? ex.to.unit : 'u de ' + U[rt].unit) : U[rt].unit) + ', et on lit le nombre à partir de là.'
   };
 }
 
@@ -223,6 +284,8 @@ const CONV_MSG = {
   'unit-confused': 'Tu es resté dans l’unité de départ : repère bien la colonne de l’unité d’arrivée.',
   'comma': 'Ta virgule n’est pas au bon endroit : relis l’unité demandée dans l’énoncé et repère sa colonne dans le tableau.',
   'reversed-direction': 'Vérifie le sens de la conversion : vers l’unité plus petite le nombre grandit, vers l’unité plus grande il diminue.',
+  'one-rank-per-unit': 'Chaque unité de surface ou de volume occupe plusieurs colonnes : compte toutes les colonnes qui séparent l’unité de départ et l’unité d’arrivée.',
+  'volume-capacity': 'Le litre n’est pas le mètre cube : repère où se trouve le litre dans le tableau, parmi les colonnes du décimètre cube.',
   'too-few': 'Il manque encore des chiffres : relis le tableau jusqu’au bout avant de terminer.',
   'trailing-zero': 'Ce chiffre est à la fin, après la virgule : il ne change pas le nombre, on ne l’écrit pas. Appuie sur Terminé.',
   'too-many': 'Il n’y a plus de chiffre à lire : appuie sur Terminé.',
@@ -255,7 +318,7 @@ function createConvRun(ex) {
     return { status: 'wrong', code, msg, cell: view(c) };
   };
   const run = {
-    layout: { family: grid.family, cols: grid.cols.map(c => ({ unit: c.unit })), fromCol: grid.fromCol, toCol: grid.toCol, place: grid.place.map(c => ({ id: c.id, col: c.col })) },
+    layout: { family: grid.family, cols: grid.cols.map(convView), fromCol: grid.fromCol, toCol: grid.toCol, place: grid.place.map(c => ({ id: c.id, col: c.col })) },
     active: () => phase === 'place' ? view(grid.place[idx]) : phase === 'frontier' ? view(grid.frontier) : phase === 'read' ? (k < n ? view(grid.read[k]) : { id: 'r' + k, kind: 'read', side: k < grid.intLen ? 'left' : 'right' }) : null,
     done: () => phase === 'done',
     state: id => { const s = Object.prototype.hasOwnProperty.call(st, id) ? st[id] : null; return s ? { status: s.status, value: s.value } : { status: 'pending', value: '' }; },
@@ -284,11 +347,11 @@ function createConvRun(ex) {
 /* ---------- État : paliers et séries (seule section qui lit `db`) ----------
    db.activity.conv = { p, r, done, m? } : UNE seule progression (pas une famille par clé comme calc/geo) ; absent ou {} = { p: 1, r: [], done: 0 }.
    Mêmes règles que calcState/calcFinish : série de CONV_SERIES, passage à CONV_PASS, r ≤ CONV_MAXR (normalisé dans migrate, fusionné dans applyBackup via core.js).
-   `m` (maîtrisé) n'existe qu'à p === CONV_MAXP, donc jamais posé au lot 1 (les paliers 4 et 5 n'existent pas : CONV_LIVEP = 3).
-   PLAFOND DU LOT 1 : quand la série du palier courant est réussie et que ce palier est CONV_LIVEP (ou plus), p ne monte pas (il n'y a pas de palier suivant jouable) :
-   series = 'passed' (« palier 3 validé »), r repart à zéro, p reste CONV_LIVEP, l'enfant n'est jamais bloqué sur un palier inexistant. Livrer les paliers 4–5 = changer CONV_LIVEP (le plafond se lève seul).
+   `m` (maîtrisé) n'existe qu'à p === CONV_MAXP : une série réussie au palier 5 (aires et volumes, lot 2) le pose.
+   PLAFOND : quand la série du palier courant est réussie et que ce palier est CONV_LIVEP (ou plus), p ne monte pas (il n'y a pas de palier suivant jouable) : series = 'passed', r repart à zéro,
+   p reste CONV_LIVEP, l'enfant n'est jamais bloqué sur un palier inexistant. Depuis le lot 2, CONV_LIVEP = CONV_MAXP = 5 : le plafond coïncide avec la maîtrise (au lot 1, il valait 3 : « palier 3 validé »).
    `t: { p, r }` (facultatif, 3.44.3) = série d'essai libre en cours à un palier p > p débloqué ; réussie, elle débloque ce palier (voir convFinish et core.js, normTrial/trialStep).
-   Un p > CONV_LIVEP ne peut venir que d'une sauvegarde d'un lot ultérieur : il est lu tel quel (rien ne se perd) et tous les paliers jouables sont alors des rejeux. */
+   Un p > CONV_LIVEP serait lu tel quel (rien ne se perd) et tous les paliers jouables seraient alors des rejeux. Une sauvegarde au palier 4 ou 5 ouverte sur un appareil 3.45 (CONV_LIVEP = 3) est lue ainsi : p intact, affichage plafonné à 3, `beyond`. */
 function convState() {
   const c = db.activity && db.activity.conv;
   if (!c || typeof c !== 'object' || Array.isArray(c)) return { p: 1, r: [], done: 0, mastered: false };
@@ -299,8 +362,8 @@ function convState() {
 }
 /* Un exercice terminé au palier `p` (ok = réussi sans aucune case fausse). Tout palier 1..CONV_LIVEP est jouable : au-dessus du palier débloqué, c'est un « essai libre ».
    Retourne { series, p, r, t } avec p/r après coup ; t = résultats de la série d'essai libre au palier joué (vide hors essai libre ou une fois la série finie) ;
-   series : 'continue' | 'passed' | 'failed' ('mastered' n'existe pas au lot 1).
-   Essai libre (p > palier débloqué) : le résultat s'ajoute à t ; série d'essai de CONV_SERIES réussie (≥ CONV_PASS) : series 'passed', palier p validé → min(p + 1, CONV_LIVEP) débloqué (plafond du lot 1), r repart à [] ;
+   series : 'continue' | 'passed' | 'failed' (une série réussie au palier 5 pose `m` : series reste 'passed').
+   Essai libre (p > palier débloqué) : le résultat s'ajoute à t ; série d'essai de CONV_SERIES réussie (≥ CONV_PASS) : series 'passed', palier p validé → min(p + 1, CONV_LIVEP) débloqué (plafond), r repart à [] ;
    ratée : 'failed', t supprimé, rien d'autre ne change ; en cours : 'continue'. Rejouer un palier plus bas ne touche ni r, ni p, ni t. */
 function convFinish(p, ok) {
   if (!Number.isInteger(p) || p < 1 || p > CONV_LIVEP) throw new RangeError('Palier hors 1..' + CONV_LIVEP + ' : ' + p);
@@ -316,9 +379,9 @@ function convFinish(p, ok) {
     if (next.r.length >= CONV_SERIES) {
       const good = next.r.reduce((a, b) => a + b, 0);
       next.r = [];
-      if (good >= CONV_PASS) { series = 'passed'; if (cur.p >= CONV_MAXP) next.m = true; else if (cur.p < CONV_LIVEP) next.p = cur.p + 1; /* sinon : plafond du lot 1, p reste */ } else series = 'failed';
+      if (good >= CONV_PASS) { series = 'passed'; if (cur.p >= CONV_MAXP) next.m = true; else if (cur.p < CONV_LIVEP) next.p = cur.p + 1; /* sinon : plafond, p reste */ } else series = 'failed';
     }
-  } else if (p > cur.p) { // essai libre (p ≤ CONV_LIVEP, vérifié plus haut) : la série d'essai réussie débloque ce palier, dans la limite du plafond du lot 1
+  } else if (p > cur.p) { // essai libre (p ≤ CONV_LIVEP, vérifié plus haut) : la série d'essai réussie débloque ce palier, dans la limite du plafond
     series = trialStep(cur, next, p, ok, CONV_SERIES, CONV_PASS);
     if (series === 'passed') { next.r = []; next.p = Math.min(p + 1, CONV_LIVEP); }
   } // palier plus bas (rejeu) : la série, le palier, `m` et `t` ne bougent pas, seul `done` avance
@@ -327,7 +390,7 @@ function convFinish(p, ok) {
   save();
   return { series, p: next.p, r: next.r.slice(), t: next.t && next.t.p === p ? next.t.r.slice() : [] };
 }
-/* Lecture d'un état pour l'écran (hub, tuile) : ne réécrit jamais le p stocké. Un p > CONV_LIVEP ne peut venir que d'une sauvegarde d'un lot ultérieur :
+/* Lecture d'un état pour l'écran (hub, tuile) : ne réécrit jamais le p stocké. Un p > CONV_LIVEP (impossible depuis le lot 2 : CONV_LIVEP = CONV_MAXP = 5, mais la garde reste) :
    on l'affiche plafonné à CONV_LIVEP, `beyond` vrai, et la série n/5 (qui appartient à un autre palier) masquée ; tous les paliers jouables sont alors des rejeux.
    `st` = un état comme celui de convState() ; tout autre argument (absent, null, non objet) donne l'état courant. */
 function convShown(st) {

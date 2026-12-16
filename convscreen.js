@@ -9,7 +9,7 @@
    - un exercice terminé = un seul appel à convFinish ; quitter en cours d'exercice ne compte pas ; l'écouteur clavier est retiré à la fin de l'exercice et à la sortie. */
 'use strict';
 
-const CONV_PAL = ['Longueurs : nombres entiers', 'Masses et capacités : nombres entiers', 'Nombres décimaux, dans les deux sens, pour toutes les grandeurs'];
+const CONV_PAL = ['Longueurs : nombres entiers', 'Masses et capacités : nombres entiers', 'Nombres décimaux, dans les deux sens, pour toutes les grandeurs', 'Aires : m², dm², cm², ha…', 'Volumes et litres : m³, dm³, L…'];
 const CONV_MARK = { ok: '✓', ko: '✗', rev: '!' };
 const CONV_STEP = {
   place: 'Étape 1 sur 3 : place d’abord les unités, puis complète vers la gauche, puis vers la droite, avec des 0.',
@@ -90,7 +90,7 @@ function convTileSub() {
 function viewConv() {
   convStop();
   const s = convShown(), n = Math.min(s.r.length, CONV_SERIES);
-  const pals = [1, 2, 3].map(i => {
+  const pals = Array.from({ length: CONV_LIVEP }, (_, k) => k + 1).map(i => {
     const replay = s.beyond || i < s.p, now = !s.beyond && i === s.p, free = !s.beyond && i > s.p; // au-dessus du palier débloqué : essai libre (jouable ; une série d'essai réussie débloque ce palier)
     const word = now ? 'Palier courant' : free ? 'Essai libre' : s.beyond ? 'Rejeu' : 'Validé ✔';
     const long = now ? 'palier courant, série ' + n + ' sur ' + CONV_SERIES

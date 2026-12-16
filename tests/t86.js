@@ -8,15 +8,15 @@ const { make, check, done } = require('./harness');
 
   let h = mk(); await h.wait(80); let T = h.t;
   check('API exposée', ['convState', 'convFinish', 'normConv', 'mergeConv', 'normSeries', 'mergeSeries'].every(k => typeof T[k] === 'function'));
-  check('constantes : série 5, passage 4, palier max 5, paliers jouables 3', T.CONV_SERIES === 5 && T.CONV_PASS === 4 && T.CONV_MAXP === 5 && T.CONV_LIVEP === 3, [T.CONV_SERIES, T.CONV_PASS, T.CONV_MAXP, T.CONV_LIVEP].join());
+  check('constantes : série 5, passage 4, palier max 5, paliers jouables 5 (lot 2 : aires et volumes)', T.CONV_SERIES === 5 && T.CONV_PASS === 4 && T.CONV_MAXP === 5 && T.CONV_LIVEP === 5, [T.CONV_SERIES, T.CONV_PASS, T.CONV_MAXP, T.CONV_LIVEP].join());
 
   /* défauts et erreurs */
   check('défauts : convState d\'un db neuf', J(T.convState()) === J({ p: 1, r: [], done: 0, mastered: false }), J(T.convState()));
   check('défauts : db.activity.conv normalisé à {}', J(T.db.activity.conv) === '{}', J(T.db.activity.conv));
   check('convState ne crée rien', J(T.db.activity.conv) === '{}');
-  for (const bad of [0, 4, 5, 6, 1.5, '1', NaN, -1, null, undefined, Infinity, [1], {}]) {
+  for (const bad of [0, 6, 7, 1.5, '1', NaN, -1, null, undefined, Infinity, [1], {}]) {
     let threw = false; try { T.convFinish(bad, true); } catch (e) { threw = e.name === 'RangeError'; }
-    check('convFinish : palier ' + J(bad) + ' hors 1..3 ou non entier lève RangeError', threw);
+    check('convFinish : palier ' + J(bad) + ' hors 1..5 ou non entier lève RangeError', threw);
   }
   check('rien touché après les erreurs (ni état, ni XP, ni objectif)', J(T.db.activity.conv) === '{}' && T.db.activity.xp === 0 && T.questState().qs === 0);
 
@@ -40,26 +40,33 @@ const { make, check, done } = require('./harness');
   check('0 sur 5 : failed', r.series === 'failed' && T.convState().p === 2);
   check('done compte toutes les questions (3 séries de 5 = 15)', T.convState().done === 15, T.convState().done);
 
-  /* plafond au lot 1 : le palier 3 réussi reste « 3 validé », sans monter */
+  /* paliers 1 à 5 : chaque série réussie monte d'un palier, la réussite du palier 5 pose la maîtrise (lot 2 : aires et volumes) */
   h = mk(); await h.wait(80); T = h.t;
   play(T, [P, P, P, P, P]); play(T, [P, P, P, P, P]);
   check('palier 3 atteint', T.convState().p === 3 && !T.convState().mastered);
   r = play(T, [P, P, P, P, P]);
-  check('palier 3 réussi : series passed, p reste 3 (jamais 4), r [], m absent', r.series === 'passed' && r.p === 3 && J(r.r) === '[]' && T.convState().p === 3 && !T.convState().mastered && T.db.activity.conv.m === undefined, J(r) + J(T.db.activity.conv));
+  check('palier 3 réussi : series passed, p passe à 4 (aires), r [], m absent', r.series === 'passed' && r.p === 4 && J(r.r) === '[]' && T.convState().p === 4 && !T.convState().mastered && T.db.activity.conv.m === undefined, J(r) + J(T.db.activity.conv));
   r = play(T, [P, P, F, P, P]);
-  check('un 2e palier 3 réussi : toujours p 3, passed', r.series === 'passed' && r.p === 3 && T.convState().p === 3 && T.convState().r.length === 0);
+  check('palier 4 réussi (4 sur 5) : passed, p passe à 5 (volumes), m absent', r.series === 'passed' && r.p === 5 && T.convState().p === 5 && T.convState().r.length === 0 && !T.convState().mastered && T.db.activity.conv.m === undefined, J(r) + J(T.db.activity.conv));
   r = play(T, [F, F, F, F, F]);
-  check('palier 3 raté : failed, p 3', r.series === 'failed' && r.p === 3 && J(T.db.activity.conv.p) === '3');
+  check('palier 5 raté : failed, p 5, pas de maîtrise', r.series === 'failed' && r.p === 5 && J(T.db.activity.conv.p) === '5' && !T.convState().mastered && T.db.activity.conv.m === undefined);
+  r = play(T, [P, P, F, P, P]);
+  check('palier 5 réussi : passed, maîtrise posée (m), p reste 5, r []', r.series === 'passed' && r.p === 5 && J(r.r) === '[]' && T.convState().mastered === true && T.db.activity.conv.m === true, J(r) + J(T.db.activity.conv));
   for (let i = 0; i < 10; i++) play(T, [P, P, P, P, P]);
-  check('p ne dépasse jamais CONV_LIVEP, m jamais posé au lot 1', T.convState().p === 3 && T.db.activity.conv.m === undefined && !T.convState().mastered);
-  check('la série suivante repart bien de zéro (jamais bloqué)', (() => { const x = T.convFinish(3, true); return x.series === 'continue' && J(x.r) === '[1]'; })());
+  check('p ne dépasse jamais CONV_MAXP (5), la maîtrise reste posée', T.convState().p === 5 && T.db.activity.conv.m === true && T.convState().mastered);
+  r = play(T, [F, F, F, F, F]);
+  check('une série ratée après la maîtrise ne la retire pas', r.series === 'failed' && r.p === 5 && T.db.activity.conv.m === true);
+  check('la série suivante repart bien de zéro (jamais bloqué)', (() => { const x = T.convFinish(5, true); return x.series === 'continue' && J(x.r) === '[1]'; })());
+  h = mk(); await h.wait(80); T = h.t;
+  T.db.activity.conv = { p: 4, r: [], done: 0 };
+  check('palier 4 raté (3 sur 5) : failed, p reste 4, m jamais posé avant le palier 5', (() => { const x = play(T, [P, P, P, F, F]); return x.series === 'failed' && x.p === 4 && T.db.activity.conv.m === undefined; })());
 
-  /* p ≥ 4 venu d'une sauvegarde d'un lot ultérieur : lu tel quel, les paliers 1..3 sont des rejeux */
+  /* p 4 ou 5 venu d'une sauvegarde (autre appareil) : lu tel quel, les paliers plus bas sont des rejeux */
   h = mk(); await h.wait(80); T = h.t;
   T.db.activity.conv = { p: 5, r: [1], done: 7, m: true };
   check('convState : p 5 maîtrisé lu fidèlement', J(T.convState()) === J({ p: 5, r: [1], done: 7, mastered: true }), J(T.convState()));
   r = T.convFinish(3, true);
-  check('p > CONV_LIVEP déjà acquis : jouer le palier 3 est un rejeu (p, r, m intacts, done +1)', r.series === 'continue' && r.p === 5 && J(r.r) === '[1]' && T.db.activity.conv.m === true && T.convState().done === 8 && J(T.db.activity.conv) === J({ p: 5, r: [1], done: 8, m: true }), J(T.db.activity.conv));
+  check('p 5 maîtrisé déjà acquis : jouer le palier 3 est un rejeu (p, r, m intacts, done +1)', r.series === 'continue' && r.p === 5 && J(r.r) === '[1]' && T.db.activity.conv.m === true && T.convState().done === 8 && J(T.db.activity.conv) === J({ p: 5, r: [1], done: 8, m: true }), J(T.db.activity.conv));
   T.db.activity.conv = { p: 4, r: [], done: 2 };
   for (let i = 0; i < 8; i++) T.convFinish(3, i % 2 === 0);
   check('p 4 : les rejeux ne font ni monter ni descendre', J(T.db.activity.conv) === J({ p: 4, r: [], done: 10 }), J(T.db.activity.conv));
@@ -89,7 +96,15 @@ const { make, check, done } = require('./harness');
     check('essai libre raté : seulement done +1', J(T.convState().r) === '[1,0]' && T.convState().p === 2 && T.convState().done === b.done + 2);
     check('essai libre : t suit l\'essai (3.44.3)', J(T.convState().t) === J({ p: 3, r: [1, 0] }));
     T.convFinish(3, true); T.convFinish(3, true); r = T.convFinish(3, true);
-    check('essai libre : série d\'essai réussie (1,0,1,1,1 : 4 sur 5) : palier 3 débloqué (plafond du lot 1 : p = 3), jamais de maîtrise, r [] et t supprimé (3.44.3)', r.series === 'passed' && r.p === 3 && T.convState().p === 3 && !T.convState().mastered && J(T.convState().r) === '[]' && T.convState().t === undefined && T.db.activity.conv.m === undefined, J(r) + J(T.db.activity.conv)); }
+    check('essai libre : série d\'essai réussie (1,0,1,1,1 : 4 sur 5) : palier 3 validé : p passe à 4, jamais de maîtrise, r [] et t supprimé (3.44.3)', r.series === 'passed' && r.p === 4 && T.convState().p === 4 && !T.convState().mastered && J(T.convState().r) === '[]' && T.convState().t === undefined && T.db.activity.conv.m === undefined, J(r) + J(T.db.activity.conv)); }
+  h = mk(); await h.wait(80); T = h.t;
+  play(T, [P, P, P, P, P]); // p 2
+  for (const ok of [P, P, F, P, P]) r = T.convFinish(5, ok);
+  check('essai libre jusqu\'au palier 5 depuis le palier 2 : série réussie, palier 5 débloqué (p 5), pas de maîtrise, t supprimé, r []', r.series === 'passed' && r.p === 5 && T.convState().p === 5 && !T.convState().mastered && T.convState().t === undefined && J(T.convState().r) === '[]' && T.db.activity.conv.m === undefined, J(r) + J(T.db.activity.conv));
+  h = mk(); await h.wait(80); T = h.t;
+  T.db.activity.conv = { p: 3, r: [1], done: 4 };
+  for (const ok of [P, P, P, P, P]) r = T.convFinish(4, ok);
+  check('essai libre au palier 4 depuis le palier 3 : série réussie, p passe à 5', r.series === 'passed' && r.p === 5 && T.convState().p === 5 && J(T.convState().r) === '[]', J(r) + J(T.db.activity.conv));
   h = mk(); await h.wait(80); T = h.t;
   T.convFinish(3, true); T.convFinish(3, true);
   check('db neuf : essai libre au palier 3 depuis le palier 1 (t mémorisé, 3.44.3)', J(T.db.activity.conv) === J({ p: 1, r: [], done: 2, t: { p: 3, r: [1, 1] } }), J(T.db.activity.conv));
@@ -262,27 +277,27 @@ const { make, check, done } = require('./harness');
     check('normConv/mergeConv = règle des séries sur l\'objet unique (12 000 comparaisons, hostiles comprises)', bad2 === 0, f2);
     check('mergeConv : sortie toujours normalisée (idempotence sur 3000 paires)', (() => { for (let i = 0; i < 3000; i++) { const o = T.mergeConv(ent(['conv']), ent(['conv'])); if (J(T.normConv(o)) !== J(o) && J(o) !== '{}') return false; } return true; })()); }
 
-  /* convShown : lecture d'un état venu d'une sauvegarde d'un lot ultérieur (p ≥ 4) ; ne réécrit jamais le p stocké */
+  /* convShown : lecture d'un état pour l'écran ; ne réécrit jamais le p stocké (CONV_LIVEP = CONV_MAXP = 5 : `beyond` n'est plus atteignable) */
   { h = mk(); await h.wait(80); T = h.t;
     check('convShown exposé', typeof T.convShown === 'function');
     const sh = (c, arg) => { T.db.activity.conv = c; const before = J(T.db.activity.conv); const o = arg === undefined ? T.convShown() : T.convShown(arg); return { o, same: J(T.db.activity.conv) === before }; };
     let x = sh({ p: 2, r: [1, 0], done: 7 });
     check('convShown p 2 : tel quel, pas beyond, série visible', x.o.p === 2 && x.o.beyond === false && J(x.o.r) === '[1,0]' && x.o.mastered === false && x.same, J(x.o));
     x = sh({ p: 3, r: [1], done: 3 });
-    check('convShown p 3 (palier plafond) : pas beyond, série visible', x.o.p === 3 && x.o.beyond === false && J(x.o.r) === '[1]' && x.same, J(x.o));
+    check('convShown p 3 : pas beyond, série visible', x.o.p === 3 && x.o.beyond === false && J(x.o.r) === '[1]' && x.same, J(x.o));
     x = sh({ p: 4, r: [1, 1], done: 9 });
-    check('convShown p 4 (sauvegarde d\'un lot ultérieur) : plafonné à 3, beyond, série masquée, p stocké intact', x.o.p === 3 && x.o.beyond === true && J(x.o.r) === '[]' && x.o.mastered === false && x.same && T.db.activity.conv.p === 4 && J(T.db.activity.conv.r) === '[1,1]', J(x.o));
+    check('convShown p 4 (aires) : tel quel, pas beyond, série visible, p stocké intact', x.o.p === 4 && x.o.beyond === false && J(x.o.r) === '[1,1]' && x.o.mastered === false && x.same && T.db.activity.conv.p === 4 && J(T.db.activity.conv.r) === '[1,1]', J(x.o));
     x = sh({ p: 5, r: [0], done: 30 });
-    check('convShown p 5 : plafonné à 3, beyond, série masquée', x.o.p === 3 && x.o.beyond === true && J(x.o.r) === '[]' && x.o.mastered === false && x.same, J(x.o));
+    check('convShown p 5 (volumes) : tel quel, pas beyond, série visible', x.o.p === 5 && x.o.beyond === false && J(x.o.r) === '[0]' && x.o.mastered === false && x.same, J(x.o));
     x = sh({ p: 5, r: [], done: 40, m: true });
-    check('convShown p 5 avec m : maîtrisé, beyond, plafonné à 3', x.o.p === 3 && x.o.beyond === true && x.o.mastered === true && x.same, J(x.o));
+    check('convShown p 5 avec m : maîtrisé, pas beyond', x.o.p === 5 && x.o.beyond === false && x.o.mastered === true && x.same, J(x.o));
     x = sh({ p: 4, m: true, r: [], done: 1 });
-    check('convShown p 4 avec m : pas maîtrisé (m n\'existe qu\'à p 5)', x.o.mastered === false && x.o.beyond === true, J(x.o));
+    check('convShown p 4 avec m : pas maîtrisé (m n\'existe qu\'à p 5)', x.o.mastered === false && x.o.beyond === false, J(x.o));
     check('convShown sur un état vierge : p 1, pas beyond, série vide', J(sh({}).o) === J({ p: 1, beyond: false, r: [], mastered: false, done: 0 }), J(sh({}).o));
-    check('convShown accepte un état passé en argument (convState())', J(T.convShown({ p: 4, r: [1], done: 2, mastered: false })) === J({ p: 3, beyond: true, r: [], mastered: false, done: 2 }), J(T.convShown({ p: 4, r: [1], done: 2, mastered: false })));
+    check('convShown accepte un état passé en argument (convState())', J(T.convShown({ p: 4, r: [1], done: 2, mastered: false })) === J({ p: 4, beyond: false, r: [1], mastered: false, done: 2 }), J(T.convShown({ p: 4, r: [1], done: 2, mastered: false })));
     for (const bad of [null, 'x', 7, [], { p: 'x' }, { p: 1.5 }, { p: NaN }, { p: -3 }, { p: 99, r: 'zz' }, { p: Infinity }]) {
       let o, thr = false; try { o = T.convShown(bad); } catch (e) { thr = true; }
-      check('convShown ' + J(bad) + ' : ne lève pas, p entier dans 1..3, r tableau', !thr && Number.isInteger(o.p) && o.p >= 1 && o.p <= 3 && Array.isArray(o.r) && typeof o.beyond === 'boolean', thr ? 'lève' : J(o)); }
+      check('convShown ' + J(bad) + ' : ne lève pas, p entier dans 1..5, r tableau', !thr && Number.isInteger(o.p) && o.p >= 1 && o.p <= 5 && Array.isArray(o.r) && typeof o.beyond === 'boolean', thr ? 'lève' : J(o)); }
   }
   check('aucune erreur jsdom (fin)', h.errors.length === 0, h.errors.join('|'));
   done();

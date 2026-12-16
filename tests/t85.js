@@ -71,15 +71,15 @@ function suite(api, N) {
 
   /* ---------- constantes et messages ---------- */
   ok('CONV_UNITS : familles, unités et rangs', same(CONV_UNITS, UN), JSON.stringify(CONV_UNITS));
-  ok('CONV_LIVEP = 3', CONV_LIVEP === LIVE, CONV_LIVEP);
+  ok('CONV_LIVEP = 5 (paliers 4 et 5 : aires et volumes, voir t92) ; ce fichier couvre les paliers 1 à 3', CONV_LIVEP === 5, CONV_LIVEP);
   ok('CONV_MSG : tous les codes nommés, textes non vides', CODES.every(c => typeof CONV_MSG[c] === 'string' && CONV_MSG[c].length > 15), Object.keys(CONV_MSG).join());
   ok('CONV_MSG : aucun chiffre, aucun nombre en lettres, aucun nom d’unité', Object.values(CONV_MSG).every(m => !/\d/.test(m) && !NUMW.test(m) && !/\b(km|hm|dam|dm|cm|mm|kg|hg|dag|dg|cg|mg|daL|hL|dL|cL|mL)\b/.test(m)), JSON.stringify(Object.values(CONV_MSG).filter(m => /\d/.test(m) || NUMW.test(m))));
   ok('CONV_MSG : seuls les messages de virgule, de zéro final et des unités parlent de virgule', Object.entries(CONV_MSG).every(([k, m]) => ['comma', 'trailing-zero', 'units-first'].includes(k) ? /virgule/.test(m) : !/virgule/.test(m)), '');
   ok('CONV_MSG : codes distincts, textes distincts', new Set(Object.values(CONV_MSG)).size === Object.keys(CONV_MSG).length, '');
 
   /* ---------- erreurs de domaine ---------- */
-  ok('genConv : RangeError hors 1..3 ou non entier', [0, 4, 5, -1, 1.5, '1', 'x', NaN, null, undefined, Infinity, {}].every(p => rangeErr(() => genConv(p, () => 0.5))), '');
-  ok('convFallback : RangeError hors 1..3 ou non entier', [0, 4, 1.5, '1', 'x', NaN, null, undefined].every(p => rangeErr(() => convFallback(p))), '');
+  ok('genConv : RangeError hors 1..5 ou non entier', [0, 6, 7, -1, 1.5, '1', 'x', NaN, null, undefined, Infinity, {}].every(p => rangeErr(() => genConv(p, () => 0.5))), '');
+  ok('convFallback : RangeError hors 1..5 ou non entier', [0, 6, 1.5, '1', 'x', NaN, null, undefined].every(p => rangeErr(() => convFallback(p))), '');
   const base = { p: 3, family: 'length', from: { value: '450', unit: 'cm' }, to: { unit: 'm' }, digits: 3, cols: 3, pad: { left: 0, right: 0 } };
   const withEx = f => { const e = JSON.parse(JSON.stringify(base)); f(e); return e; };
   ok('solveConv : question saine acceptée', !rangeErr(() => solveConv(base)) && solveConv(base).answer === '4,5', '');
