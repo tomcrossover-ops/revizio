@@ -5,7 +5,8 @@
    Fig { grid: { xmin, xmax, ymin, ymax, labels } | null, points: [{ id, x, y, label, lx, ly }], objs: [], marks: [] }
    `lx`/`ly` ∈ {−1, 0, 1} : direction (choisie par le moteur) dans laquelle l'étiquette du point est dessinée.
    Sans repère (`grid: null`), la figure peut porter `view: { xmin, xmax, ymin, ymax }` : la zone visible (le dessin y prolonge droites et demi-droites),
-   dans laquelle doivent tenir points et étiquettes. Les noms d'objets (`objs[].name`) restent vides quand ils donneraient la réponse. */
+   dans laquelle doivent tenir points et étiquettes. Les noms d'objets (`objs[].name`) restent vides quand ils donneraient la réponse.
+   Droite à repères (famille pla) : `fig.cands = [{ id: 'm0', x, y }, …]`, alignés et équidistants, A, B… posés sur des repères ; mode de réponse `tap-mark` (id d'un repère) ; `genQ(famille, palier, rng, avoid)` : `avoid` n'est lu que par pla. */
 'use strict';
 
 const GEO_FAMS = ['pts', 'dds', 'par', 'bis', 'pla'], GEO_LIVE = ['pts', 'dds', 'par', 'bis'], GEO_PALIERS = 4, GEO_SERIES = 6, GEO_PASS = 5, GEO_MAXR = GEO_SERIES - 1; // GEO_MAXR : résultats de série conservés (une série se réinitialise à la 6e) ; core.js (normGeo) en garde un littéral, vérifié par tests/t76.js
@@ -1150,8 +1151,10 @@ function geoOkBis(q) {
 }
 
 /* ---------- Atelier « Placer un point sur une droite » (pla) ----------
-   Une droite horizontale portant 9 repères (indices 0..8, x = 2 + i), A et B posés sur deux d'entre eux. L'élève touche un repère (mode `tap-mark`, réponse = id `m<i>`).
-   Les repères valables sont CALCULÉS par des conditions sur les indices (jamais écrits à la main) ; tout repère valable est accepté. */
+   Paliers 1 à 3 : une droite horizontale portant 9 repères (indices 0..8, x = 2 + i), A et B posés sur deux d'entre eux. Palier 4 : 5 à 7 repères sur une droite horizontale (pas 1 ou 2) ou oblique (2, ±1), 4 points A, B, C, D sur des repères distincts.
+   L'élève touche un repère (mode `tap-mark`, réponse = id `m<i>` de `fig.cands`). Les repères valables sont CALCULÉS par des conditions sur les indices (jamais écrits à la main) ; tout repère valable est accepté.
+   Chaque question porte `key` (gabarit, indices, nombre et pas des repères ; jamais la réponse) : `genQ('pla', p, rng, avoid)` est une fonction pure de (p, rng) et, si `avoid` (la clé de la question précédente) est donné, ne la répète pas.
+   Anti-devinette (mesuré par tests/t90.js, plafond 45 %) : poids des gabarits, « ni… ni » seulement avec 6 ou 7 repères et au moins autant de repères sans lettre non valables que de valables, « sur… et sur » en intersection de deux segments. */
 const GEO_PLA_N = 9; // repères des paliers 1 à 3 (le palier 4 en porte 5 à 7)
 const GEO_PLA_COND = { // i : repère ; a, b : indices de A et B ; c, d : indices de C et D (palier 4)
   seg: (i, a, b) => i >= Math.min(a, b) && i <= Math.max(a, b),
@@ -1178,8 +1181,8 @@ const GEO_PLA_TPL = { // gabarits exacts : pos = conditions à respecter, neg = 
     why: 'Le milieu d’un segment est le point du segment qui est à la même distance des deux extrémités : il le partage en deux parties égales.' },
   sym: { text: 'Place M pour que A soit le milieu de [MB].', pos: ['sym'], neg: [],
     why: 'Dire que A est le milieu de [MB], c’est dire que M et B sont de part et d’autre de A, à la même distance de A.' },
-  both: { text: 'Place M sur [AB) et sur [CD].', pos: ['ray', 'segCD'], neg: [],
-    why: 'Il faut être à la fois sur la demi-droite [AB), qui commence en A et passe par B, et sur le segment [CD], extrémités comprises : seuls les repères communs aux deux conviennent.' },
+  both: { text: 'Place M sur [AB] et sur [CD].', pos: ['seg', 'segCD'], neg: [],
+    why: 'Il faut être à la fois sur le segment [AB] et sur le segment [CD], extrémités comprises : seuls les repères communs aux deux segments conviennent.' },
   neither: { text: 'Place M sur la droite (AB), mais ni sur [AB] ni sur [CD].', pos: [], neg: ['seg', 'segCD'],
     why: 'Le point doit être sur la droite sans être sur le segment [AB] ni sur le segment [CD], extrémités comprises : on écarte tout ce qui est dans l’un ou dans l’autre.' }
 };
@@ -1199,7 +1202,7 @@ function geoPlaCode(st, i, a, b, c, d) {
   if (st === 'rayseg') return behind ? 'pla-wrong-side' : end ? 'pla-endpoint' : 'pla-inside';
   if (st === 'mid') return Math.abs(2 * i - (a + b)) === 2 ? 'pla-near-mid' : end ? 'pla-endpoint' : !inSeg ? 'pla-beyond-end' : null;
   if (st === 'sym') return s * (i - a) > 0 ? 'pla-sym-side' : Math.abs(i + b - 2 * a) === 1 ? 'pla-near-mid' : null;
-  if (st === 'both') { const inRay = GEO_PLA_COND.ray(i, a, b), inCD = GEO_PLA_COND.segCD(i, a, b, c, d); return inRay !== inCD ? 'pla-one-cond' : null; } // une seule des deux contraintes
+  if (st === 'both') { const inAB = inSeg, inCD = GEO_PLA_COND.segCD(i, a, b, c, d); return inAB !== inCD ? 'pla-one-cond' : null; } // une seule des deux contraintes
   if (st === 'neither') return inSeg && GEO_PLA_COND.segCD(i, a, b, c, d) ? 'pla-inside' : 'pla-one-cond'; // dans les deux segments exclus, ou dans un seul
   return null;
 }
@@ -1216,7 +1219,7 @@ function geoBuildPla(spec) {
   const good = geoPlaValid(st, n, a, b, c, d), alt = {};
   geoRange(0, n - 1).forEach(i => { if (!good.includes(i)) { const k = geoPlaCode(st, i, a, b, c, d); if (k) (alt[k] = alt[k] || []).push('m' + i); } });
   const answer = good.map(i => 'm' + i);
-  return { family: 'pla', p, prompt: T.text, mode: 'tap-mark', fig, answer, alt, explain: T.why, sol: { cands: answer.slice() } };
+  return { family: 'pla', p, prompt: T.text, mode: 'tap-mark', fig, answer, alt, explain: T.why, sol: { cands: answer.slice() }, key: geoPlaKey(spec) };
 }
 /* tailles admises de l'ensemble valable : 1 à 4 repères (palier 3 : un seul ; palier 4 : au plus 3 pour « sur… et sur… », 4 pour « ni… ni ») */
 const geoPlaSizeOk = (p, st, k) => p === 3 ? k === 1 : k >= 1 && k <= (st === 'both' ? 3 : 4);
@@ -1226,33 +1229,48 @@ function geoPlaPairs(st, p) {
   geoRange(0, GEO_PLA_N - 1).forEach(a => geoRange(0, GEO_PLA_N - 1).forEach(b => { if (a !== b && geoPlaSizeOk(p, st, geoPlaValid(st, GEO_PLA_N, a, b).length)) out.push([a, b]); }));
   return out;
 }
-/* palier 4 : disposition des repères (droite horizontale ou oblique de GEO_U, pas × 1 ou 2, 5 à 7 repères, à 2 unités au moins du bord) */
-function geoPlaLayouts(u) {
+/* palier 4 : repères O + i·S (droite horizontale ou oblique de GEO_U, pas × 1 ou 2, 5 à 7 repères), à 2 unités au moins du bord ; positions possibles de l'origine */
+function geoPlaLayouts(u, k, n) {
   const out = [];
-  [1, 2].forEach(k => geoRange(5, 7).forEach(n => geoRange(2, 10).forEach(x => geoRange(2, 6).forEach(y => {
+  geoRange(2, 10).forEach(x => geoRange(2, 6).forEach(y => {
     const ex = x + (n - 1) * k * u[0], ey = y + (n - 1) * k * u[1];
     if (ex >= 2 && ex <= 10 && ey >= 2 && ey <= 6) out.push({ n, O: { x, y }, S: { x: k * u[0], y: k * u[1] } });
+  }));
+  return out;
+}
+/* dispositions tirées par gabarit : [indice dans GEO_U, pas, nombre de repères] (poids par répétition). « ni… ni » : 6 ou 7 repères (avec 5, le seul repère sans lettre serait toujours la réponse) */
+const GEO_PLA_L4 = {
+  both: [[0, 1, 5], [0, 1, 5], [0, 1, 6], [0, 1, 6], [0, 1, 7], [0, 1, 7], [0, 2, 5], [1, 1, 5], [2, 1, 5]],
+  neither: [[0, 1, 6], [0, 1, 7], [0, 1, 7]]
+};
+/* repères sans lettre : valables (V) et non valables (I) */
+function geoPlaFree(st, n, a, b, c, d) {
+  const val = geoPlaValid(st, n, a, b, c, d), free = geoRange(0, n - 1).filter(i => ![a, b, c, d].includes(i));
+  return { V: free.filter(i => val.includes(i)).length, I: free.filter(i => !val.includes(i)).length };
+}
+/* quadruplets (a, b, c, d) de repères distincts dont l'ensemble valable respecte la taille du gabarit ; « ni… ni » : au moins autant de repères sans lettre non valables que de valables (sinon « taper un repère sans lettre » suffirait) */
+function geoPlaQuads(st, n) {
+  const out = [], R = geoRange(0, n - 1);
+  R.forEach(a => R.forEach(b => R.forEach(c => R.forEach(d => {
+    if (new Set([a, b, c, d]).size < 4 || !geoPlaSizeOk(4, st, geoPlaValid(st, n, a, b, c, d).length)) return;
+    if (st === 'neither') { const f = geoPlaFree(st, n, a, b, c, d); if (f.I < f.V) return; }
+    out.push([a, b, c, d]);
   }))));
   return out;
 }
-/* quadruplets (a, b, c, d) de repères distincts dont l'ensemble valable respecte la taille du gabarit */
-function geoPlaQuads(st, n) {
-  const out = [], R = geoRange(0, n - 1);
-  R.forEach(a => R.forEach(b => R.forEach(c => R.forEach(d => { if (new Set([a, b, c, d]).size === 4 && geoPlaSizeOk(4, st, geoPlaValid(st, n, a, b, c, d).length)) out.push([a, b, c, d]); }))));
-  return out;
-}
-const GEO_PLA_PREV = {}; // clé de la dernière question tirée, par palier : anti-répétition (jamais deux questions identiques d'affilée)
-function geoGenPla(p, rng) {
+/* clé d'une question : gabarit, indices, nombre et pas des repères (jamais la réponse ni la hauteur de la droite) */
+const geoPlaKey = s => [s.st, s.a, s.b, s.c, s.d, s.n || GEO_PLA_N, s.S ? s.S.x : 1, s.S ? s.S.y : 0].join();
+/* genQ('pla', p, rng, avoid) : fonction pure de (p, rng) ; si `avoid` (clé de la question précédente) est donné, jamais la même clé (8 essais au plus) */
+function geoGenPla(p, rng, avoid) {
   if (!Number.isInteger(p) || p < 1 || p > 4) throw new RangeError('Palier de pla hors 1..4 : ' + p);
   let spec = null;
   for (let t = 0; t < 8; t++) {
     const st = geoPickOf(rng, GEO_PLA_BY_P[p]);
-    let cur;
     if (p === 4) {
-      const u = geoPickOf(rng, [GEO_U[0], GEO_U[0], GEO_U[1], GEO_U[2]]), lay = geoPickOf(rng, geoPlaLayouts(u)), quads = geoPlaQuads(st, lay.n);
+      const [ui, k, n] = geoPickOf(rng, GEO_PLA_L4[st]), lay = geoPickOf(rng, geoPlaLayouts(GEO_U[ui], k, n)), quads = geoPlaQuads(st, n);
       if (!quads.length) return geoFallback('pla', p);
       const [a, b, c, d] = geoPickOf(rng, quads);
-      cur = { p, st, a, b, c, d, n: lay.n, O: lay.O, S: lay.S };
+      spec = { p, st, a, b, c, d, n, O: lay.O, S: lay.S };
     } else {
       const y = geoInt(rng, 2, 6);
       let pairs = geoPlaPairs(st, p);
@@ -1260,13 +1278,11 @@ function geoGenPla(p, rng) {
       if (st === 'outseg' && geoCoin(rng)) pairs = pairs.filter(([a, b]) => Math.min(a, b) === 0 || Math.max(a, b) === GEO_PLA_N - 1);
       if (!pairs.length) return geoFallback('pla', p);
       const [a, b] = geoPickOf(rng, pairs);
-      cur = { p, st, a, b, y };
+      spec = { p, st, a, b, y };
     }
-    spec = cur;
-    const key = [cur.st, cur.a, cur.b, cur.c, cur.d, cur.n, cur.S && cur.S.x, cur.S && cur.S.y].join();
-    if (key !== GEO_PLA_PREV[p]) break;
+    const key = geoPlaKey(spec);
+    if (key !== avoid) break;
   }
-  GEO_PLA_PREV[p] = [spec.st, spec.a, spec.b, spec.c, spec.d, spec.n, spec.S && spec.S.x, spec.S && spec.S.y].join();
   return geoBuildPla(spec);
 }
 /* filet de sécurité : la question respecte-t-elle son palier ? (tout est recalculé à partir de la figure et de la consigne) */
@@ -1375,12 +1391,12 @@ function geoFallback(family, p) {
   if (!Number.isInteger(p) || p < 1 || p > GEO_FALLBACK[family].length) throw new RangeError('Palier hors 1..' + GEO_PALIERS + ' : ' + p);
   return GEO_BUILD[family](JSON.parse(JSON.stringify(GEO_FALLBACK[family][p - 1]))); }
 
-function genQ(family, p, rng = Math.random) {
+function genQ(family, p, rng = Math.random, avoid) { // avoid : clé (q.key) de la question précédente, utilisée par pla seulement
   if (!GEO_FAMS.includes(family)) throw new RangeError('Famille inconnue : ' + family);
   if (!GEO_GEN[family]) throw new RangeError('Famille non disponible : ' + family); // GEO_LIVE ne gouverne que l'affichage du hub : un moteur peut exister avant son écran
   if (!Number.isInteger(p) || p < 1 || p > GEO_PALIERS) throw new RangeError('Palier hors 1..' + GEO_PALIERS + ' : ' + p);
   for (let essai = 0; essai < 50; essai++) {
-    const q = GEO_GEN[family](p, rng);
+    const q = GEO_GEN[family](p, rng, avoid);
     if (figCheck(q.fig).ok && GEO_OK[family](q)) return q;
   }
   return geoFallback(family, p);
