@@ -1,5 +1,5 @@
 /* Atelier de géométrie : état (db.activity.geo), séries de 6 (passage à 5), migrate, sauvegarde et fusion.
-   Format : geo[fam] = { p: 1..4, r: (0|1)[] ≤ 5, done: n, m?: true } ; `m` = palier 4 validé (p reste 4). 4 familles dès le lot 1. */
+   Format : geo[fam] = { p: 1..4, r: (0|1)[] ≤ 5, done: n, m?: true } ; `m` = palier 4 validé (p reste 4). 4 familles dès le lot 1, 5 avec pla (3.45). */
 const { make, check, done } = require('./harness');
 (async () => {
   const base = over => Object.assign({ v: 2, settings: { name: 'Léo', level: '6e', profileDone: true, lastBackup: Date.now() }, courses: [], cards: [], decks: [], activity: { days: [] } }, over || {});
@@ -103,8 +103,11 @@ const { make, check, done } = require('./harness');
 
   /* normGeo : 4 familles, bornes, clés inconnues */
   const N = T.normGeo;
-  const all = N({ pts: { p: 2, r: [1], done: 1 }, dds: { p: 3, r: [], done: 2 }, par: { p: 4, r: [0], done: 3 }, bis: { p: 1, r: [], done: 0 } });
-  check('normGeo accepte les 4 familles', J(Object.keys(all)) === '["pts","dds","par","bis"]' && all.par.p === 4 && all.bis.done === 0, J(all));
+  const all = N({ pts: { p: 2, r: [1], done: 1 }, dds: { p: 3, r: [], done: 2 }, par: { p: 4, r: [0], done: 3 }, bis: { p: 1, r: [], done: 0 }, pla: { p: 2, r: [1, 1], done: 4 } });
+  check('normGeo accepte les 5 familles (pla depuis 3.45)', J(Object.keys(all)) === '["pts","dds","par","bis","pla"]' && all.par.p === 4 && all.bis.done === 0 && J(all.pla) === J({ p: 2, r: [1, 1], done: 4 }), J(all));
+  check('normGeo : une sauvegarde 3.44.3 (4 familles, sans pla) reste valide, sans clé pla ajoutée', J(Object.keys(N({ pts: { p: 2, r: [], done: 1 }, bis: { p: 1, r: [], done: 0 } }))) === '["pts","bis"]');
+  check('normGeo : pla borné comme les autres (p 1..4, r ≤ 5, m seulement à p 4)', J(N({ pla: { p: 99, r: [1, 1, 1, 1, 1, 1, 1], done: 3, m: true } }).pla) === J({ p: 4, r: [1, 1, 1, 1, 1], done: 3, m: true }) && N({ pla: { p: 2, m: true } }).pla.m === undefined);
+  check('GEO_FAMS = les 5 clés de normGeo (littéral de core.js vérifié)', J(T.GEO_FAMS) === '["pts","dds","par","bis","pla"]' && J(Object.keys(N(Object.fromEntries(T.GEO_FAMS.map(f => [f, { p: 1, r: [], done: 0 }]))))) === J(T.GEO_FAMS) && J(Object.keys(T.mergeGeo(Object.fromEntries(T.GEO_FAMS.map(f => [f, { p: 1, r: [], done: 0 }])), {}))) === J(T.GEO_FAMS));
   check('normGeo : clé inconnue (famille et champ) ignorée', J(Object.keys(N({ pts: { p: 1, zzz: 1 }, pow: { p: 2 }, add: { p: 2 } }))) === '["pts"]' && N({ pts: { p: 1, zzz: 1 } }).pts.zzz === undefined);
   let g = N({ pts: { p: 99, r: [], done: 3 }, dds: { p: -3, r: [], done: 1 }, par: { p: 'x', r: 'x', done: -3 }, bis: { p: 2.7, r: [1, 0, 2, '1', true, null, 1, 1, 1, 1], done: 2.5 } });
   check('normGeo : p borné 1..4', g.pts.p === 4 && g.dds.p === 1 && g.par.p === 1 && g.bis.p === 2, J(g));
@@ -147,6 +150,15 @@ const { make, check, done } = require('./harness');
     const hm = mk(); await hm.wait(80); hm.t.applyBackup(lot2, 'merge');
     check('par/bis : conservés aussi en fusion', J(hm.t.db.activity.geo.par) === J(lot2.activity.geo.par) && hm.t.geoState('bis').mastered);
     const re = JSON.parse(J(hm.t.backupData())); check('par/bis : ressortent dans la sauvegarde suivante', J(re.activity.geo.bis) === J(lot2.activity.geo.bis)); }
+
+  { const withPla = JSON.parse(J(bk)); withPla.activity.geo.pla = { p: 3, r: [1, 0], done: 14 };
+    const hh = mk(); await hh.wait(80); hh.t.applyBackup(withPla, 'replace');
+    check('sauvegarde avec pla : conservée telle quelle (replace)', J(hh.t.db.activity.geo.pla) === J(withPla.activity.geo.pla) && hh.t.geoState('pla').p === 3 && hh.errors.length === 0, J(hh.t.db.activity.geo));
+    const hm = mk(); await hm.wait(80); play(hm.t, 'pla', [P, P, P, P, P, P]); hm.t.applyBackup(withPla, 'merge');
+    check('fusion de pla : le palier le plus avancé gagne', hm.t.geoState('pla').p === 3 && J(hm.t.geoState('pla').r) === '[1,0]');
+    const re = JSON.parse(J(hm.t.backupData())); check('pla ressort dans la sauvegarde suivante', J(re.activity.geo.pla) === J(withPla.activity.geo.pla));
+    const h4 = mk(); await h4.wait(80); play(h4.t, 'pla', [P, P, P, P, P, P]); const old = JSON.parse(J(bk)); h4.t.applyBackup(old, 'merge');
+    check('sauvegarde 3.44.3 (sans pla) fusionnée : la progression pla locale est conservée', h4.t.geoState('pla').p === 2 && h4.errors.length === 0); }
 
   /* fusion (mêmes cas que mergeCalc) */
   const dev = async () => { const d = mk(); await d.wait(80); return d; };

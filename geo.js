@@ -8,7 +8,7 @@
    dans laquelle doivent tenir points et étiquettes. Les noms d'objets (`objs[].name`) restent vides quand ils donneraient la réponse. */
 'use strict';
 
-const GEO_FAMS = ['pts', 'dds', 'par', 'bis'], GEO_LIVE = ['pts', 'dds', 'par', 'bis'], GEO_PALIERS = 4, GEO_SERIES = 6, GEO_PASS = 5, GEO_MAXR = GEO_SERIES - 1; // GEO_MAXR : résultats de série conservés (une série se réinitialise à la 6e) ; core.js (normGeo) en garde un littéral, vérifié par tests/t76.js
+const GEO_FAMS = ['pts', 'dds', 'par', 'bis', 'pla'], GEO_LIVE = ['pts', 'dds', 'par', 'bis'], GEO_PALIERS = 4, GEO_SERIES = 6, GEO_PASS = 5, GEO_MAXR = GEO_SERIES - 1; // GEO_MAXR : résultats de série conservés (une série se réinitialise à la 6e) ; core.js (normGeo) en garde un littéral, vérifié par tests/t76.js
 
 /* entier dans [lo, hi] ; tolère un rng dégénéré (0, 0,999…, ≥ 1, NaN) */
 const geoInt = (rng, lo, hi) => { if (hi <= lo) return lo; let r = Number(rng()); r = r >= 1 ? 0.999999 : r > 0 ? r : 0; return lo + Math.min(hi - lo, Math.floor(r * (hi - lo + 1))); };
@@ -80,7 +80,16 @@ const GEO_MSG = {
   'conc-for-tri': 'Des droites concourantes passent toutes par un même point : regarde si ces trois droites se croisent toutes au même endroit.',
   'conc-for-par2': 'Des droites concourantes passent toutes par un même point : regarde si ces trois droites se croisent toutes au même endroit.',
   'par2-for-conc': 'Deux droites parallèles ne se coupent jamais : regarde si deux de ces droites ont la même direction.',
-  'par2-for-tri': 'Deux droites parallèles ne se coupent jamais : regarde si deux de ces droites ont la même direction.'
+  'par2-for-tri': 'Deux droites parallèles ne se coupent jamais : regarde si deux de ces droites ont la même direction.',
+  /* pla : ni chiffre, ni lettre de point, ni notation ; jamais la bonne valeur ni le nombre de bonnes réponses */
+  'pla-wrong-side': 'Ce repère est bien sur la droite, mais du mauvais côté : une demi-droite commence à son origine et ne part que dans un sens. Regarde de quel côté de l’origine tu as touché.',
+  'pla-beyond-end': 'Ce repère est au-delà d’une extrémité : un segment s’arrête à ses deux extrémités. Regarde où il s’arrête.',
+  'pla-inside': 'Ce repère se trouve dans la partie que la consigne exclut : relis bien ce qui est interdit.',
+  'pla-endpoint': 'Fais attention aux extrémités : relis la consigne pour savoir si une extrémité est comprise ou exclue.',
+  'pla-near-mid': 'Presque : ce repère est tout près du bon endroit, mais les deux distances ne sont pas tout à fait égales. Compare-les avec soin.',
+  'pla-sym-side': 'Ce repère est du mauvais côté : quand un point est le milieu, les deux autres sont de part et d’autre de lui.',
+  'pla-one-cond': 'Ce repère respecte une seule des deux conditions : il doit les respecter toutes les deux en même temps.',
+  'pla-wrong-mark': 'Ce n’est pas le bon repère : relis la consigne, puis regarde où est ce repère sur la droite.'
 };
 
 /* ---------- Contrôle de lisibilité d'une figure ---------- */
@@ -149,6 +158,7 @@ function geoLabelClash(fig, p, labeled) {
   /* Inatteignable en coordonnées entières avec ces constantes (étiquette à 0,45 du point, marqueur de 0,15) : garde-fou si GEO_L change
      (testé dans t75 avec des constantes factices). */
   if (fig.points.some(o => geoOverlap(box, geoMarker(o)))) return 'étiquette sur un point';
+  if (geoCandsOf(fig).some(o => geoOverlap(box, geoMarker(o)))) return 'étiquette sur un repère'; // atelier pla (même garde-fou)
   if (geoObjs(fig).some(u => geoStrokeHits(box, u))) return 'étiquette sur un objet';
   if (labeled.some(o => geoOverlap(box, geoBox(o)))) return 'étiquettes qui se chevauchent';
   return '';
@@ -165,6 +175,21 @@ function geoPlaceLabels(fig) {
 }
 
 const GEO_KINDS = ['line', 'ray', 'segment'];
+/* repères d'une droite (atelier pla) : cands[i] = O + i·S (S entier non nul, repères distincts), ids m0, m1…, dans la vue, tous les points nommés posés sur un repère */
+function geoCandProblems(fig) {
+  const c = fig.cands, out = [];
+  if (!Array.isArray(c) || c.length < 2) return ['repères : au moins deux repères attendus'];
+  if (!c.every(m => m && typeof m === 'object' && typeof m.id === 'string' && Number.isInteger(m.x) && Number.isInteger(m.y))) return ['repères mal formés'];
+  c.forEach((m, i) => { if (m.id !== 'm' + i) out.push('identifiant de repère inattendu : ' + m.id); });
+  const sx = c[1].x - c[0].x, sy = c[1].y - c[0].y;
+  if (sx === 0 && sy === 0) out.push('repères confondus');
+  else if (c.some((m, i) => m.x !== c[0].x + i * sx || m.y !== c[0].y + i * sy)) out.push('repères non alignés ou non équidistants');
+  const vw = fig.grid ? null : geoViewOf(fig);
+  if (vw && c.some(m => m.x < vw.xmin || m.x > vw.xmax || m.y < vw.ymin || m.y > vw.ymax)) out.push('repère hors de la vue');
+  if (Array.isArray(fig.points) && fig.points.some(pt => pt && !c.some(m => m.x === pt.x && m.y === pt.y))) out.push('point nommé hors des repères');
+  return out;
+}
+const geoCandsOf = fig => Array.isArray(fig.cands) ? fig.cands.filter(m => m && Number.isInteger(m.x) && Number.isInteger(m.y)) : [];
 function figCheck(fig) {
   const problems = [];
   if (!fig || typeof fig !== 'object' || !Array.isArray(fig.points) || !Array.isArray(fig.objs)) return { ok: false, problems: ['figure invalide'] };
@@ -206,6 +231,7 @@ function figCheck(fig) {
   }
   if (fig.objs.some(o => o && typeof o === 'object' && 'tag' in o)) geoParProblems(fig).forEach(s => problems.push(s)); // figure de droites étiquetables (atelier par)
   if (fig.angles !== undefined) geoAngleProblems(fig).forEach(s => problems.push(s)); // figure d'angle (atelier bis)
+  if (fig.cands !== undefined) geoCandProblems(fig).forEach(s => problems.push(s)); // droite à repères (atelier pla)
   return { ok: problems.length === 0, problems };
 }
 
@@ -1125,6 +1151,97 @@ function geoOkBis(q) {
   return q.answer === a && !mk.some(x => x.deg === a) && rays.every(r => r.deg !== a) && !(q.prompt.match(/\d+/g) || []).map(Number).includes(a);
 }
 
+/* ---------- Atelier « Placer un point sur une droite » (pla) ----------
+   Une droite horizontale portant 9 repères (indices 0..8, x = 2 + i), A et B posés sur deux d'entre eux. L'élève touche un repère (mode `tap-mark`, réponse = id `m<i>`).
+   Les repères valables sont CALCULÉS par des conditions sur les indices (jamais écrits à la main) ; tout repère valable est accepté. */
+const GEO_PLA_N = 9;
+const GEO_PLA_COND = { // i : repère, a : indice de A, b : indice de B
+  seg: (i, a, b) => i >= Math.min(a, b) && i <= Math.max(a, b),
+  ray: (i, a, b) => Math.sign(b - a) * (i - a) >= 0,
+  mid: (i, a, b) => 2 * i === a + b,
+  sym: (i, a, b) => i + b === 2 * a
+};
+const GEO_PLA_TPL = { // gabarits exacts : pos = conditions à respecter, neg = conditions à éviter
+  seg: { text: 'Place M sur le segment [AB].', pos: ['seg'], neg: [],
+    why: 'Le segment [AB] est la partie de la droite comprise entre A et B, extrémités comprises : A, B et tout repère entre eux conviennent.' },
+  outseg: { text: 'Place M sur la droite (AB), mais pas sur [AB].', pos: [], neg: ['seg'],
+    why: 'Le point doit être sur la droite sans être sur le segment [AB], extrémités comprises : il est donc au-delà de A ou au-delà de B, jamais entre eux ni sur eux.' },
+  ray: { text: 'Place M sur la demi-droite [AB).', pos: ['ray'], neg: [],
+    why: 'La demi-droite [AB) commence en A, passe par B et continue sans fin dans ce sens : A et tous les repères du côté de B conviennent.' },
+  outray: { text: 'Place M sur la droite (AB), mais pas sur la demi-droite [AB).', pos: [], neg: ['ray'],
+    why: 'La demi-droite [AB) commence en A, origine comprise, et part vers B : le point demandé est sur la droite, mais de l’autre côté de A.' },
+  rayseg: { text: 'Place M sur [AB), mais pas sur [AB].', pos: ['ray'], neg: ['seg'],
+    why: 'On part de la demi-droite [AB), qui commence en A et passe par B, et on enlève le segment [AB], extrémités comprises : il reste ce qui est au-delà de B.' },
+  mid: { text: 'Place le milieu M du segment [AB].', pos: ['mid'], neg: [],
+    why: 'Le milieu d’un segment est le point du segment qui est à la même distance des deux extrémités : il le partage en deux parties égales.' },
+  sym: { text: 'Place M pour que A soit le milieu de [MB].', pos: ['sym'], neg: [],
+    why: 'Dire que A est le milieu de [MB], c’est dire que M et B sont de part et d’autre de A, à la même distance de A.' }
+};
+const GEO_PLA_BY_P = { 1: ['seg', 'seg', 'outseg', 'outseg', 'outseg'], 2: ['ray', 'outray', 'rayseg'], 3: ['mid', 'sym'] }; // tirage du gabarit (poids par répétition)
+const geoPlaOf = st => GEO_PLA_TPL[st];
+/* indices valables pour le gabarit st, A = a, B = b */
+const geoPlaValid = (st, a, b) => geoRange(0, GEO_PLA_N - 1).filter(i => geoPlaOf(st).pos.every(c => GEO_PLA_COND[c](i, a, b)) && geoPlaOf(st).neg.every(c => !GEO_PLA_COND[c](i, a, b)));
+/* diagnostic d'un repère NON valable (null : repli pla-wrong-mark) ; jamais la bonne valeur */
+function geoPlaCode(st, i, a, b) {
+  const s = Math.sign(b - a), end = i === a || i === b, inSeg = GEO_PLA_COND.seg(i, a, b), behind = s * (i - a) < 0;
+  if (st === 'seg') return 'pla-beyond-end';
+  if (st === 'outseg') return end ? 'pla-endpoint' : 'pla-inside';
+  if (st === 'ray') return 'pla-wrong-side';
+  if (st === 'outray') return i === a ? 'pla-endpoint' : 'pla-inside';
+  if (st === 'rayseg') return behind ? 'pla-wrong-side' : end ? 'pla-endpoint' : 'pla-inside';
+  if (st === 'mid') return Math.abs(2 * i - (a + b)) === 2 ? 'pla-near-mid' : end ? 'pla-endpoint' : !inSeg ? 'pla-beyond-end' : null;
+  if (st === 'sym') return s * (i - a) > 0 ? 'pla-sym-side' : Math.abs(i + b - 2 * a) === 1 ? 'pla-near-mid' : null;
+  return null;
+}
+/* spec = { p, st, a, b, y } */
+function geoBuildPla(spec) {
+  const { p, st, a, b, y } = spec, T = geoPlaOf(st);
+  const cands = geoRange(0, GEO_PLA_N - 1).map(i => ({ id: 'm' + i, x: 2 + i, y }));
+  const fig = geoPlaceLabels({
+    grid: null, view: { xmin: GEO_VIEW.xmin, xmax: GEO_VIEW.xmax, ymin: GEO_VIEW.ymin, ymax: GEO_VIEW.ymax },
+    points: [{ id: 'A', x: 2 + a, y, label: 'A' }, { id: 'B', x: 2 + b, y, label: 'B' }],
+    objs: [{ id: 'd', kind: 'line', a: 'A', b: 'B', name: '' }], marks: [], cands
+  });
+  const good = geoPlaValid(st, a, b), alt = {};
+  geoRange(0, GEO_PLA_N - 1).forEach(i => { if (!good.includes(i)) { const c = geoPlaCode(st, i, a, b); if (c) (alt[c] = alt[c] || []).push('m' + i); } });
+  const answer = good.map(i => 'm' + i);
+  return { family: 'pla', p, prompt: T.text, mode: 'tap-mark', fig, answer, alt, explain: T.why, sol: { cands: answer.slice() } };
+}
+/* couples (a, b) dont l'ensemble valable respecte la taille du palier (1 à 4 repères ; un seul au palier 3) */
+function geoPlaPairs(st, p) {
+  const out = [];
+  geoRange(0, GEO_PLA_N - 1).forEach(a => geoRange(0, GEO_PLA_N - 1).forEach(b => {
+    if (a === b) return;
+    const n = geoPlaValid(st, a, b).length;
+    if (p === 3 ? n === 1 : n >= 1 && n <= 4) out.push([a, b]);
+  }));
+  return out;
+}
+function geoGenPla(p, rng) {
+  if (!Number.isInteger(p) || p < 1 || p > 3) throw new RangeError('Palier de pla non disponible : ' + p);
+  const st = geoPickOf(rng, GEO_PLA_BY_P[p]), y = geoInt(rng, 2, 6);
+  let pairs = geoPlaPairs(st, p);
+  /* « hors de [AB] » : une fois sur deux, un segment qui touche un bord de la droite (sinon les repères extrêmes seraient presque toujours valables) */
+  if (st === 'outseg' && geoCoin(rng)) pairs = pairs.filter(([a, b]) => Math.min(a, b) === 0 || Math.max(a, b) === GEO_PLA_N - 1);
+  if (!pairs.length) return geoFallback('pla', p);
+  const [a, b] = geoPickOf(rng, pairs);
+  return geoBuildPla({ p, st, a, b, y });
+}
+/* filet de sécurité : la question respecte-t-elle son palier ? (tout est recalculé à partir de la figure et de la consigne) */
+function geoOkPla(q) {
+  if (!q || q.family !== 'pla' || q.mode !== 'tap-mark' || !q.fig || !Array.isArray(q.fig.cands) || !Array.isArray(q.fig.points) || !Array.isArray(q.answer) || !q.alt || typeof q.explain !== 'string') return false;
+  const st = Object.keys(GEO_PLA_TPL).find(k => GEO_PLA_TPL[k].text === q.prompt), c = q.fig.cands;
+  if (!st || !(GEO_PLA_BY_P[q.p] || []).includes(st) || c.length !== GEO_PLA_N) return false;
+  const at = id => { const pt = q.fig.points.find(x => x.id === id); return pt ? c.findIndex(m => m.x === pt.x && m.y === pt.y) : -1; };
+  const a = at('A'), b = at('B');
+  if (a < 0 || b < 0 || a === b) return false;
+  const good = geoPlaValid(st, a, b).map(i => c[i].id), n = good.length;
+  if (JSON.stringify(good) !== JSON.stringify(q.answer) || n < 1 || n >= c.length || (q.p === 3 ? n !== 1 : n > 4)) return false;
+  if (/\d/.test(q.explain) || /\bm\d\b/.test(q.explain) || good.some(id => q.prompt.includes(id))) return false;
+  const seen = new Set();
+  return Object.keys(q.alt).every(code => !!GEO_MSG[code] && q.alt[code].every(id => { const ok = c.some(m => m.id === id) && !good.includes(id) && !seen.has(id); seen.add(id); return ok; }));
+}
+
 /* ---------- Corrigé ---------- */
 function geoCheckPoint(q, resp) {
   const g = q.fig.grid;
@@ -1155,7 +1272,14 @@ function geoCheckNumber(q, resp) {
   for (const code of Object.keys(q.alt)) if (q.alt[code].includes(resp)) return { ok: false, code, msg: GEO_MSG[code] };
   return { ok: false, code: 'wrong-number', msg: GEO_MSG['wrong-number'] };
 }
-const GEO_CHECK = { 'tap-point': geoCheckPoint, pair: geoCheckPoint, choose: geoCheckPick, 'tap-object': geoCheckPick, number: geoCheckNumber };
+/* tap-mark : la réponse est l'id d'un repère de la droite (m0, m1…) ; tout repère valable est accepté ; un id inconnu est une erreur de programmation (RangeError) */
+function geoCheckMark(q, resp) {
+  if (typeof resp !== 'string' || !q.fig.cands.some(m => m.id === resp)) throw new RangeError('Réponse hors des repères');
+  if (q.answer.includes(resp)) return { ok: true };
+  for (const code of Object.keys(q.alt)) if (q.alt[code].includes(resp)) return { ok: false, code, msg: GEO_MSG[code] };
+  return { ok: false, code: 'pla-wrong-mark', msg: GEO_MSG['pla-wrong-mark'] };
+}
+const GEO_CHECK = { 'tap-point': geoCheckPoint, pair: geoCheckPoint, choose: geoCheckPick, 'tap-object': geoCheckPick, number: geoCheckNumber, 'tap-mark': geoCheckMark };
 /* checkQ : RangeError pour une réponse mal formée (absente, non entière, mauvais type) et, en tap-point, pour un point hors repère.
    En pair (saisie au pavé), un entier hors repère renvoie { ok: false, code: 'out-of-range', msg } : c'est une faute de saisie que l'écran
    ne doit PAS compter comme un essai (ni transmettre à geoFinish) ; la question reste ouverte. */
@@ -1165,9 +1289,9 @@ function checkQ(q, resp) {
 }
 
 /* ---------- Génération ---------- */
-const GEO_GEN = { pts: geoGenPts, dds: geoGenDds, par: geoGenPar, bis: geoGenBis };
-const GEO_OK = { pts: geoOkPts, dds: geoOkDds, par: geoOkPar, bis: geoOkBis };
-const GEO_BUILD = { pts: geoBuildPts, dds: geoBuildDds, par: geoBuildPar, bis: geoBuildBis };
+const GEO_GEN = { pts: geoGenPts, dds: geoGenDds, par: geoGenPar, bis: geoGenBis, pla: geoGenPla };
+const GEO_OK = { pts: geoOkPts, dds: geoOkDds, par: geoOkPar, bis: geoOkBis, pla: geoOkPla };
+const GEO_BUILD = { pts: geoBuildPts, dds: geoBuildDds, par: geoBuildPar, bis: geoBuildBis, pla: geoBuildPla };
 /* Replis déterministes (jamais tirés au hasard) si 50 essais n'ont rien donné : une spec par palier. */
 const GEO_FALLBACK = {
   pts: [
@@ -1194,6 +1318,11 @@ const GEO_FALLBACK = {
     { p: 2, sub: 'touch', rel: 'perp', ref: 0, lines: [{ a: { x: 3, y: 5 }, b: { x: 5, y: 6 }, tag: '(d)' }, { a: { x: 2, y: 10 }, b: { x: 3, y: 8 }, tag: '' }, { a: { x: 6, y: 1 }, b: { x: 8, y: 2 }, tag: '' }, { a: { x: 5, y: 2 }, b: { x: 4, y: 3 }, tag: '' }] },
     { p: 3, sub: 'point', asked: [0, 1], lines: [{ a: { x: 7, y: 2 }, b: { x: 8, y: 0 }, tag: '(d)' }, { a: { x: 1, y: 8 }, b: { x: 0, y: 8 }, tag: '(e)' }, { a: { x: 3, y: 2 }, b: { x: 2, y: 0 }, tag: '(f)' }] },
     { p: 4, sub: 'deduce', given: ['perp', 'perp'], lines: [{ a: { x: 9, y: 8 }, b: { x: 8, y: 7 }, tag: '(e)' }, { a: { x: 6, y: 5 }, b: { x: 5, y: 6 }, tag: '(f)' }, { a: { x: 6, y: 1 }, b: { x: 5, y: 2 }, tag: '(d)' }], perm: [3, 1, 2, 0] }
+  ],
+  pla: [ // paliers 1 à 3 (le palier 4 s'ajoute avec le lot suivant) ; a, b : indices des repères de A et B, y : hauteur de la droite
+    { p: 1, st: 'seg', a: 3, b: 5, y: 4 },
+    { p: 2, st: 'ray', a: 6, b: 7, y: 3 },
+    { p: 3, st: 'mid', a: 2, b: 6, y: 5 }
   ]
 };
 function geoFallback(family, p) {

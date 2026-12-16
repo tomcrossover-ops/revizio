@@ -220,7 +220,7 @@ function suite(api, N, N4 = N) {
   const code = src.split('/* ---------- État')[0].replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
   check('geo.js : toujours pur (ni DOM, ni db, ni stockage)', !/\b(document|window|localStorage|sessionStorage|navigator|db)\b/.test(code) && (code.match(/Math\.random/g) || []).length <= 1);
   check('le moteur bis ne décide jamais avec cos/sin/atan/sqrt (entiers seulement)', (() => { const sec = code.slice(code.indexOf('const GEO_BIS = ')).split('function geoCheckPoint')[0]; return sec.length > 2000 && !/Math\.(cos|sin|tan|atan|atan2|sqrt|hypot|PI)\b/.test(sec) && !/\d\.\d/.test(sec.replace(/^[^\n]*\n/, '')); })());
-  check('GEO_LIVE : bis est jouable et affichée au hub (écran : tests/t83.js)', same(T.GEO_LIVE, ['pts', 'dds', 'par', 'bis']) && same(T.GEO_FAMS, ['pts', 'dds', 'par', 'bis']));
+  check('GEO_LIVE : bis est jouable et affichée au hub (écran : tests/t83.js)', same(T.GEO_LIVE, ['pts', 'dds', 'par', 'bis']) && same(T.GEO_FAMS, ['pts', 'dds', 'par', 'bis', 'pla']));
   check('GEO_BIS exposé et figé dans ses valeurs (sommet O en (6 ; 1), vue 12×6, écart 10 puis 8)', same(T.GEO_BIS && { o: T.GEO_BIS.o, view: T.GEO_BIS.view, gap: T.GEO_BIS.gap, min: T.GEO_BIS.min }, { o: { x: 6, y: 1 }, view: VIEW, gap: 10, min: 8 }), JSON.stringify(T.GEO_BIS));
   check('genQ(bis, 1..4) joue sans GEO_LIVE ; palier 5 → RangeError', [1, 2, 3, 4].every(p => T.genQ('bis', p, lcg(p)).family === 'bis') && rangeErr(() => T.genQ('bis', 5, lcg(1))) && rangeErr(() => T.genQ('bis', 0, lcg(1))));
 

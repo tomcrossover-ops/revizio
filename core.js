@@ -166,7 +166,7 @@ function icsReminder(hour) {
 }
 /* ---------- Séries de maîtrise : normalisation et fusion de db.activity.calc, db.activity.geo et db.activity.conv ----------
    série[clé] = { p: 1..maxP, r: (0|1)[] ≤ maxR, done: entier ≥ 0, m?: true } ; `m: true` mémorise « dernier palier validé » (p reste maxP) ; il n'existe que si p = maxP.
-   calc : clés add|sub|mul|div, 5 paliers, r ≤ 4 ; geo : clés pts|dds|par|bis (les 4 dès le lot 1 : rien ne se perd à la restauration), 4 paliers, r ≤ 5 ;
+   calc : clés add|sub|mul|div, 5 paliers, r ≤ 4 ; geo : clés pts|dds|par|bis|pla (les 4 premières dès le lot 1 ; pla depuis 3.45 : une sauvegarde sans pla reste valide), 4 paliers, r ≤ 5 ;
    conv : une seule progression (clé conv), 5 paliers, r ≤ 4 (normConv/mergeConv).
    3.44.3 — « essai libre » : `t: { p, r }` (facultatif) mémorise la série d'essai en cours à un palier p STRICTEMENT plus haut que le palier débloqué (r : 0/1, ≤ maxR comme r).
    Il n'existe que si p > palier débloqué et r non vide ; rien d'autre que { p, r } n'est conservé (normTrial). Une sauvegarde 3.44.2 (sans t) reste valide telle quelle ;
@@ -225,8 +225,8 @@ function trialStep(cur, next, p, ok, ser, pass) {
 function normCalc(c) { return normSeries(c, ['add', 'sub', 'mul', 'div'], 5, 4); }
 function mergeCalc(a, b) { return mergeSeries(a, b, ['add', 'sub', 'mul', 'div'], 5, 4); }
 /* Atelier de géométrie : 4 paliers, au plus 5 résultats en cours (série de 6). */
-function normGeo(g) { return normSeries(g, ['pts', 'dds', 'par', 'bis'], 4, 5 /* = GEO_MAXR de geo.js (chargé après) : tests/t76.js vérifie l'égalité */); }
-function mergeGeo(a, b) { return mergeSeries(a, b, ['pts', 'dds', 'par', 'bis'], 4, 5); }
+function normGeo(g) { return normSeries(g, ['pts', 'dds', 'par', 'bis', 'pla'], 4, 5 /* = GEO_MAXR de geo.js (chargé après) : tests/t76.js vérifie l'égalité */); }
+function mergeGeo(a, b) { return mergeSeries(a, b, ['pts', 'dds', 'par', 'bis', 'pla'], 4, 5); }
 /* Atelier de conversions : UNE progression { p, r, done, m? } (objet unique, pas une famille par clé) ; 5 paliers, au plus 4 résultats en cours (série de 5 = CONV_SERIES - 1, vérifié par tests/t86.js).
    Même règle que les séries, via une clé interne ; une entrée absente, invalide ou vide ({} = « jamais joué ») donne {} : l'état vierge reste {} (idempotent, fusion de deux vierges = {}). */
 function convEmpty(c) { return !c || typeof c !== 'object' || Array.isArray(c) || !Object.keys(c).length; }
