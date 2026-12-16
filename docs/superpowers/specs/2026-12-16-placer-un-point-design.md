@@ -25,7 +25,8 @@ Une droite (d) horizontale ou oblique avec A et B nommés et 8 à 10 repères r�
 1. **Sur le segment** : « Place M sur [AB] », « Place M sur (d), hors de [AB] » ; extrémités A et B comptées dans [AB].
 2. **Sur la demi-droite** : « Place M sur [AB) », « Place M sur (AB) mais pas sur [AB) », « place M sur [AB) mais pas sur [AB] » ; l'origine A est sur [AB).
 3. **Milieu et symétrie** : « Place le milieu M de [AB] » (un seul repère valable : A et B à distance paire), « Place M tel que A soit le milieu de [MB] ».
-4. **Plusieurs contraintes** (quadrillage, obliques) : « M sur (d) et sur [AB) », « M à l'intersection de (d) et (e) », « M sur [AB] mais pas sur (e) ».
+4. **Deux contraintes sur une même droite** (version finale, tâche 2 ; l'intersection de deux droites est déjà dans `par` P3 : écart à signaler à Tom) : droite horizontale ou oblique à 5 à 7 repères, quatre points A, B, C, D ; « Place M sur [AB] et sur [CD]. » (intersection de deux segments) et « Place M sur la droite (AB), mais ni sur [AB] ni sur [CD]. » (complément de l'union), avec un diagnostic « une seule des deux contraintes respectée ». Réglages anti-devinette : « ni… ni » seulement avec 6 ou 7 repères et au moins autant de repères sans lettre non valables que de valables ; sondes (plafond 45 %) sur la position, les lettres (avec, sans, A ou B, C ou D).
+   Palier 2, 4ᵉ gabarit borné : « Place M sur la demi-droite [AB) et sur la demi-droite [BA). » (valables : le segment [AB]) pour que la meilleure position constante reste sous 45 %.
 
 Série de 6, 5 réussites du premier coup pour passer ; mêmes règles que les autres familles.
 
