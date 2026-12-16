@@ -36,8 +36,8 @@ const rd = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
   check('aucune erreur JS (Réviser)', h.errors.length === 0, h.errors.join('|'));
   // versions
   const v1 = (rd('core.js').match(/const APP_VERSION = '([^']+)'/) || [])[1], v2 = (rd('sw.js').match(/const VERSION = '([^']+)'/) || [])[1];
-  check('version 3.43.x dans core.js et sw.js, identiques', v1 === v2 && /^3\.43(\.\d+)?$/.test(v1), v1 + ' / ' + v2);
-  check('t2.js attend 3.43', /Version installée : 3\\\.43/.test(rd('tests/t2.js')) && /version affichée 3\.43/.test(rd('tests/t2.js')));
+  check('version 3.44.x dans core.js et sw.js, identiques', v1 === v2 && /^3\.44(\.\d+)?$/.test(v1), v1 + ' / ' + v2);
+  check('t2.js attend 3.44', /Version installée : 3\\\.44/.test(rd('tests/t2.js')) && /version affichée 3\.44/.test(rd('tests/t2.js')));
   const sw = rd('sw.js'), assets = (sw.match(/const ASSETS = \[([^\]]*)\]/) || [])[1] || '';
   check('sw.js : ASSETS contient calc.js puis atelier.js', assets.indexOf("'calc.js'") > 0 && assets.indexOf("'atelier.js'") > assets.indexOf("'calc.js'"));
   const ix = rd('index.html'), i1 = ix.indexOf('src="calc.js"'), i2 = ix.indexOf('src="atelier.js"'), i3 = ix.indexOf('src="app.js"');

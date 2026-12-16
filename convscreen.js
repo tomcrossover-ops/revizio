@@ -12,10 +12,10 @@
 const CONV_PAL = ['Longueurs : nombres entiers', 'Masses et capacités : nombres entiers', 'Nombres décimaux, dans les deux sens, pour toutes les grandeurs'];
 const CONV_MARK = { ok: '✓', ko: '✗', rev: '!' };
 const CONV_STEP = {
-  start: 'Étape 1 sur 4 : dans quelle colonne tombe le premier chiffre du nombre, celui le plus à gauche ? Touche le haut de cette colonne.',
-  place: 'Étape 2 sur 4 : place le nombre dans le tableau, un chiffre par colonne, de gauche à droite. Complète avec des 0 quand le nombre ne remplit pas la colonne.',
+  start: 'Étape 1 sur 4 : touche le haut de la colonne où tombe le premier chiffre, le plus à gauche.',
+  place: 'Étape 2 sur 4 : place le nombre, un chiffre par colonne, de gauche à droite. Complète avec des 0.',
   frontier: 'Étape 3 sur 4 : où se place la virgule du résultat ? Choisis sa position entre deux colonnes.',
-  read: 'Étape 4 sur 4 : lis le résultat dans le tableau, chiffre par chiffre, de gauche à droite. Appuie sur Terminé quand tu as fini.'
+  read: 'Étape 4 sur 4 : lis le résultat, chiffre par chiffre, de gauche à droite, puis appuie sur Terminé.'
 };
 /* nombre décimal (chaîne) → affichage, partie entière groupée par trois avec une espace insécable */
 const convNum = t => { const [i, d] = String(t).split(','); return i.replace(/\B(?=(\d{3})+$)/g, ' ') + (d !== undefined ? ',' + d : ''); };
@@ -171,6 +171,10 @@ function convStart(pinned, carry, focus) {
     if (refocus && ph !== 'done') { // focus après chaque case
       const el = ph === 'frontier' ? $('.vfront:not(.ko)') : ph === 'start' ? $('.vh.pick:not(.ko)') : $('.vcell.active');
       if (el && el.focus) el.focus({ preventScroll: true });
+    }
+    if (ph === 'read' && inst.msg) { // message long (révélation + explication) : « Terminé » ne doit pas rester sous le bord de l'écran
+      const ok = $('.key.ok'), r = ok && ok.getBoundingClientRect ? ok.getBoundingClientRect() : null;
+      if (r && r.height && r.bottom > window.innerHeight && window.scrollBy) { try { window.scrollBy(0, Math.ceil(r.bottom - window.innerHeight) + 8); } catch (e) { /* facultatif */ } }
     }
   };
 

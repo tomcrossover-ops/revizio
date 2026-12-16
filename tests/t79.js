@@ -1,16 +1,16 @@
-/* Atelier de géométrie, lot 1, tâche 6 : version 3.43, fichiers déclarés, pas de défilement horizontal à 390 px,
+/* Atelier de géométrie, lot 1, tâche 6 : version 3.44, fichiers déclarés, pas de défilement horizontal à 390 px,
    contraste des états (sélection, viseur, solution, texte d'aide) dans les 4 thèmes, contre-épreuve « Système » en mode sombre. */
 const { check, done } = require('./harness');
 const fs = require('fs'), path = require('path');
 const rd = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
 const css = rd('styles.css');
 
-/* ---------- version 3.43 partout ---------- */
+/* ---------- version 3.44 partout ---------- */
 const core = rd('core.js'), sw = rd('sw.js');
-check('core.js ligne 4 : APP_VERSION 3.43', /^const APP_VERSION = '3\.43'/.test(core.split('\n')[3]), core.split('\n')[3]);
-check('sw.js ligne 1 : VERSION 3.43', /^const VERSION = '3\.43'/.test(sw.split('\n')[0]), sw.split('\n')[0]);
-check('tests/t2.js attend 3.43', /Version installée : 3\\\.43/.test(rd('tests/t2.js')) && /version affichée 3\.43/.test(rd('tests/t2.js')));
-check('tests/t68.js : motif 3.43', /3\\\.43/.test(rd('tests/t68.js')));
+check('core.js ligne 4 : APP_VERSION 3.44', /^const APP_VERSION = '3\.44'/.test(core.split('\n')[3]), core.split('\n')[3]);
+check('sw.js ligne 1 : VERSION 3.44', /^const VERSION = '3\.44'/.test(sw.split('\n')[0]), sw.split('\n')[0]);
+check('tests/t2.js attend 3.44', /Version installée : 3\\\.44/.test(rd('tests/t2.js')) && /version affichée 3\.44/.test(rd('tests/t2.js')));
+check('tests/t68.js : motif 3.44', /3\\\.44/.test(rd('tests/t68.js')));
 
 /* ---------- scripts déclarés ---------- */
 const assets = (sw.match(/const ASSETS = \[([^\]]*)\]/) || [])[1] || '', html = rd('index.html');

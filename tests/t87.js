@@ -56,7 +56,7 @@ const css = rd('styles.css');
     check('l\'écran ne lit jamais la grille attendue : ni solveConv, ni .expected, ni .alt, ni data-expected', !/solveConv\s*\(/.test(src.replace(/\/\*[\s\S]*?\*\//g, '')) && !/\.expected\b|\.alt\b|data-(expected|answer|ok|correct)/.test(src.replace(/\/\*[\s\S]*?\*\//g, '')));
     check('convFinish n\'est appelé qu\'à un seul endroit de l\'écran', (src.match(/convFinish\(/g) || []).length === 1, String((src.match(/convFinish\(/g) || []).length));
     check('mode concentré : le routeur connaît conv/<palier>', /conv\\\/\[1-3\]/.test(app) || /conv\\\/\(/.test(app), 'regex focus');
-    check('version intacte : app 3.43 et sw 3.43 (tâche 4 seulement)', /APP_VERSION = '3\.43'/.test(rd('core.js')) && /^const VERSION = '3\.43'/.test(rd('sw.js'))); }
+    check('version 3.44 : app et sw', /APP_VERSION = '3\.44'/.test(rd('core.js')) && /^const VERSION = '3\.44'/.test(rd('sw.js'))); }
   check('convscreen.js déclaré : index.html, sw.js ASSETS, harness, t3', /<script src="convscreen\.js"><\/script>/.test(rd('index.html')) && /'convscreen\.js'/.test(rd('sw.js')) && /'convscreen\.js'/.test(rd('tests/harness.js')) && /convscreen\.js,app\.js/.test(rd('tests/t3.js')));
 
   /* ---------- routes ---------- */
@@ -530,7 +530,7 @@ const css = rd('styles.css');
   { const rule = sel => { const re = new RegExp('(^|\\n|\\})\\s*' + sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*\\{([^}]*)\\}', 'g'); let m, all = ''; while ((m = re.exec(css))) all += m[2]; return all; };
     check('CSS I1 : la zone du pavé n\'est plus collante dans l\'écran de conversions', /position:\s*static/.test(rule('.conv-run .padwrap')));
     check('CSS I3 : unités de frontière jamais en capitales, même en thème Système et Anime', /text-transform:\s*none/.test(rule('html[data-theme] .vfront')) && /letter-spacing:\s*0/.test(rule('html[data-theme] .vfront')) && !/text-transform:\s*(uppercase|capitalize)/.test(rule('html[data-theme] .vfront.ko')) && !/text-transform:\s*(uppercase|capitalize)/.test(rule('.vfront')));
-    check('CSS : en-têtes cliquables ≥ 44 px, texte de l\'étape à hauteur réservée', /min-height:\s*44px/.test(rule('.vtab .vh')) && /min-height:\s*6\.5em/.test(rule('.conv-run .vstep')));
+    check('CSS : en-têtes cliquables ≥ 44 px, texte de l\'étape à hauteur réservée', /min-height:\s*44px/.test(rule('.vtab .vh')) && /min-height:\s*2\.8em/.test(rule('.conv-run .vstep')));
   }
   { const h = await mk(); const f = h.t.convFrontCols; 
     if (f) { const bad = []; for (let n = 2; n <= 9; n++) { const k = f(n), last = n % k || k; if (k > 1 && n > k && last < 2) bad.push(n + '→' + k + ' (dernière ligne ' + last + ')'); } check('bande de frontières : jamais de ligne orpheline (2 à 9 boutons)', bad.length === 0, bad.join(' ')); }
