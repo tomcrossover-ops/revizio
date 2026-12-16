@@ -668,6 +668,8 @@ html .vtab button.vcell.rev { background: color-mix(in srgb, var(--warn) 18%, va
 .vtab .mk, .vrd .mk { position: absolute; top: 1px; right: 3px; font-size: .68rem; font-weight: 800; line-height: 1; color: var(--text); }
 .vtab .vcm { position: absolute; bottom: 3px; right: 2px; font-size: 1.5rem; font-weight: 900; line-height: 1; color: var(--muted); pointer-events: none; }
 .vtab .vcm.res { color: var(--link); right: 1px; }
+.vtab .vcm.start.struck { color: var(--text); } /* virgule du nombre de départ barrée une fois la virgule d'arrivée posée : un trait en diagonale (la forme, pas seulement la couleur) */
+.vtab .vcm.start.struck::after { content: ''; position: absolute; left: -5px; right: -5px; top: 42%; border-top: 3px solid var(--ko); transform: rotate(-50deg); }
 .vtab .vcell:has(> .vcm.res) { border-right: 3px solid var(--link); }
 .vread { margin-top: 8px; }
 .vread .vrl { margin: 0 0 4px; font-size: .9rem; }

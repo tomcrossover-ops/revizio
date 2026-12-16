@@ -13,7 +13,7 @@ const css = rd('styles.css');
 const rule = sel => { const i = css.indexOf('\n' + sel + ' {'); if (i < 0) return ''; return css.slice(i + 1, css.indexOf('}', i) + 1); };
 
 /* ---------- version 3.44 ---------- */
-check('version 3.44 : core.js ligne 4, sw.js ligne 1, t2 et t68', /^const APP_VERSION = '3\.44\.1'/.test(rd('core.js').split('\n')[3]) && /^const VERSION = '3\.44\.1'/.test(rd('sw.js').split('\n')[0]) && /Version installée : 3\\\.44/.test(rd('tests/t2.js')) && /3\\\.44/.test(rd('tests/t68.js')));
+check('version 3.44 : core.js ligne 4, sw.js ligne 1, t2 et t68', /^const APP_VERSION = '3\.44\.2'/.test(rd('core.js').split('\n')[3]) && /^const VERSION = '3\.44\.2'/.test(rd('sw.js').split('\n')[0]) && /Version installée : 3\\\.44/.test(rd('tests/t2.js')) && /3\\\.44/.test(rd('tests/t68.js')));
 
 /* ---------- CSS : mise en page à 390 px ---------- */
 check('CSS : tableau en grille de colonnes minmax(0, 1fr), contenu rogné par le cadre (pas de défilement horizontal)', /\.vtab \.vrow \{[^}]*grid-template-columns: repeat\(var\(--n\), minmax\(0, 1fr\)\)/.test(css) && /\.vtab \{[^}]*overflow: hidden/.test(css));
@@ -29,8 +29,8 @@ check('CSS : message d\'erreur compact dans la zone d\'actions (corps 0,85 rem)'
 /* ---------- énoncés : 8 colonnes de 44 px dans 358 px, 9 frontières sur 3 colonnes, textes courts ---------- */
 const src = rd('convscreen.js');
 const steps = [...src.matchAll(/^\s*(start|place|frontier|read): '([^']+)'/gm)].map(m => m[2]);
-check('texte d\'étape : 4 textes, 105 caractères au plus (deux lignes à 390 px, corps 0,9 rem)', steps.length === 4 && steps.every(t => t.length <= 105), steps.map(t => t.length).join(','));
-check('texte d\'étape : numérotés « Étape n sur 4 » dans l\'ordre', steps.every((t, i) => t.indexOf('Étape ' + (i + 1) + ' sur 4 :') === 0));
+check('texte d\'étape : 3 textes, 105 caractères au plus (deux lignes à 390 px, corps 0,9 rem)', steps.length === 3 && steps.every(t => t.length <= 105), steps.map(t => t.length).join(','));
+check('texte d\'étape : numérotés « Étape n sur 3 » dans l\'ordre', steps.every((t, i) => t.indexOf('Étape ' + (i + 1) + ' sur 3 :') === 0));
 const USABLE = 358, CELL = 44, GAP = 6;
 check('géométrie : 8 colonnes de 44 px tiennent dans 358 px, 9 colonnes non (largeur maximale 8)', 8 * CELL <= USABLE && 9 * CELL > USABLE);
 const fc = /const convFrontCols = slots => ([^\n;]+);/.exec(src);
@@ -62,7 +62,7 @@ check('en-têtes : l\'unité la plus longue (dag, mag) tient dans une colonne de
   const G = () => T.solveConv(T.convCurrent().ex), click = sel => { const b = h.$(sel); if (b && !b.disabled) b.click(); };
   const wrong = e => String((Number(e) + 1) % 10);
   // start : bonne colonne, puis placer (une case juste, une fausse, une révélée), frontière, lecture
-  let g = G(); click('#vtab .vh.pick[data-i="' + g.start.expected + '"]');
+  let g = G();
   click('#vrun .key[data-k="' + g.place[0].expected + '"]');                                  // p0 juste
   click('#vrun .key[data-k="' + wrong(g.place[1] ? g.place[1].expected : '0') + '"]');          // p1 fausse (1er essai)
   const st1 = [...h.$$('#vtab .vcell[data-id]')].map(c => ({ st: c.dataset.st, mk: (c.querySelector('.mk') || { textContent: '' }).textContent }));
@@ -73,13 +73,12 @@ check('en-têtes : l\'unité la plus longue (dag, mag) tient dans une colonne de
   const rev = h.$('#vtab .vcell[data-st="revealed"]');
   check('case révélée : marque « ! » (ni ✓ ni ✗)', !!rev && (rev.querySelector('.mk') || {}).textContent === '!', rev ? rev.outerHTML.slice(0, 200) : 'aucune');
   check('trois marques distinctes', new Set(['✓', '✗', '!']).size === 3 && /\.vtab \.mk, \.vrd \.mk \{[^}]*position: absolute/.test(css));
-  check('CSS : colonne essayée à tort = texte barré, frontière essayée = contour pointillé, lecture révélée = contour pointillé', /\.vtab button\.vh\.pick\.ko \{[^}]*text-decoration: line-through/.test(css) && /\.vfront\.ko \{[^}]*border-style: dashed/.test(css) && /\.vrd button\.vcell\.rev \{[^}]*border-style: dashed/.test(css));
-  check('CSS : en-têtes à toucher (étape 1) = bouton à barre épaisse inférieure en --link, reconnaissable sans la couleur', /html\[data-theme\] \.vtab button\.vh\.pick \{[^}]*box-shadow: inset 0 -4px 0 var\(--link\)/.test(css));
   check('CSS : case active = contour épais de 3 px (pas seulement une teinte)', /\.vtab button\.vcell\.active \{[^}]*outline: 3px solid var\(--link\)/.test(css) && /\.vrd button\.vcell\.active \{[^}]*outline: 3px solid var\(--link\)/.test(css));
+  check('CSS : virgule de départ barrée = un trait en diagonale de 3 px (forme, pas seulement la couleur), dans la case de 44 px', /\.vtab \.vcm\.start\.struck::after \{[^}]*border-top: 3px solid var\(--ko\)[^}]*rotate\(/.test(css) && /\.vtab \.vcm\.start\.struck::after \{[^}]*left: -5px; right: -5px/.test(css));
   check('CSS : frontière du résultat = filet de 3 px et virgule en couleur d\'accent', /\.vtab \.vcell:has\(> \.vcm\.res\) \{[^}]*border-right: 3px solid var\(--link\)/.test(css));
 
   /* ---------- « Terminé » ramené à l'écran quand un long message (révélation + explication) le repousse sous le bord ---------- */
-  { await h.go('#/conv'); await h.go('#/conv/1'); const g2 = G(); click('#vtab .vh.pick[data-i="' + g2.start.expected + '"]');
+  { await h.go('#/conv'); await h.go('#/conv/1'); const g2 = G();
     for (const c of g2.place) click('#vrun .key[data-k="' + c.expected + '"]');
     click('#vrun .vfront[data-i="' + g2.frontier.expected + '"]');
     const calls = [], proto = h.w.HTMLElement.prototype, oldRect = proto.getBoundingClientRect, oldScroll = h.w.scrollBy;
@@ -131,6 +130,8 @@ check('en-têtes : l\'unité la plus longue (dag, mag) tient dans une colonne de
     need('contour d\'une case de lecture révélée (--warn) sur la carte', warn, card, 3);
     need('virgule du nombre de départ (--muted) sur la carte', muted, card, 3);
     need('virgule du résultat (--link) sur la carte', link, card, 3);
+    need('trait de la virgule de départ barrée (--ko) sur la carte', ko, card, 3);
+    need('virgule de départ barrée (--text) sur la carte', text, card, 4.5);
     need('palier courant : contour (--link) sur le fond', link, bg, 3);
     need('palier validé : contour (--ok 70 % / texte) sur son fond', mix(ok, 70, text), mix(ok, 12, card), 3);
     need('palier en essai libre : contour pointillé (--muted) sur le fond', muted, bg, 3);

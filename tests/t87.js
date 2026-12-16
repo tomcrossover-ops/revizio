@@ -28,8 +28,8 @@ const css = rd('styles.css');
   const msg = h => (h.$('#vmsg') || { textContent: '' }).textContent;
   const sumTxt = h => ((h.$('#vsum') || h.$('#vrecap')) || { textContent: '' }).textContent;
   const noErr = (h, name) => check('aucune erreur jsdom : ' + name, h.errors.length === 0, h.errors.join('|'));
-  const startIt = (h, G) => click(h, '#vrun .vh.pick[data-i="' + G.start.expected + '"]'); // choix (juste) de la colonne du premier chiffre
-  const wrongStart = (G, k) => [...Array(G.start.slots).keys()].filter(i => String(i) !== G.start.expected)[k];
+  const startIt = () => true; // plus d'étape « colonne du premier chiffre » (3.44.2) : le placement commence par les unités
+  const orderOk = G => { const c = G.place.map(x => x.col); let i = 1; while (i < c.length && c[i] === c[i - 1] - 1) i++; const nL = i; return c[0] === G.fromCol && c.slice(nL).every((x, k) => x === G.fromCol + 1 + k); }; // unités, puis colonnes vers la gauche une à une, puis vers la droite une à une
   const placeAll = (h, G) => { startIt(h, G); G.place.forEach(c => press(h, c.expected)); };
   const wrong = (e, k) => String((Number(e) + 1 + k) % 10);
   const nChest = h => h.$$('#chest').length;
@@ -40,7 +40,6 @@ const css = rd('styles.css');
     const G = grid(h), act = (label, fn) => { if (hook) hook(label); fn(); };
     const typeD = d => { if (how === 'kbd') key(h, d); else press(h, d); };
     const cell = (c, tag) => { const k = plan[tag] || 0; for (let i = 0; i < k; i++) act(tag + ' faux ' + i, () => typeD(wrong(c.expected, i))); if (k < 2) act(tag + ' juste', () => typeD(c.expected)); };
-    { const k = plan.s || 0, sc = G.start.expected; for (let i = 0; i < k; i++) act('s faux ' + i, () => click(h, '#vrun .vh.pick[data-i="' + wrongStart(G, i) + '"]')); if (k < 2) act('s juste', () => click(h, '#vrun .vh.pick[data-i="' + sc + '"]')); }
     G.place.forEach((c, i) => cell(c, 'p' + i));
     { const k = plan.f || 0, a = G.frontier.after, s = G.frontier.slots; for (let i = 0; i < k; i++) act('f faux ' + i, () => front(h, (a + 1 + i) % s)); if (k < 2) act('f juste', () => front(h, a)); }
     G.read.forEach((c, i) => cell(c, 'r' + i));
@@ -56,7 +55,7 @@ const css = rd('styles.css');
     check('l\'écran ne lit jamais la grille attendue : ni solveConv, ni .expected, ni .alt, ni data-expected', !/solveConv\s*\(/.test(src.replace(/\/\*[\s\S]*?\*\//g, '')) && !/\.expected\b|\.alt\b|data-(expected|answer|ok|correct)/.test(src.replace(/\/\*[\s\S]*?\*\//g, '')));
     check('convFinish n\'est appelé qu\'à un seul endroit de l\'écran', (src.match(/convFinish\(/g) || []).length === 1, String((src.match(/convFinish\(/g) || []).length));
     check('mode concentré : le routeur connaît conv/<palier>', /conv\\\/\[1-3\]/.test(app) || /conv\\\/\(/.test(app), 'regex focus');
-    check('version 3.44.1 : app et sw', /APP_VERSION = '3\.44\.1'/.test(rd('core.js')) && /^const VERSION = '3\.44\.1'/.test(rd('sw.js'))); }
+    check('version 3.44.2 : app et sw', /APP_VERSION = '3\.44\.2'/.test(rd('core.js')) && /^const VERSION = '3\.44\.2'/.test(rd('sw.js'))); }
   check('convscreen.js déclaré : index.html, sw.js ASSETS, harness, t3', /<script src="convscreen\.js"><\/script>/.test(rd('index.html')) && /'convscreen\.js'/.test(rd('sw.js')) && /'convscreen\.js'/.test(rd('tests/harness.js')) && /convscreen\.js,app\.js/.test(rd('tests/t3.js')));
 
   /* ---------- routes ---------- */
@@ -113,9 +112,8 @@ const css = rd('styles.css');
     check('P' + p + ' : énoncé « valeur unité = ? unité »', new RegExp('^Convertis\\s*:\\s*' + ex.from.value.replace(/(\d)(?=(\d{3})+(,|$))/g, '$1\\s?') + '\\s' + ex.from.unit + ' = \\? ' + ex.to.unit).test(h.$('#vprompt').textContent.replace(/[\u00a0\u202f]/g, ' ')), h.$('#vprompt').textContent);
     check('P' + p + ' : colonnes = ex.cols (≤ 8), en-têtes = unités consécutives de la famille, cases = colonnes', heads.length === ex.cols && ex.cols <= 8 && cells.length === ex.cols && J(heads) === J(G.cols.map(c => c.unit)) && J(heads) === J(UNIT_RANK(ex.family).slice(UNIT_RANK(ex.family).indexOf(heads[0]), UNIT_RANK(ex.family).indexOf(heads[0]) + heads.length)), J(heads));
     check('P' + p + ' : chip « Question 1 / 5 », titre « palier ' + p + ' »', /Question 1 \/ 5/.test(h.$('.atl-series').textContent) && new RegExp('palier ' + p).test(h.$('.atl-title').textContent));
-    check('P' + p + ' : avant le choix de la colonne : aucune case active ni surlignée, en-têtes cliquables (un par colonne, ordre fixe), étape 1 sur 4, pavé masqué', h.$$('#vtab .vcell.active, #vtab [aria-current], #vtab .chosen').length === 0 && h.$$('#vtab .vh.pick').length === ex.cols && J(h.$$('#vtab .vh.pick').map(b => b.dataset.i)) === J([...Array(ex.cols).keys()].map(String)) && h.$$('#vtab .vh.pick').every(b => b.tagName === 'BUTTON' && b.textContent === heads[Number(b.dataset.i)]) && /^Étape 1 sur 4/.test(h.$('#vstep').textContent) && h.$('#vrun .pad').hidden && ex.cols >= 3, h.$('#vstep').textContent);
-    startIt(h, G);
-    check('P' + p + ' : après le choix : exactement une case active, la première du placement, première colonne du placement, colonne choisie surlignée', h.$$('#vtab .vcell.active').length === 1 && h.$('#vtab .vcell.active').dataset.id === 'p0' && h.$('#vtab .vcell.active').dataset.col === String(G.place[0].col) && h.$('#vtab .vcell.active').getAttribute('aria-current') === 'true' && h.$$('#vtab .vh.chosen').length === 1 && h.$('#vtab .vh.chosen').textContent === heads[Number(G.start.expected)] && !h.$('#vtab .vh.pick') && /^Étape 2 sur 4/.test(h.$('#vstep').textContent) && !h.$('#vrun .pad').hidden);
+    check('P' + p + ' : au départ : exactement une case active, p0, dans la colonne de l\'unité de départ (donnée par l\'énoncé), étape 1 sur 3, aucun bouton d\'en-tête, pavé présent', h.$$('#vtab .vcell.active').length === 1 && h.$('#vtab .vcell.active').dataset.id === 'p0' && Number(h.$('#vtab .vcell.active').dataset.col) === G.fromCol && h.$('#vtab .vcell.active').getAttribute('aria-current') === 'true' && heads[G.fromCol] === ex.from.unit && h.$$('#vtab .vh.pick, #vtab .chosen').length === 0 && h.$$('#vtab .vh').every(e => e.tagName === 'SPAN') && /^Étape 1 sur 3/.test(h.$('#vstep').textContent) && !h.$('#vrun .pad').hidden && ex.cols >= 3, h.$('#vstep').textContent);
+    check('P' + p + ' : ordre de saisie : unités, puis vers la gauche, puis vers la droite', orderOk(G), J(G.place.map(c => c.col)));
     check('P' + p + ' : les colonnes sans case (ajoutées) sont dessinées comme de vraies colonnes : même rangée, en-tête d\'unité, case vide', h.$$('#vtab .vbody > *').length === ex.cols && h.$$('#vtab .vbody .vcell').every(c => c.textContent.trim() === '') && h.$$('#vtab .vh').every(e => /\S/.test(e.textContent)));
     check('P' + p + ' : pavé 0 à 9, Effacer, Terminé ; pas de touche virgule ; Terminé inactif avant la lecture', ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'back', 'ok'].every(k => !!h.$('#vrun .pad .key[data-k="' + k + '"]')) && h.$$('#vrun .pad .key').length === 12 && !h.$$('#vrun .pad .key').some(b => /[,.]/.test(b.textContent + b.dataset.k)) && h.$('#vrun .pad .key[data-k="ok"]').disabled && /Terminé/.test(h.$('#vrun .pad .key[data-k="ok"]').textContent));
     check('P' + p + ' : zones role=status (message et annonce), titre h1, bouton Quitter confirmé', h.$('#vmsg').getAttribute('role') === 'status' && h.$('#vlive').getAttribute('role') === 'status' && h.$$('#vrun h1').length === 1 && h.$('#vrun .quit').dataset.quit === '#/conv' && /pas comptée|compté/.test(h.$('#vrun .quit').dataset.msg));
@@ -252,21 +250,7 @@ const css = rd('styles.css');
     if (!o.explainOk && /\d/.test(m)) out.push('chiffre dans le message : ' + m);
     const cells = root.querySelectorAll('#vread .vcell'), act = root.querySelectorAll('#vread .vcell.active');
     if (cells.length && !o.finished && act.length !== 1) out.push('lecture : ' + act.length + ' case(s) active(s)');
-    const hp = [...root.querySelectorAll('#vtab .vh.pick')];
-    if (hp.length) {
-      const sg = b => [...b.attributes].map(a => a.name).filter(n => n !== 'aria-disabled').sort().join() + '|' + [...b.classList].filter(c => c !== 'ko').sort().join();
-      if (new Set(hp.map(sg)).size !== 1) out.push('les en-têtes ne sont pas indiscernables : ' + [...new Set(hp.map(sg))].join(' / '));
-      if (J(hp.map(b => Number(b.dataset.i))) !== J(hp.map((_, i) => i))) out.push('ordre des en-têtes non fixe');
-      if (root.querySelector('#vtab .chosen, #vtab .vcell.active, #vtab [aria-current]')) out.push('une colonne est déjà surlignée avant le choix');
-      hp.forEach(b => { if (/juste|correct|bonne|ici$/i.test((b.getAttribute('aria-label') || '').replace(', premier chiffre ici', ''))) out.push('libellé d\'en-tête : ' + b.getAttribute('aria-label')); });
-      if (hp.length !== G.start.slots) out.push('nombre d\'en-têtes ' + hp.length);
-      const bc = [...root.querySelectorAll('#vtab .vbody > *')];
-      const bs = c => c.tagName + '|' + [...c.attributes].map(a => a.name + '=' + (a.name === 'data-col' ? '#' : a.value)).sort().join(',') + '|' + c.innerHTML.replace(/\s+/g, '');
-      if (bc.length !== hp.length) out.push('cellules du corps : ' + bc.length + ' pour ' + hp.length + ' colonnes');
-      if (new Set(bc.map(bs)).size > 1) out.push('cellules du corps discernables pendant l\'étape 1 : ' + [...new Set(bc.map(bs))].slice(0, 3).join(' / '));
-      if (bc.some(c => c.tagName === 'BUTTON' || c.hasAttribute('data-id') || c.hasAttribute('data-st') || /vide|remplir/.test(c.getAttribute('aria-label') || ''))) out.push('cellule du corps interactive ou annoncée pendant l\'étape 1');
-    }
-    if (root.querySelectorAll('.vcell.active, .vfront:not(.ko), .vh.pick:not(.ko)').length === 0 && !o.finished && !root.querySelector('#vsum, #vrecap')) out.push('aucun contrôle actif');
+    if (root.querySelectorAll('.vcell.active, .vfront:not(.ko)').length === 0 && !o.finished && !root.querySelector('#vsum, #vrecap')) out.push('aucun contrôle actif');
     return out;
   };
   { const all = [], plans = [{}, { p0: 1 }, { f: 1 }, { f: 2, r0: 1 }, { p1: 2, r1: 2 }, { r0: 1 }]; let nQ = 0, acts = 0;
@@ -285,22 +269,10 @@ const css = rd('styles.css');
     /* le détecteur détecte */
     h = await mk(convSt({ p: 2, r: [], done: 0 })); T = h.t; await h.go('#/conv/3'); let G = grid(h);
     for (let i = 0; i < 60 && (G.answer.replace(',', '').length < 2 || G.place.length < 2); i++) { await h.go('#/conv'); await h.go('#/conv/3'); G = grid(h); }
-    inj0: {
-      const ij = (name, fn, rx) => { fn(); const l = leaks(h, G, {}); check('détecteur de fuite : ' + name, l.some(x => rx.test(x)), J(l)); };
-      const hb = h.$('#vtab .vh.pick[data-i="' + G.start.expected + '"]');
-      ij('la bonne colonne marquée d\'une classe', () => hb.classList.add('good'), /indiscernables/);
-      hb.classList.remove('good');
-      ij('la bonne colonne marquée d\'un attribut', () => hb.setAttribute('data-ok', '1'), /attribut data-ok/);
-      hb.removeAttribute('data-ok');
-      ij('la bonne colonne déjà surlignée', () => h.$('#vtab .vh.pick').classList.add('chosen'), /déjà surlignée/);
-      h.$('#vtab .vh.pick').classList.remove('chosen');
-      { const c0 = h.$('#vtab .vbody > *'), keep = c0.outerHTML;
-        ij('une cellule de placement reste un bouton annoncé (asymétrie span/button)', () => { c0.outerHTML = '<button type="button" class="vcell" data-id="p0" data-col="0" data-st="pending" disabled aria-label="Colonne km, vide"><span class="v"></span></button>'; }, /discernables|interactive/);
-        h.$('#vtab .vbody > *').outerHTML = keep;
-        ij('une cellule de placement perd son aria-hidden', () => { h.$('#vtab .vbody > *').removeAttribute('aria-hidden'); }, /discernables/);
-        h.$('#vtab .vbody > *').outerHTML = keep; }
-      check('contrôle négatif : le choix de la colonne, à l\'état sain, sans fuite', leaks(h, G, {}).length === 0, J(leaks(h, G, {})));
-    }
+    { const ij = (name, fn, rx) => { fn(); const l = leaks(h, G, {}); check('détecteur de fuite : ' + name, l.some(x => rx.test(x)), J(l)); };
+      ij('la case active des unités porte un attribut de réponse', () => h.$('#vtab .vcell.active').setAttribute('data-answer', G.place[0].expected), /attribut data-answer/);
+      h.$('#vtab .vcell.active').removeAttribute('data-answer');
+      check('contrôle négatif : le début de l\'exercice, à l\'état sain, sans fuite', leaks(h, G, {}).length === 0, J(leaks(h, G, {}))); }
     startIt(h, G);
     const inj = (name, fn, rx) => { fn(); const l = leaks(h, G, {}); check('détecteur de fuite : ' + name, l.some(x => rx.test(x)), J(l)); };
     inj('attribut data-expected sur la case active', () => h.$('#vtab .vcell.active').setAttribute('data-expected', G.place[0].expected), /attribut data-expected/);
@@ -361,9 +333,8 @@ const css = rd('styles.css');
 
   /* ---------- garde anti double-tap (450 ms), contournée par REVIZIO_NOGUARD ---------- */
   { h = await mk(convSt({ p: 1, r: [], done: 0 })); T = h.t; h.w.REVIZIO_NOGUARD = false; await h.go('#/conv/1'); const pb = [];
-    let G = grid(h); startIt(h, G); if (!h.$('#vrun .vh.pick')) pb.push('choix de la colonne touché dans les 450 ms après le début : pris en compte');
-    await h.wait(480); startIt(h, G); if (h.$('#vrun .vh.pick')) pb.push('après 450 ms le choix de la colonne est refusé');
-    press(h, G.place[0].expected); if (h.$('#vtab .vcell[data-id="p0"]').dataset.st !== 'pending') pb.push('toucher dans les 450 ms après le choix de la colonne pris en compte');
+    let G = grid(h);
+    press(h, G.place[0].expected); if (h.$('#vtab .vcell[data-id="p0"]').dataset.st !== 'pending') pb.push('toucher dans les 450 ms après l\'ouverture de l\'exercice pris en compte');
     await h.wait(480); press(h, G.place[0].expected); if (h.$('#vtab .vcell[data-id="p0"]').dataset.st !== 'ok') pb.push('après 450 ms le toucher est refusé');
     G.place.slice(1).forEach(c => press(h, c.expected));
     await h.wait(5); front(h, G.frontier.after); if (h.$$('#vtab .vcm.res').length) pb.push('frontière touchée à la volée (double-tap sur le dernier chiffre) prise en compte');
@@ -376,7 +347,6 @@ const css = rd('styles.css');
 
   /* ---------- Entrée depuis l'élément focalisé, focus après chaque case ---------- */
   { h = await mk(convSt({ p: 3, r: [], done: 0 })); T = h.t; await h.go('#/conv/3'); const pb = [], G = grid(h), A = () => h.w.document.activeElement;
-    startIt(h, G); if (!A() || A().dataset.id !== 'p0') pb.push('focus après le choix de la colonne : ' + (A() && (A().dataset.id || A().className)));
     G.place.forEach((c, i) => { press(h, c.expected); const a = A(); const want = i + 1 < G.place.length ? 'p' + (i + 1) : null; if (want && (!a || a.dataset.id !== want)) pb.push('focus après la case p' + i + ' : ' + (a && (a.dataset.id || a.className || a.tagName))); });
     const f0 = A(); if (!f0 || !f0.classList.contains('vfront')) pb.push('focus à l\'ouverture du choix de la virgule : ' + (f0 && f0.className));
     front(h, (G.frontier.after + 1) % G.frontier.slots); if (!A() || !A().classList.contains('vfront') || A().classList.contains('ko')) pb.push('focus après une frontière fausse : ' + (A() && A().className));
@@ -512,7 +482,6 @@ const css = rd('styles.css');
     if (new Set(ids).size !== ids.length) pb.push('ids dupliqués');
     for (const b of h.$$('#vrun button')) if (!(b.textContent.trim() || b.getAttribute('aria-label'))) pb.push('bouton sans nom : ' + b.className);
     for (const b of h.$$('#vrun button.vcell')) if (!b.getAttribute('aria-label')) pb.push('case sans nom');
-    if (!h.$$('#vtab .vh.pick').every(b => /^Colonne \S+, premier chiffre ici$/.test(b.getAttribute('aria-label')))) pb.push('en-têtes sans nom de choix');
     startIt(h, G);
     if (!/à remplir/.test(h.$('#vtab .vcell.active').getAttribute('aria-label'))) pb.push('case active non annoncée');
     placeAll(h, G); const fr = h.$$('#vfronts .vfront');
@@ -526,17 +495,17 @@ const css = rd('styles.css');
     noErr(h, 'accessibilité'); }
 
 
-  /* round 2 : adresse après « Continuer », clavier des en-têtes, CSS (I1, I3), bande sans ligne orpheline, message de virgule */
-  { const h = await mk(); await h.go('#/conv/1');
-    const hd = h.$$('#vtab .vh.pick'); hd[0].focus(); key(h, 'ArrowRight', {}, hd[0]);
-    check('clavier : flèche droite sur un en-tête déplace le focus au suivant', h.w.document.activeElement === hd[1], String(h.w.document.activeElement && h.w.document.activeElement.className));
-    key(h, 'ArrowLeft', {}, hd[1]); key(h, 'ArrowLeft', {}, hd[0]);
-    check('clavier : les flèches ne sortent pas de la rangée d\'en-têtes', h.w.document.activeElement.classList.contains('pick'));
-    const G = grid(h), wrong = hd.find(b => b.dataset.i !== G.start.expected); wrong.focus(); wrong.click();
-    check('en-tête : un clic au clavier (activation native) compte comme un essai', h.$('#vstep').textContent.length > 0 && !!h.$('#vmsg').textContent.trim() && !/\d/.test(h.$('#vmsg').textContent), h.$('#vmsg').textContent);
-    const base1 = h.$$('#vtab .vh.pick').map(b => b.getBoundingClientRect ? 1 : 0).length;
-    check('en-têtes : mêmes boutons après un essai (aucun ne disparaît ni ne se désigne)', h.$$('#vtab .vh.pick').length === G.start.slots && base1 === G.start.slots);
-  }
+  /* 3.44.2 : virgule de départ barrée une fois la virgule d'arrivée posée */
+  { const h = await mk(); await h.go('#/conv/1'); const G = grid(h); placeAll(h, G);
+    const lab0 = h.$$('#vtab .vcell').map(c => c.getAttribute('aria-label')).join('|');
+    check('virgule de départ : dessinée, non barrée et annoncée « à droite » pendant le choix de la virgule', h.$$('#vtab .vcm.start').length === 1 && h.$$('#vtab .vcm.struck').length === 0 && /virgule du nombre de départ à droite/.test(lab0) && !/barrée/.test(lab0), lab0);
+    front(h, G.frontier.after);
+    const st = h.$$('#vtab .vcm.start.struck'), lab1 = h.$$('#vtab .vcell').map(c => c.getAttribute('aria-label')).join('|');
+    check('virgule de départ : barrée dès que la virgule d\'arrivée est posée (classe, annonce « barrée », une seule)', st.length === 1 && /virgule du nombre de départ barrée/.test(lab1) && !/virgule du nombre de départ à droite/.test(lab1) && h.$$('#vtab .vcm.res').length === 1, lab1);
+    { const h2 = await mk(); await h2.go('#/conv/1'); const G2 = grid(h2); placeAll(h2, G2); front(h2, (G2.frontier.after + 1) % G2.frontier.slots); check('virgule de départ : une mauvaise virgule d\'arrivée ne barre rien', h2.$$('#vtab .vcm.struck').length === 0 && h2.$$('#vtab .vcm.start').length === 1); }
+    const rule = sel => { const re = new RegExp('(^|\\n|\\})\\s*' + sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*\\{([^}]*)\\}', 'g'); let m, all = ''; while ((m = re.exec(css))) all += m[2]; return all; };
+    check('CSS : le trait de la virgule barrée est une forme (pseudo-élément en diagonale, trait de 3 px), pas seulement une couleur', /content:\s*''/.test(rule('.vtab .vcm.start.struck::after')) && /border-top:\s*3px solid/.test(rule('.vtab .vcm.start.struck::after')) && /rotate\(/.test(rule('.vtab .vcm.start.struck::after')));
+    check('virgule barrée : toujours une seule fois dans la lecture finale', (() => { G.read.forEach(c => press(h, c.expected)); return h.$$('#vtab .vcm.start.struck').length === 1; })()); }
   { const rule = sel => { const re = new RegExp('(^|\\n|\\})\\s*' + sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*\\{([^}]*)\\}', 'g'); let m, all = ''; while ((m = re.exec(css))) all += m[2]; return all; };
     check('CSS I1 : la zone du pavé n\'est plus collante dans l\'écran de conversions', /position:\s*static/.test(rule('.conv-run .padwrap')));
     check('CSS I3 : unités de frontière jamais en capitales, même en thème Système et Anime', /text-transform:\s*none/.test(rule('html[data-theme] .vfront')) && /letter-spacing:\s*0/.test(rule('html[data-theme] .vfront')) && !/text-transform:\s*(uppercase|capitalize)/.test(rule('html[data-theme] .vfront.ko')) && !/text-transform:\s*(uppercase|capitalize)/.test(rule('.vfront')));
@@ -571,27 +540,33 @@ const css = rd('styles.css');
     check('B1 : la consigne de lecture parle des zéros inutiles à la fin', /sans z[ée]ros inutiles/.test(rd('convscreen.js').match(/read: '[^']*'/)[0]));
   }
 
-  /* I3 (décision de Tom) : les zéros de tête sont placés par l'élève, comme au cahier */
+  /* I3 (décision de Tom) : les zéros de tête sont placés par l'élève, comme au cahier ; ordre de saisie 3.44.2 : unités, gauche, droite */
   { let found = 0;
     for (let t = 0; t < 600 && found < 4; t++) {
-      const h = await mk(); await h.go('#/conv/3'); const G = grid(h), lead = G.place.findIndex(c => c.col === Number(G.start.expected));
-      if (lead < 1) continue; found++;
-      const tag = cur(h).ex.from.value + ' ' + cur(h).ex.from.unit + ' → ' + cur(h).ex.to.unit;
-      startIt(h, G);
+      const h = await mk(); await h.go('#/conv/3'); const G = grid(h), ex = cur(h).ex, sc = G.fromCol - (ex.from.value.split(',')[0].length - 1), k = G.place.findIndex(c => c.col < sc);
+      if (k < 1) continue; found++;
+      const tag = ex.from.value + ' ' + ex.from.unit + ' → ' + ex.to.unit;
+      G.place.slice(0, k).forEach(c => press(h, c.expected));
       const act = h.$('#vtab .vcell.active');
-      check('I3 ' + tag + ' : après l\'étape 1, la case active est la colonne d\'arrivée (zéro de tête), pas la colonne choisie', !!act && act.dataset.id === 'p0' && Number(act.dataset.col) === G.place[0].col && Number(act.dataset.col) < Number(G.start.expected) && /Complète avec des 0, même à gauche/.test(h.$('#vstep').textContent), act && act.dataset.col);
+      check('I3 ' + tag + ' : la case active est un zéro de tête (colonne à gauche du premier chiffre) après les chiffres du nombre vers la gauche', !!act && act.dataset.id === 'p' + k && Number(act.dataset.col) < sc && /Complète|avec des 0/.test(h.$('#vstep').textContent), act && act.dataset.id);
       press(h, wrong('0', 0)); const m1 = msg(h);
-      check('I3 ' + tag + ' : un chiffre au lieu du 0 de tête : message nommé, sans chiffre, 1 essai consommé', /colonne/.test(m1) && !/\d/.test(m1) && h.$('#vtab .vcell.active').dataset.st === 'wrong', m1);
+      check('I3 ' + tag + ' : un chiffre au lieu du 0 de tête : message nommé, sans chiffre, 1 essai consommé', /colonne|chiffre/.test(m1) && !/\d/.test(m1) && h.$('#vtab .vcell.active').dataset.st === 'wrong', m1);
       press(h, '0');
-      check('I3 ' + tag + ' : le 0 de tête est accepté, la case suivante s\'ouvre', h.$('#vtab .vcell[data-id="p0"]').dataset.st === 'ok' && !!h.$('#vtab .vcell.active') && h.$('#vtab .vcell.active').dataset.id === 'p1');
-      G.place.slice(1).forEach(c => press(h, c.expected)); front(h, G.frontier.after); G.read.forEach(c => press(h, c.expected));
+      check('I3 ' + tag + ' : le 0 de tête est accepté, la case suivante s\'ouvre', h.$('#vtab .vcell[data-id="p' + k + '"]').dataset.st === 'ok');
+      G.place.slice(k + 1).forEach(c => press(h, c.expected)); front(h, G.frontier.after); G.read.forEach(c => press(h, c.expected));
       press(h, 'ok');
       check('I3 ' + tag + ' : fin : un seul exercice compté, résultat affiché', h.t.convState().done === 1 && /Résultat/.test(sumTxt(h)), sumTxt(h).slice(0, 120));
-      { const h2 = await mk(); await h2.go('#/conv/3'); const G2 = grid(h2); if (G2.place.findIndex(c => c.col === Number(G2.start.expected)) >= 1) { placeAll(h2, G2); front(h2, G2.frontier.after); G2.read.forEach(c => press(h2, c.expected)); press(h2, 'ok'); check('I3 : placer 0 de tête puis tout juste : exercice réussi', /Exercice réussi/.test(sumTxt(h2)), sumTxt(h2).slice(0, 100)); } }
+      { const h2 = await mk(); await h2.go('#/conv/3'); const G2 = grid(h2); placeAll(h2, G2); front(h2, G2.frontier.after); G2.read.forEach(c => press(h2, c.expected)); press(h2, 'ok'); check('I3 : tout juste dans l\'ordre unités, gauche, droite : exercice réussi', /Exercice réussi/.test(sumTxt(h2)), sumTxt(h2).slice(0, 100)); }
       noErr(h, 'I3');
     }
     check('I3 : au moins 3 énoncés à zéros de tête rencontrés à l\'écran (' + found + ')', found >= 3);
   }
+  /* 3.44.2 : le chiffre du nombre tapé dans la case des unités est signalé, sans chiffre dans le message */
+  { const h = await mk(); let ok1 = false;
+    for (let t = 0; t < 200 && !ok1; t++) { await h.go('#/conv'); await h.go('#/conv/3'); const G = grid(h), ex = cur(h).ex, d = [...ex.from.value.replace(',', '')].find(x => x !== G.place[0].expected);
+      if (d === undefined) continue; ok1 = true; press(h, d); const m = msg(h);
+      check('unités : un autre chiffre du nombre dans la case des unités : message « commence par le chiffre des unités », sans chiffre', /chiffre des unités/.test(m) && !/\d/.test(m) && h.$('#vtab .vcell.active').dataset.st === 'wrong', m); }
+    check('unités : cas trouvé', ok1); }
   noErr(h, 'fin');
   done();
 })();

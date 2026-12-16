@@ -7,8 +7,8 @@ const css = rd('styles.css');
 
 /* ---------- version 3.44 partout ---------- */
 const core = rd('core.js'), sw = rd('sw.js');
-check('core.js ligne 4 : APP_VERSION 3.44', /^const APP_VERSION = '3\.44\.1'/.test(core.split('\n')[3]), core.split('\n')[3]);
-check('sw.js ligne 1 : VERSION 3.44', /^const VERSION = '3\.44\.1'/.test(sw.split('\n')[0]), sw.split('\n')[0]);
+check('core.js ligne 4 : APP_VERSION 3.44', /^const APP_VERSION = '3\.44\.2'/.test(core.split('\n')[3]), core.split('\n')[3]);
+check('sw.js ligne 1 : VERSION 3.44', /^const VERSION = '3\.44\.2'/.test(sw.split('\n')[0]), sw.split('\n')[0]);
 check('tests/t2.js attend 3.44', /Version installée : 3\\\.44/.test(rd('tests/t2.js')) && /version affichée 3\.44/.test(rd('tests/t2.js')));
 check('tests/t68.js : motif 3.44', /3\\\.44/.test(rd('tests/t68.js')));
 
