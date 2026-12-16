@@ -287,15 +287,21 @@ function createConvRun(ex) {
    `m` (maîtrisé) n'existe qu'à p === CONV_MAXP, donc jamais posé au lot 1 (les paliers 4 et 5 n'existent pas : CONV_LIVEP = 3).
    PLAFOND DU LOT 1 : quand la série du palier courant est réussie et que ce palier est CONV_LIVEP (ou plus), p ne monte pas (il n'y a pas de palier suivant jouable) :
    series = 'passed' (« palier 3 validé »), r repart à zéro, p reste CONV_LIVEP, l'enfant n'est jamais bloqué sur un palier inexistant. Livrer les paliers 4–5 = changer CONV_LIVEP (le plafond se lève seul).
+   `t: { p, r }` (facultatif, 3.44.3) = série d'essai libre en cours à un palier p > p débloqué ; réussie, elle débloque ce palier (voir convFinish et core.js, normTrial/trialStep).
    Un p > CONV_LIVEP ne peut venir que d'une sauvegarde d'un lot ultérieur : il est lu tel quel (rien ne se perd) et tous les paliers jouables sont alors des rejeux. */
 function convState() {
   const c = db.activity && db.activity.conv;
   if (!c || typeof c !== 'object' || Array.isArray(c)) return { p: 1, r: [], done: 0, mastered: false };
-  const p = Number.isInteger(c.p) ? Math.min(CONV_MAXP, Math.max(1, c.p)) : 1;
-  return { p, r: Array.isArray(c.r) ? c.r.filter(x => x === 0 || x === 1).slice(0, CONV_MAXR) : [], done: Number.isInteger(c.done) && c.done > 0 ? c.done : 0, mastered: p === CONV_MAXP && c.m === true };
+  const p = Number.isInteger(c.p) ? Math.min(CONV_MAXP, Math.max(1, c.p)) : 1, t = normTrial(c, p, CONV_MAXP, CONV_MAXR);
+  const st = { p, r: Array.isArray(c.r) ? c.r.filter(x => x === 0 || x === 1).slice(0, CONV_MAXR) : [], done: Number.isInteger(c.done) && c.done > 0 ? c.done : 0, mastered: p === CONV_MAXP && c.m === true };
+  if (t) st.t = t; // essai libre en cours { p, r } (p > palier débloqué) ; absent sinon
+  return st;
 }
 /* Un exercice terminé au palier `p` (ok = réussi sans aucune case fausse). Tout palier 1..CONV_LIVEP est jouable : au-dessus du palier débloqué, c'est un « essai libre ».
-   Retourne { series, p, r } avec p/r après coup ; series : 'continue' | 'passed' | 'failed' ('mastered' n'existe pas au lot 1). */
+   Retourne { series, p, r, t } avec p/r après coup ; t = résultats de la série d'essai libre au palier joué (vide hors essai libre ou une fois la série finie) ;
+   series : 'continue' | 'passed' | 'failed' ('mastered' n'existe pas au lot 1).
+   Essai libre (p > palier débloqué) : le résultat s'ajoute à t ; série d'essai de CONV_SERIES réussie (≥ CONV_PASS) : series 'passed', palier p validé → min(p + 1, CONV_LIVEP) débloqué (plafond du lot 1), r repart à [] ;
+   ratée : 'failed', t supprimé, rien d'autre ne change ; en cours : 'continue'. Rejouer un palier plus bas ne touche ni r, ni p, ni t. */
 function convFinish(p, ok) {
   if (!Number.isInteger(p) || p < 1 || p > CONV_LIVEP) throw new RangeError('Palier hors 1..' + CONV_LIVEP + ' : ' + p);
   const cur = convState();
@@ -303,6 +309,7 @@ function convFinish(p, ok) {
   onQuizAnswered(ok); markActivity(); // XP quizOk si réussi ; l'effort compte pour l'objectif du jour et la série (une seule fois par appel)
   const next = { p: cur.p, r: cur.r.slice(), done: cur.done + 1 };
   if (cur.mastered) next.m = true;
+  if (cur.t) next.t = { p: cur.t.p, r: cur.t.r.slice() };
   let series = 'continue';
   if (p === cur.p) {
     next.r.push(ok ? 1 : 0);
@@ -311,10 +318,14 @@ function convFinish(p, ok) {
       next.r = [];
       if (good >= CONV_PASS) { series = 'passed'; if (cur.p >= CONV_MAXP) next.m = true; else if (cur.p < CONV_LIVEP) next.p = cur.p + 1; /* sinon : plafond du lot 1, p reste */ } else series = 'failed';
     }
-  } // palier plus bas (rejeu) ou plus haut (essai libre, p > cur.p) : la série, le palier et `m` ne bougent pas, seul `done` avance
+  } else if (p > cur.p) { // essai libre (p ≤ CONV_LIVEP, vérifié plus haut) : la série d'essai réussie débloque ce palier, dans la limite du plafond du lot 1
+    series = trialStep(cur, next, p, ok, CONV_SERIES, CONV_PASS);
+    if (series === 'passed') { next.r = []; next.p = Math.min(p + 1, CONV_LIVEP); }
+  } // palier plus bas (rejeu) : la série, le palier, `m` et `t` ne bougent pas, seul `done` avance
+  if (next.t && next.t.p <= next.p) delete next.t; // essai devenu sans objet (palier désormais débloqué)
   db.activity.conv = next;
   save();
-  return { series, p: next.p, r: next.r.slice() };
+  return { series, p: next.p, r: next.r.slice(), t: next.t && next.t.p === p ? next.t.r.slice() : [] };
 }
 /* Lecture d'un état pour l'écran (hub, tuile) : ne réécrit jamais le p stocké. Un p > CONV_LIVEP ne peut venir que d'une sauvegarde d'un lot ultérieur :
    on l'affiche plafonné à CONV_LIVEP, `beyond` vrai, et la série n/5 (qui appartient à un autre palier) masquée ; tous les paliers jouables sont alors des rejeux.

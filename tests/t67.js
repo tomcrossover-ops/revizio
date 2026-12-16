@@ -45,7 +45,7 @@ const css = fs.readFileSync(require('path').join(__dirname, '..', 'styles.css'),
   check('hub : palier courant et barre r.length / 5', /Palier 3\b/.test(ops[0].textContent) && /2 \/ 5/.test(ops[0].textContent) && ops[0].querySelector('[role=progressbar]').getAttribute('aria-valuenow') === '2' && ops[0].querySelector('.qbar > i').style.width === '40%', ops[0].textContent);
   check('hub : « Maîtrisé ✔ » pour chaque palier validé (2 pour p 3)', (ops[0].textContent.match(/Maîtrisé ✔/g) || []).length === 2, ops[0].textContent);
   { const a = n => ops[0].querySelector('a[href="#/calcul/add/' + n + '"]'), lab = n => a(n).getAttribute('aria-label');
-    check('hub : paliers 4 et 5 (au-dessus du palier 3) = liens « essai libre » distincts, aria-label explicite', [4, 5].every(n => a(n).classList.contains('free') && /^Essayer le palier \d \(pas encore débloqué : essai libre, ta progression n’est pas modifiée\)/.test(lab(n))) && !a(3).classList.contains('free') && !a(1).classList.contains('free') && /^Rejouer le palier 1/.test(lab(1)), lab(4));
+    check('hub : paliers 4 et 5 (au-dessus du palier 3) = liens « essai libre » distincts, aria-label explicite', [4, 5].every(n => a(n).classList.contains('free') && /^Essayer le palier \d \(pas encore débloqué : essai libre, réussis 4 exercices sur 5 pour le débloquer\)/.test(lab(n))) && !a(3).classList.contains('free') && !a(1).classList.contains('free') && /^Rejouer le palier 1/.test(lab(1)), lab(4));
     check('hub : un palier d\'essai libre garde son numéro lisible (P4) et ne se dit pas verrouillé', /P4/.test(a(4).textContent) && !/verrouill/i.test(ops[0].querySelector('.pals').textContent)); }
   check('hub : opération maîtrisée', /Maîtrisée/.test(ops[2].textContent) && (ops[2].textContent.match(/Maîtrisé ✔/g) || []).length === 5, ops[2].textContent);
   check('hub : l\'opération sans données reste au palier 1', /Palier 1\b/.test(ops[1].textContent));
@@ -162,15 +162,41 @@ const css = fs.readFileSync(require('path').join(__dirname, '..', 'styles.css'),
     check('essai libre : puce « Essai libre », pas « Rejeu » ni « Série »', /Essai libre/.test(hh.$('.atl-series').textContent) && !/Rejeu|Série/.test(hh.$('.atl-series').textContent), hh.$('.atl-series').textContent);
     const qs0 = hh.t.questState().qs; solve(hh);
     const st = hh.t.calcState('add');
-    check('essai libre : p/r/m inchangés, done +1, compte pour l\'objectif', st.p === 2 && J(st.r) === '[1,0]' && !st.mastered && st.done === 10 && hh.t.questState().qs === qs0 + 1, J(st));
-    check('essai libre : phrase de fin, ni « Rejeu » ni passage de palier', /Essai libre du palier 5 : ta progression n’est pas modifiée\./.test(sumTxt(hh)) && !/Rejeu|débloqué !|validé/.test(sumTxt(hh)), sumTxt(hh));
+    check('essai libre : p/r/m inchangés, done +1, compte pour l\'objectif ; le résultat est mémorisé (t, 3.44.3)', st.p === 2 && J(st.r) === '[1,0]' && !st.mastered && st.done === 10 && J(st.t) === J({ p: 5, r: [1] }) && hh.t.questState().qs === qs0 + 1, J(st));
+    check('essai libre : phrase de fin « Essai libre du palier 5 : 1 / 5. » (la série d\'essai n\'est pas finie : ni « Rejeu », ni passage de palier, ni « progression non modifiée »)', /Essai libre du palier 5 : 1 \/ 5\./.test(sumTxt(hh)) && !/Rejeu|débloqué|validé|n’est pas modifiée/.test(sumTxt(hh)), sumTxt(hh));
     hh.$('#cnext').click();
     check('essai libre : « Un autre » rejoue le même palier en essai libre', cur(hh).p === 5 && /Essai libre/.test(hh.$('.atl-series').textContent) && !cur(hh).finished);
-    for (let k = 0; k < 6; k++) { solve(hh); hh.$('#cnext').click(); }
-    check('essai libre : 7 exercices réussis d\'affilée ne débloquent rien', J(hh.t.calcState('add')) === J({ p: 2, r: [1, 0], done: 16, mastered: false }), J(hh.t.calcState('add')));
+    for (let k = 0; k < 3; k++) { solve(hh); hh.$('#cnext').click(); }
+    check('essai libre : 4 exercices réussis, la série d\'essai n\'est pas finie : rien de débloqué', J(hh.t.calcState('add')) === J({ p: 2, r: [1, 0], done: 13, mastered: false, t: { p: 5, r: [1, 1, 1, 1] } }), J(hh.t.calcState('add')));
+    solve(hh);
+    check('essai libre : 5e exercice réussi = série d\'essai réussie, palier 5 validé : maîtrisé (3.44.3)', J(hh.t.calcState('add')) === J({ p: 5, r: [], done: 14, mastered: true }) && /Palier 5 validé ! L’opération est maîtrisée\./.test(sumTxt(hh)), J(hh.t.calcState('add')) + sumTxt(hh));
+    hh.$('#cnext').click(); solve(hh); hh.$('#cnext').click(); solve(hh);
+    check('essai libre réussi : « Un autre » passe au palier courant (série du palier 5, plus un essai)', J(hh.t.calcState('add')) === J({ p: 5, r: [1, 1], done: 16, mastered: true }) && cur(hh).p === 5 && !/Essai libre/.test(hh.$('.atl-series').textContent), J(hh.t.calcState('add')));
     await hh.go('#/calcul/add/6'); check('route palier 6 : retour au hub', hh.w.location.hash === '#/calcul' && !hh.t.atelierCurrent(), hh.w.location.hash);
     await hh.go('#/calcul/add/0'); check('route palier 0 : retour au hub', hh.w.location.hash === '#/calcul' && !hh.t.atelierCurrent(), hh.w.location.hash);
     noErr(hh, 'essai libre'); }
+
+  /* essai libre (3.44.3) : une série d'essai complète réussie débloque ce palier ; ratée, rien ; changer de palier d'essai remet t à zéro */
+  { const bad = hh => { const a = answers(cur(hh).run); press(hh, wrongOf(a[0])); solve(hh); };
+    let hh = await mk(base({ activity: { days: [], calc: { add: { p: 1, r: [1], done: 2 } } } })); await hh.go('#/calcul/add/3');
+    solve(hh); hh.$('#cnext').click(); bad(hh); hh.$('#cnext').click();
+    check('essai libre : 2 exercices (1 réussi, 1 raté) : t = [1,0], rien débloqué, texte « Essai libre du palier 3 : 2 / 5. »', J(hh.t.calcState('add').t) === J({ p: 3, r: [1, 0] }) && hh.t.calcState('add').p === 1 && J(hh.t.calcState('add').r) === '[1]' && /^Essai libre · 3 \/ 5/.test(hh.$('.atl-series').textContent), hh.$('.atl-series').textContent + J(hh.t.calcState('add')));
+    solve(hh); hh.$('#cnext').click(); solve(hh); hh.$('#cnext').click(); solve(hh);
+    check('essai libre : 5 exercices dont 4 réussis : palier 3 validé, palier 4 débloqué (affichage et état), r [] et t supprimé', /Palier 3 validé ! Palier 4 débloqué\./.test(sumTxt(hh)) && !/n’est pas modifiée/.test(sumTxt(hh)) && J(hh.t.calcState('add')) === J({ p: 4, r: [], done: 7, mastered: false }) && hh.t.db.activity.calc.add.t === undefined, sumTxt(hh) + J(hh.t.calcState('add')));
+    hh.$('#cnext').click();
+    check('essai libre réussi : « Un autre » joue le palier 4 (nouveau palier courant), série 1', cur(hh).p === 4 && /Série 0 \/ 5/.test(hh.$('.atl-series').textContent) && !/Essai libre|Rejeu/.test(hh.$('.atl-series').textContent), hh.$('.atl-series').textContent);
+    await hh.go('#/calcul'); check('hub : l\'addition est au palier 4 après l\'essai libre', /Palier 4 sur 5/.test(hh.$('.atelier-op[data-op="add"] .chip').textContent) && !hh.$('.atelier-op[data-op="add"] a[href="#/calcul/add/3"]').classList.contains('free') && hh.$('.atelier-op[data-op="add"] a[href="#/calcul/add/5"]').classList.contains('free'));
+    noErr(hh, 'essai libre réussi');
+    hh = await mk(base({ activity: { days: [], calc: { add: { p: 2, r: [1, 0], done: 9 } } } })); await hh.go('#/calcul/add/4');
+    bad(hh); hh.$('#cnext').click(); bad(hh); hh.$('#cnext').click(); bad(hh); hh.$('#cnext').click(); solve(hh); hh.$('#cnext').click(); solve(hh);
+    check('essai libre raté (2 sur 5) : « Série d’essai libre terminée : 2 sur 5, il en faut 4 ; ta progression n’est pas modifiée. », rien débloqué, t supprimé', /Série d’essai libre terminée : 2 sur 5, il en faut 4 ; ta progression n’est pas modifiée\./.test(sumTxt(hh)) && J(hh.t.calcState('add')) === J({ p: 2, r: [1, 0], done: 14, mastered: false }) && hh.t.db.activity.calc.add.t === undefined, sumTxt(hh) + J(hh.t.calcState('add')));
+    hh.$('#cnext').click();
+    check('essai libre raté : « Un autre » repart d\'une série d\'essai vierge au même palier', cur(hh).p === 4 && /Essai libre · 1 \/ 5/.test(hh.$('.atl-series').textContent), hh.$('.atl-series').textContent);
+    solve(hh); await hh.go('#/calcul/add/5'); solve(hh);
+    check('essai libre : quitter puis changer de palier d\'essai remet t à zéro avec le nouveau palier', J(hh.t.calcState('add').t) === J({ p: 5, r: [1] }) && hh.t.calcState('add').p === 2, J(hh.t.calcState('add')));
+    await hh.go('#/calcul/add/1'); solve(hh);
+    check('rejeu d\'un palier plus bas pendant un essai : t, r, p intacts', J(hh.t.calcState('add').t) === J({ p: 5, r: [1] }) && J(hh.t.calcState('add').r) === '[1,0]' && hh.t.calcState('add').p === 2, J(hh.t.calcState('add')));
+    noErr(hh, 'essai libre raté'); }
 
   /* ---------- quitter en cours ---------- */
   h = await mk(); T = h.t; await h.go('#/calcul/add'); c = cur(h); a = answers(c.run);

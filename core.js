@@ -1,7 +1,7 @@
 /* Révizio — noyau : données, utilitaires, révision espacée, CSV, API Claude. */
 'use strict';
 
-const APP_VERSION = '3.44.2'; // à garder identique à VERSION dans sw.js
+const APP_VERSION = '3.44.3'; // à garder identique à VERSION dans sw.js
 
 const SUBJECTS = {
   maths: { label: 'Maths', short: 'Maths', emoji: '➗', color: '#2563eb' },
@@ -168,7 +168,19 @@ function icsReminder(hour) {
    série[clé] = { p: 1..maxP, r: (0|1)[] ≤ maxR, done: entier ≥ 0, m?: true } ; `m: true` mémorise « dernier palier validé » (p reste maxP) ; il n'existe que si p = maxP.
    calc : clés add|sub|mul|div, 5 paliers, r ≤ 4 ; geo : clés pts|dds|par|bis (les 4 dès le lot 1 : rien ne se perd à la restauration), 4 paliers, r ≤ 5 ;
    conv : une seule progression (clé conv), 5 paliers, r ≤ 4 (normConv/mergeConv).
+   3.44.3 — « essai libre » : `t: { p, r }` (facultatif) mémorise la série d'essai en cours à un palier p STRICTEMENT plus haut que le palier débloqué (r : 0/1, ≤ maxR comme r).
+   Il n'existe que si p > palier débloqué et r non vide ; rien d'autre que { p, r } n'est conservé (normTrial). Une sauvegarde 3.44.2 (sans t) reste valide telle quelle ;
+   la version 3.44.2 ignore (et supprime à sa migration) un t qu'elle ne connaît pas : au pire la série d'essai repart de zéro.
    Listes de clés en littéral : migrate tourne avant le chargement de calc.js, de geo.js et de conv.js. */
+function normTrial(e, p, maxP, maxR) {
+  const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k) ? o[k] : undefined;
+  const t = e && typeof e === 'object' ? own(e, 't') : undefined;
+  if (!t || typeof t !== 'object' || Array.isArray(t)) return null;
+  const tp = own(t, 'p'), tr = own(t, 'r');
+  if (!Number.isInteger(tp) || tp < 1 || tp > maxP || tp <= p) return null; // palier hors bornes, ou déjà débloqué : sans objet
+  const r = (Array.isArray(tr) ? tr : []).filter(x => x === 0 || x === 1).slice(0, maxR);
+  return r.length ? { p: tp, r } : null;
+}
 function normSeries(c, keys, maxP, maxR) {
   const out = {};
   if (!c || typeof c !== 'object' || Array.isArray(c)) return out;
@@ -180,21 +192,34 @@ function normSeries(c, keys, maxP, maxR) {
     const done = typeof e.done === 'number' && isFinite(e.done) ? Math.max(0, Math.floor(e.done)) : 0;
     out[k] = { p, r, done };
     if (p === maxP && e.m === true) out[k].m = true;
+    const t = normTrial(e, p, maxP, maxR); if (t) out[k].t = t;
   });
   return out;
 }
-/* fusion par clé : plus grand p, puis maîtrisé, puis plus grand done ; le gagnant est copié tel quel (r suit) ; à égalité totale, le local reste. */
+/* fusion par clé. On garde l'état le plus AVANCÉ : plus grand p, puis maîtrisé ; à avancement égal, celui dont l'essai libre `t` est le plus long (puis le palier d'essai le plus haut),
+   puis le plus grand done ; le gagnant est copié tel quel (r et t suivent) ; à égalité totale, le local reste. Un t sans objet (t.p ≤ p du gagnant) est supprimé. */
 function mergeSeries(a, b, keys, maxP, maxR) {
   const A = normSeries(a, keys, maxP, maxR), B = normSeries(b, keys, maxP, maxR), out = {};
   keys.forEach(k => {
     const x = A[k], y = B[k];
     if (!x || !y) { if (x || y) out[k] = x || y; return; }
-    const key = e => [e.p, e.m ? 1 : 0, e.done];
+    const key = e => [e.p, e.m ? 1 : 0, e.t ? e.t.r.length : 0, e.t ? e.t.p : 0, e.done];
     const kx = key(x), ky = key(y); let win = x;
-    for (let i = 0; i < 3; i++) { if (kx[i] !== ky[i]) { win = ky[i] > kx[i] ? y : x; break; } }
+    for (let i = 0; i < kx.length; i++) { if (kx[i] !== ky[i]) { win = ky[i] > kx[i] ? y : x; break; } }
     out[k] = { ...win, r: win.r.slice() };
+    if (win.t && win.t.p > win.p) out[k].t = { p: win.t.p, r: win.t.r.slice() }; else delete out[k].t;
   });
   return out;
+}
+/* Essai libre (3.44.3) : un exercice terminé au palier p > palier débloqué. `cur` = état lu (t éventuel), `next` = état en construction (déjà copié depuis cur, t compris).
+   Le résultat s'ajoute à t (qui repart de zéro si l'essai change de palier) ; quand t atteint `ser` résultats : 'passed' (≥ `pass` réussis) ou 'failed', t est supprimé ; sinon 'continue'.
+   Ce que « passed » débloque (palier suivant, maîtrise, plafond) est décidé par l'appelant (calcFinish, geoFinish, convFinish). */
+function trialStep(cur, next, p, ok, ser, pass) {
+  const r = cur.t && cur.t.p === p ? cur.t.r.slice() : [];
+  r.push(ok ? 1 : 0);
+  if (r.length < ser) { next.t = { p, r }; return 'continue'; }
+  delete next.t;
+  return r.reduce((a, b) => a + b, 0) >= pass ? 'passed' : 'failed';
 }
 /* Atelier de calcul : 5 paliers, au plus 4 résultats en cours (série de 5). Fonctions (hoistées) : migrate s'exécute au chargement de core.js. */
 function normCalc(c) { return normSeries(c, ['add', 'sub', 'mul', 'div'], 5, 4); }

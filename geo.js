@@ -1215,16 +1215,22 @@ function genQ(family, p, rng = Math.random) {
 /* ---------- État : paliers et séries (seule section qui lit `db`) ----------
    db.activity.geo[fam] = { p, r, done, m? } ; absent = { p: 1, r: [], done: 0 }. Mêmes règles que calcState/calcFinish, série de GEO_SERIES, passage à GEO_PASS.
    « Maîtrisé » = palier GEO_PALIERS validé : p reste GEO_PALIERS et `m: true` est mémorisé (normalisé dans migrate, fusionné dans applyBackup).
+   `t: { p, r }` (facultatif, 3.44.3) = série d'essai libre en cours à un palier p > p débloqué ; réussie, elle débloque ce palier (voir geoFinish et core.js, normTrial/trialStep).
    `par` et `bis` sont acceptés (sauvegarde d'un lot ultérieur) mais ne sont pas jouables dans le lot 1. */
 function geoCheckFam(fam) { if (!GEO_FAMS.includes(fam)) throw new RangeError('Famille inconnue : ' + fam); }
 function geoState(fam) {
   geoCheckFam(fam);
   const c = db.activity && db.activity.geo && db.activity.geo[fam];
   if (!c) return { p: 1, r: [], done: 0, mastered: false };
-  const p = Number.isInteger(c.p) ? Math.min(GEO_PALIERS, Math.max(1, c.p)) : 1;
-  return { p, r: Array.isArray(c.r) ? c.r.filter(x => x === 0 || x === 1).slice(0, GEO_MAXR) : [], done: Number.isInteger(c.done) && c.done > 0 ? c.done : 0, mastered: p === GEO_PALIERS && c.m === true };
+  const p = Number.isInteger(c.p) ? Math.min(GEO_PALIERS, Math.max(1, c.p)) : 1, t = normTrial(c, p, GEO_PALIERS, GEO_MAXR);
+  const st = { p, r: Array.isArray(c.r) ? c.r.filter(x => x === 0 || x === 1).slice(0, GEO_MAXR) : [], done: Number.isInteger(c.done) && c.done > 0 ? c.done : 0, mastered: p === GEO_PALIERS && c.m === true };
+  if (t) st.t = t; // essai libre en cours { p, r } (p > palier débloqué) ; absent sinon
+  return st;
 }
-/* Une question terminée au palier `p` (ok = juste du premier essai). Tout palier 1..GEO_PALIERS est jouable (au-dessus du palier débloqué : essai libre). Retourne { series, p, r } avec p/r après coup ;
+/* Une question terminée au palier `p` (ok = juste du premier essai). Tout palier 1..GEO_PALIERS est jouable (au-dessus du palier débloqué : essai libre). Retourne { series, p, r, t } avec p/r après coup ; t = résultats de la série d'essai libre au palier joué (vide hors essai libre ou une fois la série finie).
+   Essai libre (p > palier débloqué) : le résultat s'ajoute à t ; série d'essai de GEO_SERIES réussie (≥ GEO_PASS) : palier p validé → p + 1 débloqué ('passed') ou, au dernier palier, 'mastered' ; r repart à [] ;
+   ratée : 'failed', t supprimé, rien d'autre ne change ; en cours : 'continue'. Rejouer un palier plus bas ne touche ni r, ni p, ni t.
+   series (série normale) :
    series : 'continue' | 'passed' (palier suivant débloqué) | 'failed' | 'mastered' (dernier palier validé pour la première fois ; si déjà maîtrisé : 'passed', comme calcFinish). */
 function geoFinish(fam, p, ok) {
   geoCheckFam(fam);
@@ -1235,6 +1241,7 @@ function geoFinish(fam, p, ok) {
   if (!db.activity.geo || typeof db.activity.geo !== 'object' || Array.isArray(db.activity.geo)) db.activity.geo = {};
   const next = { p: cur.p, r: cur.r.slice(), done: cur.done + 1 };
   if (cur.mastered) next.m = true;
+  if (cur.t) next.t = { p: cur.t.p, r: cur.t.r.slice() };
   let series = 'continue';
   if (p === cur.p) {
     next.r.push(ok ? 1 : 0);
@@ -1243,8 +1250,12 @@ function geoFinish(fam, p, ok) {
       next.r = [];
       if (good >= GEO_PASS) { if (cur.p >= GEO_PALIERS) { series = cur.mastered ? 'passed' : 'mastered'; next.m = true; } else { series = 'passed'; next.p = cur.p + 1; } } else series = 'failed';
     }
-  } // palier plus bas (rejeu) ou plus haut (essai libre, p > cur.p) : la série, le palier et `m` ne bougent pas, seul `done` avance
+  } else if (p > cur.p) { // essai libre : la série d'essai réussie débloque ce palier
+    series = trialStep(cur, next, p, ok, GEO_SERIES, GEO_PASS);
+    if (series === 'passed') { next.r = []; if (p >= GEO_PALIERS) { series = 'mastered'; next.p = GEO_PALIERS; next.m = true; } else next.p = p + 1; }
+  } // palier plus bas (rejeu) : la série, le palier, `m` et `t` ne bougent pas, seul `done` avance
+  if (next.t && next.t.p <= next.p) delete next.t; // essai devenu sans objet (palier désormais débloqué)
   db.activity.geo[fam] = next;
   save();
-  return { series, p: next.p, r: next.r.slice() };
+  return { series, p: next.p, r: next.r.slice(), t: next.t && next.t.p === p ? next.t.r.slice() : [] };
 }

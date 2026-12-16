@@ -311,7 +311,7 @@ const css = rd('styles.css');
       if (J(T.geoState(fam).r) + T.geoState(fam).p + T.geoState(fam).mastered !== snap) acct.push(fam + p + ' : progression modifiée par un rejeu');
       if ((how === 'fail') !== !!h.$('#gfigwrap .gfig-sol')) acct.push(fam + p + ' ' + how + ' : solution dessinée ' + !!h.$('#gfigwrap .gfig-sol'));
       if ((how !== 'first') !== (txt.indexOf(q.explain) >= 0)) acct.push(fam + p + ' ' + how + ' : explication ' + (txt.indexOf(q.explain) >= 0));
-      if (h.$('#gsum').dataset.result !== (how === 'first' ? 'ok' : 'ko')) acct.push(fam + p + ' ' + how + ' : résultat ' + h.$('#gsum').dataset.result);
+      if ((h.$('#gsum') || h.$('#grecap')).dataset.result !== (how === 'first' ? 'ok' : 'ko')) acct.push(fam + p + ' ' + how + ' : résultat ' + (h.$('#gsum') || h.$('#grecap')).dataset.result);
       if (h.kd.size !== h.$$('#chest').length) acct.push(fam + p + ' : écouteur clavier encore là en fin de question'); // le coffre de quête du jour (boîte de dialogue, écouteur Échap/Tab) peut s'ouvrir à la fin d'une question : ce n'est pas l'écouteur de l'écran (instable environ 1 fois sur 10 avant 3.43)
       nQ++;
     }
@@ -337,7 +337,7 @@ const css = rd('styles.css');
   check('essai libre par : chip « Essai libre », titre au palier 4', /Essai libre/.test(h.$('#app .atl-series').textContent) && /palier 4/.test(h.$('#app .atl-title').textContent) && cur(h).series === false);
   { const xp0 = T.db.activity.xp, qs0 = T.questState().qs; playQ(h, 'first'); const st = T.geoState('par');
     check('essai libre par : p, r, m intacts ; done +1 ; XP et objectif du jour comme un rejeu', st.p === 2 && J(st.r) === '[1,0]' && !st.mastered && st.done === 9 && T.questState().qs === qs0 + 1 && T.db.activity.xp >= xp0 + T.XP_GAIN.quizOk && !T.db.activity.geo.par.m, J(st));
-    check('essai libre par : « Essai libre du palier 4 : ta progression n’est pas modifiée. »', h.$('#gsum').textContent.indexOf('Essai libre du palier 4 : ta progression n’est pas modifiée.') >= 0); }
+    check('essai libre par : « Essai libre du palier 4 : 1 / 6. » (t mémorisé)', h.$('#gsum').textContent.indexOf('Essai libre du palier 4 : 1 / 6.') >= 0 && J(st.t) === J({ p: 4, r: [1] })); }
   await h.go('#/geo/bis/3'); playQ(h, 'fail');
   { const st = T.geoState('bis'); check('essai libre bis : deux échecs ne touchent ni r ni p', st.p === 2 && J(st.r) === '[1]' && st.done === 4 && !st.mastered, J(st)); }
   await h.go('#/geo/par/1'); check('rejeu d\'un palier inférieur (par) : chip « Rejeu »', /Rejeu/.test(h.$('#app .atl-series').textContent) && cur(h).series === false);

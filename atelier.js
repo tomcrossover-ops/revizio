@@ -177,8 +177,8 @@ function viewAtelier() {
   const card = op => {
     const st = calcState(op), n = Math.min(st.r.length, CALC_SERIES);
     const pals = [1, 2, 3, 4, 5].map(i => {
-      const valid = i < st.p || (i === CALC_MAXP && st.mastered), free = i > st.p; // au-dessus du palier débloqué : essai libre (jouable, progression intacte)
-      const lab = free ? 'Essayer le palier ' + i + ' (pas encore débloqué : essai libre, ta progression n’est pas modifiée) : ' + ATL_PAL[op][i - 1] : 'Rejouer le palier ' + i + (valid ? ', maîtrisé' : '') + ' : ' + ATL_PAL[op][i - 1];
+      const valid = i < st.p || (i === CALC_MAXP && st.mastered), free = i > st.p; // au-dessus du palier débloqué : essai libre (jouable ; une série d'essai réussie débloque ce palier)
+      const lab = free ? 'Essayer le palier ' + i + ' (pas encore débloqué : essai libre, réussis ' + CALC_PASS + ' exercices sur ' + CALC_SERIES + ' pour le débloquer) : ' + ATL_PAL[op][i - 1] : 'Rejouer le palier ' + i + (valid ? ', maîtrisé' : '') + ' : ' + ATL_PAL[op][i - 1];
       return `<li><a class="pl${valid ? ' done' : ''}${i === st.p ? ' now' : ''}${free ? ' free' : ''}" href="#/calcul/${op}/${i}" aria-label="${esc(lab)}">P${i}${valid ? ' <span class="md">Maîtrisé ✔</span>' : ''}</a></li>`;
     }).join('');
     return `<section class="card atelier-op" data-op="${op}" aria-label="${ATL_NAMES[op]}">
@@ -211,7 +211,7 @@ function atlStart(op, pinned, focus) {
   const keys = '123456789'.split('').map(d => `<button type="button" class="key" data-k="${d}">${d}</button>`).join('') + '<span aria-hidden="true"></span><button type="button" class="key" data-k="0">0</button><button type="button" class="key back ghost" data-k="back" aria-label="Effacer">⌫</button>';
   $app.innerHTML = `
     <div class="atelier-run" id="arun">
-      <div class="qtop"><button type="button" class="ghost quit" aria-label="Quitter" data-quit="#/calcul" data-msg="Quitter ? Cet exercice ne sera pas compté.">✕</button><h1 class="atl-title">${ATL_NAMES[op]} · palier ${p}</h1><span class="chip atl-series">${pinned !== undefined && pinned > st0.p ? 'Essai libre' : pinned !== undefined && pinned !== st0.p ? 'Rejeu' : 'Série ' + st0.r.length + ' / ' + CALC_SERIES}</span></div>
+      <div class="qtop"><button type="button" class="ghost quit" aria-label="Quitter" data-quit="#/calcul" data-msg="Quitter ? Cet exercice ne sera pas compté.">✕</button><h1 class="atl-title">${ATL_NAMES[op]} · palier ${p}</h1><span class="chip atl-series">${pinned !== undefined && pinned > st0.p ? 'Essai libre · ' + ((st0.t && st0.t.p === p ? st0.t.r.length : 0) + 1) + ' / ' + CALC_SERIES : pinned !== undefined && pinned !== st0.p ? 'Rejeu' : 'Série ' + st0.r.length + ' / ' + CALC_SERIES}</span></div>
       <p class="stmt">Pose et calcule : <b>${ex.terms.map(atlNum).join(sym)}</b></p>
       <div class="card cgridwrap" id="cgridwrap"><div id="cgrid"></div></div>
       <p class="muted atl-hint">Les petites cases (retenues, emprunts) sont facultatives : touche-en une pour y écrire.</p>
@@ -280,14 +280,18 @@ function atlStart(op, pinned, focus) {
     try { fin = calcFinish(op, p, res.ok); } catch (e) { toast('Cet exercice ne peut plus être enregistré.'); location.hash = '#/calcul'; return; }
     const after = calcState(op);
     const good = before.r.reduce((a, b) => a + b, 0) + (res.ok ? 1 : 0);
-    const note = fin.series === 'passed' ? (after.mastered ? 'Palier ' + CALC_MAXP + ' validé : l’opération est maîtrisée !' : 'Palier ' + fin.p + ' débloqué !')
+    const trialGood = (before.t && before.t.p === p ? before.t.r.reduce((a, b) => a + b, 0) : 0) + (res.ok ? 1 : 0); // réussis dans la série d'essai libre (si free)
+    const note = free ? (fin.series === 'passed' ? (after.mastered ? 'Palier ' + CALC_MAXP + ' validé ! L’opération est maîtrisée.' : 'Palier ' + p + ' validé ! Palier ' + fin.p + ' débloqué.')
+        : fin.series === 'failed' ? 'Série d’essai libre terminée : ' + trialGood + ' sur ' + CALC_SERIES + ', il en faut ' + CALC_PASS + ' ; ta progression n’est pas modifiée.'
+        : 'Essai libre du palier ' + p + ' : ' + fin.t.length + ' / ' + CALC_SERIES + '.')
+      : fin.series === 'passed' ? (after.mastered ? 'Palier ' + CALC_MAXP + ' validé : l’opération est maîtrisée !' : 'Palier ' + fin.p + ' débloqué !')
       : fin.series === 'failed' ? 'Série terminée : ' + good + ' sur ' + CALC_SERIES + ' (il en faut ' + CALC_PASS + ' pour passer). On repart de zéro sur ce palier.'
-      : series ? 'Série : ' + fin.r.length + ' / ' + CALC_SERIES : free ? 'Essai libre du palier ' + p + ' : ta progression n’est pas modifiée.' : 'Rejeu du palier ' + p + ' : ta série en cours n’est pas modifiée.';
+      : series ? 'Série : ' + fin.r.length + ' / ' + CALC_SERIES : 'Rejeu du palier ' + p + ' : ta série en cours n’est pas modifiée.';
     const I = atlInfo(run.grid), groups = {};
     res.errors.forEach(e => { (groups[e.code] || (groups[e.code] = [])).push(I.where(e.cellId)); });
     const errs = Object.keys(groups).map(code => `<li>${esc(CALC_MSG[code] || CALC_MSG.generic)} <span class="muted">${esc([...new Set(groups[code].filter(Boolean))].join(' ; '))}</span></li>`).join('');
     const sum = document.createElement('section');
-    inst.series = series; sum.id = 'csum'; sum.className = 'card csum'; sum.setAttribute('role', 'region'); sum.setAttribute('aria-label', 'Récapitulatif de l’exercice'); sum.dataset.result = res.ok ? 'ok' : 'ko'; sum.tabIndex = -1;
+    inst.series = series || (free && fin.series === 'passed'); sum.id = 'csum'; sum.className = 'card csum'; sum.setAttribute('role', 'region'); sum.setAttribute('aria-label', 'Récapitulatif de l’exercice'); sum.dataset.result = res.ok ? 'ok' : 'ko'; sum.tabIndex = -1;
     sum.innerHTML = `<div class="csum-head"><span aria-hidden="true">${mascot(res.ok ? 'fete' : 'content', 64, { decorative: true })}</span><div><h2>${res.ok ? 'Exercice réussi !' : 'Exercice terminé'}</h2><p class="muted">${res.ok ? esc(mascotLine('bravo')) : 'Chaque erreur repérée t’aide à progresser.'}</p></div></div>
       <p>Résultat : <b>${esc(atlNum(run.grid.answer))}</b>${run.grid.layout === 'div' ? `, reste <b>${esc(atlNum(run.grid.rest))}</b>` : ''}${res.ok ? ` <span class="chip">+${XP_GAIN.quizOk} XP</span>` : ''}</p>
       ${run.grid.layout === 'div' ? `<p class="muted deq">${esc(atlNum(ex.terms[0]) + ' = ' + atlNum(ex.terms[1]) + ' × ' + atlNum(run.grid.answer) + ' + ' + atlNum(run.grid.rest))}</p>` : ''}

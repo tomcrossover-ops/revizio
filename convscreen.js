@@ -91,10 +91,10 @@ function viewConv() {
   convStop();
   const s = convShown(), n = Math.min(s.r.length, CONV_SERIES);
   const pals = [1, 2, 3].map(i => {
-    const replay = s.beyond || i < s.p, now = !s.beyond && i === s.p, free = !s.beyond && i > s.p; // au-dessus du palier débloqué : essai libre (jouable, progression intacte)
+    const replay = s.beyond || i < s.p, now = !s.beyond && i === s.p, free = !s.beyond && i > s.p; // au-dessus du palier débloqué : essai libre (jouable ; une série d'essai réussie débloque ce palier)
     const word = now ? 'Palier courant' : free ? 'Essai libre' : s.beyond ? 'Rejeu' : 'Validé ✔';
     const long = now ? 'palier courant, série ' + n + ' sur ' + CONV_SERIES
-      : free ? 'essai libre : pas encore débloqué, ta progression n’est pas modifiée'
+      : free ? 'essai libre : pas encore débloqué, réussis ' + CONV_PASS + ' exercices sur ' + CONV_SERIES + ' pour le débloquer'
       : s.beyond ? 'rejeu : ta progression n’est pas modifiée' : 'validé, rejeu : ta série en cours n’est pas modifiée';
     return `<li><a class="vpal${replay ? ' done replay' : ''}${now ? ' now' : ''}${free ? ' free' : ''}" data-p="${i}" href="#/conv/${i}" aria-label="${esc('P' + i + ', ' + CONV_PAL[i - 1] + ' : ' + long)}"><span class="pn">P${i}</span><span class="pt">${esc(CONV_PAL[i - 1])}</span><span class="ps">${esc(word)}</span></a></li>`; // le nom accessible commence par le texte visible (WCAG 2.5.3)
   }).join('');
@@ -132,7 +132,7 @@ function convStart(pinned, carry, focus) {
   const st0 = convState(), p = pinned, series = p === st0.p, free = p > st0.p; // série seulement au palier courant ; au-dessus : essai libre ; en dessous (ou sauvegarde plus récente) : rejeu
   const ex = convNextEx(p), run = createConvRun(ex), n = ex.cols;
   const inst = { p, pinned, series, free, ex, run, finished: false, msg: '', hidden: new Set(), sides: [], explain: '', root: null, tg: Date.now(), n: carry.n, good: carry.good, carry: null, isSeries: series, phase: 'place' };
-  const chip = series ? 'Question ' + (st0.r.length + 1) + ' / ' + CONV_SERIES : (free ? 'Essai libre' : 'Rejeu') + ' · ' + (carry.n + 1) + ' / ' + CONV_SERIES;
+  const chip = series ? 'Question ' + (st0.r.length + 1) + ' / ' + CONV_SERIES : free ? 'Essai libre · ' + ((st0.t && st0.t.p === p ? st0.t.r.length : 0) + 1) + ' / ' + CONV_SERIES : 'Rejeu · ' + (carry.n + 1) + ' / ' + CONV_SERIES;
   const keys = '123456789'.split('').map(d => `<button type="button" class="key" data-k="${d}">${d}</button>`).join('')
     + '<button type="button" class="key back ghost" data-k="back" aria-label="Effacer">⌫</button><button type="button" class="key" data-k="0">0</button><button type="button" class="key ok" data-k="ok" disabled>Terminé</button>';
   $app.innerHTML = `
@@ -181,8 +181,10 @@ function convStart(pinned, carry, focus) {
     let fin;
     try { fin = convFinish(p, res.ok); } catch (e) { toast('Cet exercice ne peut plus être enregistré.'); location.hash = '#/conv'; return; }
     const after = convState(), good = before.r.reduce((a, b) => a + b, 0) + (res.ok ? 1 : 0), cnt = inst.n + 1, localGood = inst.good + (res.ok ? 1 : 0);
-    const recap = isSeries ? fin.series !== 'continue' : cnt >= CONV_SERIES;
-    let note = isSeries ? 'Série : ' + fin.r.length + ' / ' + CONV_SERIES : isFree ? 'Essai libre du palier ' + p + ' : ta progression n’est pas modifiée.' : 'Rejeu du palier ' + p + ' : ta série en cours n’est pas modifiée.';
+    const tried = isFree && !isSeries; // essai libre : sa série (t, mémorisée) se termine comme une série ; un rejeu se termine après CONV_SERIES exercices locaux
+    const recap = isSeries || tried ? fin.series !== 'continue' : cnt >= CONV_SERIES;
+    const trialGood = (before.t && before.t.p === p ? before.t.r.reduce((a, b) => a + b, 0) : 0) + (res.ok ? 1 : 0); // réussis dans la série d'essai libre
+    let note = isSeries ? 'Série : ' + fin.r.length + ' / ' + CONV_SERIES : isFree ? 'Essai libre du palier ' + p + ' : ' + fin.t.length + ' / ' + CONV_SERIES + '.' : 'Rejeu du palier ' + p + ' : ta série en cours n’est pas modifiée.';
     let title = '';
     if (recap) {
       if (isSeries) {
@@ -190,7 +192,12 @@ function convStart(pinned, carry, focus) {
           : fin.series === 'passed' ? 'Série réussie : ' + good + ' sur ' + CONV_SERIES + '. Palier ' + p + ' validé !' // palier plafond du lot : jamais « palier suivant »
           : 'Série terminée : ' + good + ' sur ' + CONV_SERIES + ' (il en faut ' + CONV_PASS + ' pour passer). On recommence ce palier.';
         note = '';
-      } else title = (isFree ? 'Essai libre terminé' : 'Rejeu terminé') + ' : ' + localGood + ' sur ' + CONV_SERIES + ' réussies du premier coup.';
+      } else if (tried) {
+        title = fin.series === 'passed' && after.p > p ? 'Essai libre réussi : ' + trialGood + ' sur ' + CONV_SERIES + '. Palier ' + p + ' validé ! Palier ' + after.p + ' débloqué.'
+          : fin.series === 'passed' ? 'Essai libre réussi : ' + trialGood + ' sur ' + CONV_SERIES + '. Palier ' + p + ' validé !' // palier plafond du lot : jamais « palier suivant »
+          : 'Série d’essai libre terminée : ' + trialGood + ' sur ' + CONV_SERIES + ', il en faut ' + CONV_PASS + ' ; ta progression n’est pas modifiée.';
+        note = '';
+      } else title = 'Rejeu terminé : ' + localGood + ' sur ' + CONV_SERIES + ' réussies du premier coup.';
     }
     const L = run.layout, where = id => id === 'frontier' ? 'la virgule du résultat' : id === 'finish' ? 'le bouton Terminé' : /^r\d+$/.test(id) ? 'chiffre ' + (Number(id.slice(1)) + 1) + ' du résultat' : (() => { const c = L.place.find(x => x.id === id); return c ? 'colonne ' + L.cols[c.col].unit : ''; })();
     const groups = {}; res.errors.forEach(e => { (groups[e.code] || (groups[e.code] = [])).push(where(e.cellId)); });
@@ -202,14 +209,14 @@ function convStart(pinned, carry, focus) {
       <p>Résultat : <b>${esc(eq)}</b>${res.ok ? ` <span class="chip">+${XP_GAIN.quizOk} XP</span>` : ''}</p>
       ${errs ? `<h3>Ce qu’on a repéré</h3><ul class="errs">${errs}</ul>` : ''}
       ${inst.explain ? `<p class="gexp"><b>À retenir :</b> ${esc(inst.explain)}</p>` : ''}
-      <p class="series"><b>${esc(recap && isSeries ? title : note)}</b></p>${recap && !isSeries ? `<p class="series">${esc(title)}</p>` : ''}
-      <div class="row">${recap ? `<button type="button" class="btn" id="vagain">${isSeries && fin.series === 'passed' && after.p > p ? 'Continuer au palier ' + after.p : 'Rejouer'}</button>` : '<button type="button" class="btn" id="vnext">Un autre</button>'}<a class="btn ghost" href="#/conv">Retour à l’Atelier</a></div>`;
+      <p class="series"><b>${esc(recap && (isSeries || tried) ? title : note)}</b></p>${recap && !isSeries && !tried ? `<p class="series">${esc(title)}</p>` : ''}
+      <div class="row">${recap ? `<button type="button" class="btn" id="vagain">${(isSeries || tried) && fin.series === 'passed' && after.p > p ? 'Continuer au palier ' + after.p : 'Rejouer'}</button>` : '<button type="button" class="btn" id="vnext">Un autre</button>'}<a class="btn ghost" href="#/conv">Retour à l’Atelier</a></div>`;
     inst.msg = ''; inst.tg = Date.now(); paint();
     const padwrap = $('#vpadwrap'); if (padwrap) padwrap.replaceWith(sum);
     const quit = $('.quit'); if (quit) quit.hidden = true;
-    inst.carry = { n: recap ? 0 : cnt, good: recap ? 0 : localGood }; inst.isSeries = isSeries;
+    inst.carry = { n: recap ? 0 : cnt, good: recap ? 0 : localGood }; inst.isSeries = isSeries || (tried && fin.series === 'passed'); // « Rejouer » après un essai libre réussi : palier courant (le palier d'essai est débloqué)
     if (res.ok) sfx('good');
-    if (fin.series === 'passed' && isSeries) confetti(inst.root);
+    if (fin.series === 'passed' && (isSeries || tried)) confetti(inst.root);
     const lv = $('#vlive'); if (lv) lv.textContent = (res.ok ? 'Exercice réussi !' : 'Exercice terminé.') + ' Résultat : ' + eq + '.' + (res.ok ? '' : ' ' + Object.keys(groups).length + ' type(s) d’erreur repéré(s).');
     if (sum.focus) sum.focus({ preventScroll: true });
     if (sum.scrollIntoView) { try { sum.scrollIntoView({ block: 'nearest' }); } catch (e) { /* facultatif */ } }

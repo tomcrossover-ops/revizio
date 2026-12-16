@@ -536,16 +536,21 @@ function createRun(ex) {
 
 /* ---------- État : maîtrise et paliers (seule section qui lit `db`) ----------
    db.activity.calc[op] = { p, r, done, m? } ; absent = { p: 1, r: [], done: 0 }.
-   « Maîtrisé » = palier 5 validé : p reste 5 et `m: true` est mémorisé (champ facultatif, normalisé dans migrate, fusionné dans applyBackup). */
+   « Maîtrisé » = palier 5 validé : p reste 5 et `m: true` est mémorisé (champ facultatif, normalisé dans migrate, fusionné dans applyBackup).
+   `t: { p, r }` (facultatif, 3.44.3) = série d'essai libre en cours à un palier p > p débloqué ; réussie, elle débloque ce palier (voir calcFinish et core.js, normTrial/trialStep). */
 function calcCheckOp(op) { if (!CALC_OPS.includes(op)) throw new RangeError('Opération inconnue : ' + op); }
 function calcState(op) {
   calcCheckOp(op);
   const c = db.activity && db.activity.calc && db.activity.calc[op];
   if (!c) return { p: 1, r: [], done: 0, mastered: false };
-  const p = Number.isInteger(c.p) ? Math.min(CALC_MAXP, Math.max(1, c.p)) : 1;
-  return { p, r: Array.isArray(c.r) ? c.r.filter(x => x === 0 || x === 1).slice(0, CALC_SERIES) : [], done: Number.isInteger(c.done) && c.done > 0 ? c.done : 0, mastered: p === CALC_MAXP && c.m === true };
+  const p = Number.isInteger(c.p) ? Math.min(CALC_MAXP, Math.max(1, c.p)) : 1, t = normTrial(c, p, CALC_MAXP, CALC_SERIES - 1);
+  const st = { p, r: Array.isArray(c.r) ? c.r.filter(x => x === 0 || x === 1).slice(0, CALC_SERIES) : [], done: Number.isInteger(c.done) && c.done > 0 ? c.done : 0, mastered: p === CALC_MAXP && c.m === true };
+  if (t) st.t = t; // essai libre en cours { p, r } (p > palier débloqué) ; absent sinon
+  return st;
 }
-/* Un exercice terminé au palier `p` (ok = réussi sans aucune case fausse). Tout palier 1..5 est jouable : au-dessus du palier débloqué, c'est un « essai libre ». Retourne { series, p, r } avec p/r après coup. */
+/* Un exercice terminé au palier `p` (ok = réussi sans aucune case fausse). Tout palier 1..5 est jouable : au-dessus du palier débloqué, c'est un « essai libre ». Retourne { series, p, r, t } avec p/r après coup ; t = résultats de la série d'essai libre au palier joué (vide hors essai libre ou une fois la série finie).
+   Essai libre (p > palier débloqué) : le résultat s'ajoute à t ; série d'essai de CALC_SERIES réussie (≥ CALC_PASS) : series 'passed', palier p validé → p + 1 débloqué (ou maîtrisé si p est le dernier), r repart à [] ;
+   ratée : series 'failed', t supprimé, rien d'autre ne change ; en cours : 'continue'. Rejouer un palier plus bas ne touche ni r, ni p, ni t. */
 function calcFinish(op, p, ok) {
   calcCheckOp(op);
   const cur = calcState(op);
@@ -555,6 +560,7 @@ function calcFinish(op, p, ok) {
   if (!db.activity.calc || typeof db.activity.calc !== 'object' || Array.isArray(db.activity.calc)) db.activity.calc = {};
   const next = { p: cur.p, r: cur.r.slice(), done: cur.done + 1 };
   if (cur.mastered) next.m = true;
+  if (cur.t) next.t = { p: cur.t.p, r: cur.t.r.slice() };
   let series = 'continue';
   if (p === cur.p) {
     next.r.push(ok ? 1 : 0);
@@ -563,8 +569,12 @@ function calcFinish(op, p, ok) {
       next.r = [];
       if (good >= CALC_PASS) { series = 'passed'; if (cur.p >= CALC_MAXP) next.m = true; else next.p = cur.p + 1; } else series = 'failed';
     }
-  } // palier plus bas (rejeu) ou plus haut (essai libre, p > cur.p) : la série, le palier et `m` ne bougent pas, seul `done` avance
+  } else if (p > cur.p) { // essai libre : la série d'essai réussie débloque ce palier
+    series = trialStep(cur, next, p, ok, CALC_SERIES, CALC_PASS);
+    if (series === 'passed') { next.r = []; if (p >= CALC_MAXP) { next.p = CALC_MAXP; next.m = true; } else next.p = p + 1; }
+  } // palier plus bas (rejeu) : la série, le palier, `m` et `t` ne bougent pas, seul `done` avance
+  if (next.t && next.t.p <= next.p) delete next.t; // essai devenu sans objet (palier désormais débloqué)
   db.activity.calc[op] = next;
   save();
-  return { series, p: next.p, r: next.r.slice() };
+  return { series, p: next.p, r: next.r.slice(), t: next.t && next.t.p === p ? next.t.r.slice() : [] };
 }

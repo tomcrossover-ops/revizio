@@ -87,11 +87,12 @@ const { make, check, done } = require('./harness');
     check('essai libre : done +1, objectif +1, XP si juste', aft.done === b.done + 1 && T.questState().qs === qsB + 1 && T.db.activity.xp >= xpB + T.XP_GAIN.quizOk);
     T.convFinish(3, false);
     check('essai libre raté : seulement done +1', J(T.convState().r) === '[1,0]' && T.convState().p === 2 && T.convState().done === b.done + 2);
-    for (let i = 0; i < 12; i++) T.convFinish(3, true);
-    check('essai libre répété : jamais de passage ni de maîtrise, série intacte', T.convState().p === 2 && !T.convState().mastered && J(T.convState().r) === '[1,0]'); }
+    check('essai libre : t suit l\'essai (3.44.3)', J(T.convState().t) === J({ p: 3, r: [1, 0] }));
+    T.convFinish(3, true); T.convFinish(3, true); r = T.convFinish(3, true);
+    check('essai libre : série d\'essai réussie (1,0,1,1,1 : 4 sur 5) : palier 3 débloqué (plafond du lot 1 : p = 3), jamais de maîtrise, r [] et t supprimé (3.44.3)', r.series === 'passed' && r.p === 3 && T.convState().p === 3 && !T.convState().mastered && J(T.convState().r) === '[]' && T.convState().t === undefined && T.db.activity.conv.m === undefined, J(r) + J(T.db.activity.conv)); }
   h = mk(); await h.wait(80); T = h.t;
   T.convFinish(3, true); T.convFinish(3, true);
-  check('db neuf : essai libre au palier 3 depuis le palier 1', J(T.db.activity.conv) === J({ p: 1, r: [], done: 2 }), J(T.db.activity.conv));
+  check('db neuf : essai libre au palier 3 depuis le palier 1 (t mémorisé, 3.44.3)', J(T.db.activity.conv) === J({ p: 1, r: [], done: 2, t: { p: 3, r: [1, 1] } }), J(T.db.activity.conv));
 
   /* comptabilité : une question = un onQuizAnswered + un markActivity */
   h = mk(); await h.wait(80); T = h.t;

@@ -68,7 +68,7 @@ const css = rd('styles.css');
   { const ix = rd('index.html'), sw = rd('sw.js');
     check('index.html : geoscreen.js après geofig.js, avant app.js', ix.indexOf('src="geoscreen.js"') > ix.indexOf('src="geofig.js"') && ix.indexOf('src="app.js"') > ix.indexOf('src="geoscreen.js"'));
     check('sw.js : ASSETS contient geoscreen.js après geofig.js', sw.indexOf("'geoscreen.js'") > sw.indexOf("'geofig.js'") && sw.indexOf("'geoscreen.js'") < sw.indexOf("'app.js'"));
-    check('version 3.44.2', /APP_VERSION = '3\.44\.2'/.test(rd('core.js')) && /VERSION = '3\.44\.2'/.test(sw)); }
+    check('version 3.44.3', /APP_VERSION = '3\.44\.3'/.test(rd('core.js')) && /VERSION = '3\.44\.3'/.test(sw)); }
 
   /* ---------- hub et routes ---------- */
   await h.go('#/geo');
@@ -86,7 +86,7 @@ const css = rd('styles.css');
   check('hub : palier courant et barre r.length / 6', /Palier 2 sur 4/.test(cards[0].textContent) && /2 \/ 6/.test(cards[0].textContent) && cards[0].querySelector('[role=progressbar]').getAttribute('aria-valuenow') === '2' && cards[0].querySelector('[role=progressbar]').getAttribute('aria-valuemax') === '6' && /33(\.\d+)?%/.test(cards[0].querySelector('.qbar > i').style.width), cards[0].textContent);
   { const a = n => cards[0].querySelector('a[href="#/geo/pts/' + n + '"]'), lab = n => a(n).getAttribute('aria-label');
     check('hub : « Maîtrisé ✔ » pour chaque palier validé (1 pour p 2)', (cards[0].textContent.match(/Maîtrisé ✔/g) || []).length === 1, cards[0].textContent);
-    check('hub : paliers 3 et 4 = « essai libre » (liens, aria-label explicite) ; 1 = rejeu', [3, 4].every(n => a(n).classList.contains('free') && new RegExp('^P' + n + ', essayer le palier ' + n + ' \\(pas encore débloqué : essai libre, ta progression n’est pas modifiée\\)').test(lab(n))) && !a(2).classList.contains('free') && /^P1 Maîtrisé ✔, rejouer le palier 1/.test(lab(1)), lab(3));
+    check('hub : paliers 3 et 4 = « essai libre » (liens, aria-label explicite) ; 1 = rejeu', [3, 4].every(n => a(n).classList.contains('free') && new RegExp('^P' + n + ', essayer le palier ' + n + ' \\(pas encore débloqué : essai libre, réussis 5 questions sur 6 du premier coup pour le débloquer\\)').test(lab(n))) && !a(2).classList.contains('free') && /^P1 Maîtrisé ✔, rejouer le palier 1/.test(lab(1)), lab(3));
     check('hub : le nom accessible d\'un palier commence par son texte visible (WCAG 2.5.3)', [1, 2, 3, 4].every(n => lab(n).indexOf(a(n).textContent.replace(/\s+/g, ' ').trim()) === 0), lab(1) + ' / ' + a(1).textContent); }
   check('hub : atelier maîtrisé', /Maîtrisé/.test(cards[1].querySelector('.chip').textContent) && (cards[1].textContent.match(/Maîtrisé ✔/g) || []).length >= 4, cards[1].textContent);
   check('hub : la progression de par est affichée (palier 3 sur 4) et n\'est pas modifiée', /Palier 3 sur 4/.test(cards[2].textContent) && T.geoState('par').p === 3 && T.geoState('par').done === 5);
@@ -366,17 +366,33 @@ const css = rd('styles.css');
   playQ(h, 'first');
   { const st = T.geoState('pts');
     check('essai libre : p, r, m intacts ; done +1 ; XP et objectif du jour comme un rejeu', st.p === 2 && J(st.r) === '[1,0]' && !st.mastered && st.done === 9 && T.questState().qs === qs0 + 1 && T.db.activity.xp >= xp0 + T.XP_GAIN.quizOk && !T.db.activity.geo.pts.m, J(st));
-    check('essai libre : écran de fin « Essai libre du palier 4 : ta progression n’est pas modifiée. »', h.$('#gsum').textContent.indexOf('Essai libre du palier 4 : ta progression n’est pas modifiée.') >= 0, h.$('#gsum').textContent); }
+    check('essai libre : écran de fin « Essai libre du palier 4 : 1 / 6. » (série d\'essai en cours, t = [1], rien de faux sur « progression non modifiée »)', h.$('#gsum').textContent.indexOf('Essai libre du palier 4 : 1 / 6.') >= 0 && !/n’est pas modifiée/.test(h.$('#gsum').textContent) && J(st.t) === J({ p: 4, r: [1] }), h.$('#gsum').textContent); }
   click(h, '#gnext'); check('essai libre : on enchaîne sur le même palier 4, compteur local 2 / 6', cur(h).p === 4 && /2 \/ 6/.test(h.$('#app .atl-series').textContent), h.$('#app .atl-series').textContent);
   for (let i = 0; i < 5; i++) { playQ(h, i % 2 ? 'fail' : 'first'); if (i < 4) click(h, '#gnext'); }
-  check('essai libre : 6 questions → récap sans changer la progression, « Rejouer » garde le palier', !!h.$('#grecap') && /Essai libre du palier 4 : ta progression n’est pas modifiée\./.test(h.$('#grecap').textContent) && T.geoState('pts').p === 2 && J(T.geoState('pts').r) === '[1,0]' && T.geoState('pts').done === 14, h.$('#grecap') && h.$('#grecap').textContent);
-  click(h, '#gagain'); check('essai libre : Rejouer reste au palier 4', cur(h).p === 4 && cur(h).series === false && /1 \/ 6/.test(h.$('#app .atl-series').textContent));
+  check('essai libre : 6 questions (4 réussies : 1,1,0,1,0,1) → récap « Série d’essai libre terminée : 4 sur 6, il en faut 5 ; ta progression n’est pas modifiée. », rien débloqué, t supprimé', !!h.$('#grecap') && /Série d’essai libre terminée : 4 sur 6, il en faut 5 ; ta progression n’est pas modifiée\./.test(h.$('#grecap').textContent) && T.geoState('pts').p === 2 && J(T.geoState('pts').r) === '[1,0]' && T.geoState('pts').done === 14 && T.geoState('pts').t === undefined, h.$('#grecap') && h.$('#grecap').textContent);
+  click(h, '#gagain'); check('essai libre raté : Rejouer reste au palier 4, nouvelle série d\'essai 1 / 6', cur(h).p === 4 && cur(h).series === false && /Essai libre · 1 \/ 6/.test(h.$('#app .atl-series').textContent));
   await h.go('#/geo/pts/1');
   check('rejeu d\'un palier inférieur : chip « Rejeu »', /Rejeu/.test(h.$('#app .atl-series').textContent) && cur(h).p === 1 && cur(h).series === false);
   playQ(h, 'first');
   check('rejeu : série en cours intacte, done +1, message « Rejeu du palier 1 »', J(T.geoState('pts').r) === '[1,0]' && T.geoState('pts').done === 15 && /Rejeu du palier 1 : ta série en cours n’est pas modifiée\./.test(h.$('#gsum').textContent), h.$('#gsum').textContent);
   await h.go('#/geo/pts/2');
   check('palier courant ouvert depuis le hub : c\'est la série (pas un rejeu)', cur(h).series === true && /Question 3 \/ 6/.test(h.$('#app .atl-series').textContent), h.$('#app .atl-series').textContent);
+  /* essai libre (3.44.3) : une série d'essai complète réussie débloque ce palier ; changer de palier d'essai remet t à zéro */
+  h = await mk(base({ activity: { days: [], geo: { pts: { p: 1, r: [1], done: 2 } } } })); T = h.t;
+  await h.go('#/geo/pts/2');
+  for (let i = 0; i < 6; i++) { playQ(h, i === 2 ? 'fail' : 'first'); if (i < 5) { if (i === 3) check('essai libre : 4 questions, t = [1,1,0,1], rien débloqué, « Essai libre du palier 2 : 4 / 6. »', J(T.geoState('pts').t) === J({ p: 2, r: [1, 1, 0, 1] }) && T.geoState('pts').p === 1 && h.$('#gsum').textContent.indexOf('Essai libre du palier 2 : 4 / 6.') >= 0, h.$('#gsum').textContent + J(T.geoState('pts'))); click(h, '#gnext'); } }
+  check('essai libre : série d\'essai réussie (5 sur 6) : palier 2 validé, palier 3 débloqué (récap, état), r [] et t supprimé', !!h.$('#grecap') && /Essai libre réussi : 5 sur 6\. Palier 2 validé ! Palier 3 débloqué\./.test(h.$('#grecap').textContent) && !/n’est pas modifiée/.test(h.$('#grecap').textContent) && J(T.geoState('pts')) === J({ p: 3, r: [], done: 8, mastered: false }) && T.db.activity.geo.pts.t === undefined, h.$('#grecap') && h.$('#grecap').textContent + J(T.geoState('pts')));
+  check('essai libre réussi : bouton « Continuer au palier 3 »', /Continuer au palier 3/.test(h.$('#gagain').textContent));
+  click(h, '#gagain'); check('essai libre réussi : « Continuer » ouvre la série du palier 3, question 1 / 6', cur(h).p === 3 && cur(h).series === true && /Question 1 \/ 6/.test(h.$('#app .atl-series').textContent), h.$('#app .atl-series').textContent);
+  await h.go('#/geo'); check('hub : palier 3 sur 4 après l\'essai libre, le palier 4 reste un essai', /Palier 3 sur 4/.test(h.$('.geo-card[data-fam="pts"] .chip').textContent) && h.$('.geo-card[data-fam="pts"] a[href="#/geo/pts/4"]').classList.contains('free') && !h.$('.geo-card[data-fam="pts"] a[href="#/geo/pts/2"]').classList.contains('free'));
+  await h.go('#/geo/dds/3'); playQ(h, 'first'); await h.go('#/geo/dds/4'); playQ(h, 'fail');
+  check('essai libre : changer de palier d\'essai remet t à zéro avec le nouveau palier', J(T.geoState('dds').t) === J({ p: 4, r: [0] }) && T.geoState('dds').p === 1, J(T.geoState('dds')));
+  await h.go('#/geo/dds/1'); playQ(h, 'first');
+  check('rejeu du palier 1 (palier courant 1 : série) ne touche pas t', J(T.geoState('dds').t) === J({ p: 4, r: [0] }) && J(T.geoState('dds').r) === '[1]', J(T.geoState('dds')));
+  h = await mk(base({ activity: { days: [], geo: { pts: { p: 2, r: [], done: 0 } } } })); T = h.t; await h.go('#/geo/pts/4'); 
+  for (let i = 0; i < 6; i++) { playQ(h, 'first'); if (i < 5) click(h, '#gnext'); }
+  check('essai libre au dernier palier réussi (6 sur 6) : maîtrisé, « Palier 4 validé ! L’atelier est maîtrisé ! »', !!h.$('#grecap') && /Palier 4 validé ! L’atelier est maîtrisé/.test(h.$('#grecap').textContent) && T.geoState('pts').mastered && T.geoState('pts').p === 4 && T.db.activity.geo.pts.m === true && T.geoState('pts').t === undefined, (h.$('#grecap') && h.$('#grecap').textContent) + J(T.geoState('pts')));
+  noErr(h, 'essai libre réussi');
   noErr(h, 'rejeu / essai libre');
 
   /* ---------- quitter : rien n'est compté, écouteur retiré ---------- */

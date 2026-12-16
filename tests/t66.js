@@ -23,12 +23,12 @@ const { make, check, done } = require('./harness');
   /* essai libre : palier au-dessus du palier débloqué */
   { const qs0 = T.questState().qs;
     let r = T.calcFinish('add', 3, true);
-    check('essai libre (p 3 > 1) : ne lève pas, p/r/m inchangés, done +1', r.series === 'continue' && r.p === 1 && J(r.r) === '[]' && J(T.calcState('add')) === J({ p: 1, r: [], done: 1, mastered: false }), J(r) + J(T.calcState('add')));
+    check('essai libre (p 3 > 1) : ne lève pas, p/r/m inchangés, done +1, résultat mémorisé dans t (3.44.3)', r.series === 'continue' && r.p === 1 && J(r.r) === '[]' && J(r.t) === '[1]' && J(T.calcState('add')) === J({ p: 1, r: [], done: 1, mastered: false, t: { p: 3, r: [1] } }), J(r) + J(T.calcState('add')));
     check('essai libre : compte comme un rejeu pour l\'objectif du jour', T.questState().qs === qs0 + 1);
     T.calcFinish('add', 5, false);
-    check('essai libre p 5 raté : toujours p 1, r [], done 2', J(T.calcState('add')) === J({ p: 1, r: [], done: 2, mastered: false }));
+    check('essai libre p 5 raté : toujours p 1, r [], done 2 ; l\'essai change de palier : t repart de zéro au palier 5 (3.44.3)', J(T.calcState('add')) === J({ p: 1, r: [], done: 2, mastered: false, t: { p: 5, r: [0] } }));
     T.calcFinish('add', 1, true); T.calcFinish('add', 4, true);
-    check('essai libre au milieu d\'une série : r intact', J(T.calcState('add').r) === '[1]' && T.calcState('add').done === 4 && T.calcState('add').p === 1);
+    check('essai libre au milieu d\'une série : r intact (t suit l\'essai : palier 4)', J(T.calcState('add').r) === '[1]' && T.calcState('add').done === 4 && T.calcState('add').p === 1 && J(T.calcState('add').t) === J({ p: 4, r: [1] }));
     T.db.activity.calc = {}; }
 
   /* série en cours */

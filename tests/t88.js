@@ -13,7 +13,7 @@ const css = rd('styles.css');
 const rule = sel => { const i = css.indexOf('\n' + sel + ' {'); if (i < 0) return ''; return css.slice(i + 1, css.indexOf('}', i) + 1); };
 
 /* ---------- version 3.44 ---------- */
-check('version 3.44 : core.js ligne 4, sw.js ligne 1, t2 et t68', /^const APP_VERSION = '3\.44\.2'/.test(rd('core.js').split('\n')[3]) && /^const VERSION = '3\.44\.2'/.test(rd('sw.js').split('\n')[0]) && /Version installée : 3\\\.44/.test(rd('tests/t2.js')) && /3\\\.44/.test(rd('tests/t68.js')));
+check('version 3.44 : core.js ligne 4, sw.js ligne 1, t2 et t68', /^const APP_VERSION = '3\.44\.3'/.test(rd('core.js').split('\n')[3]) && /^const VERSION = '3\.44\.3'/.test(rd('sw.js').split('\n')[0]) && /Version installée : 3\\\.44/.test(rd('tests/t2.js')) && /3\\\.44/.test(rd('tests/t68.js')));
 
 /* ---------- CSS : mise en page à 390 px ---------- */
 check('CSS : tableau en grille de colonnes minmax(0, 1fr), contenu rogné par le cadre (pas de défilement horizontal)', /\.vtab \.vrow \{[^}]*grid-template-columns: repeat\(var\(--n\), minmax\(0, 1fr\)\)/.test(css) && /\.vtab \{[^}]*overflow: hidden/.test(css));

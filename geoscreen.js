@@ -70,8 +70,8 @@ function viewGeo() {
   const card = fam => {
     const st = geoState(fam), n = Math.min(st.r.length, GEO_SERIES);
     const pals = [1, 2, 3, 4].map(i => {
-      const valid = i < st.p || (i === GEO_PALIERS && st.mastered), free = i > st.p; // au-dessus du palier débloqué : essai libre (jouable, progression intacte)
-      const lab = 'P' + i + (valid ? ' Maîtrisé ✔' : '') + ', ' + (free ? 'essayer le palier ' + i + ' (pas encore débloqué : essai libre, ta progression n’est pas modifiée) : ' : 'rejouer le palier ' + i + ' : ') + GEO_PAL[fam][i - 1]; // commence par le texte visible (WCAG 2.5.3)
+      const valid = i < st.p || (i === GEO_PALIERS && st.mastered), free = i > st.p; // au-dessus du palier débloqué : essai libre (jouable ; une série d'essai réussie débloque ce palier)
+      const lab = 'P' + i + (valid ? ' Maîtrisé ✔' : '') + ', ' + (free ? 'essayer le palier ' + i + ' (pas encore débloqué : essai libre, réussis ' + GEO_PASS + ' questions sur ' + GEO_SERIES + ' du premier coup pour le débloquer) : ' : 'rejouer le palier ' + i + ' : ') + GEO_PAL[fam][i - 1]; // commence par le texte visible (WCAG 2.5.3)
       return `<li><a class="pl${valid ? ' done' : ''}${i === st.p ? ' now' : ''}${free ? ' free' : ''}" href="#/geo/${fam}/${i}" aria-label="${esc(lab)}">P${i}${valid ? ' <span class="md">Maîtrisé ✔</span>' : ''}</a></li>`;
     }).join('');
     return `<section class="card atelier-op geo-card" data-fam="${fam}" aria-label="${esc(GEO_NAMES[fam])}">
@@ -104,7 +104,7 @@ function geoStart(fam, pinned, carry, focus) {
     tried: new Set(), wrong: new Set(), revealed: false, msg: '', root: null, n: carry.n, good: carry.good };
   const order = mode === 'choose' ? (window.REVIZIO_NOSHUFFLE ? q.choices.slice() : shuffle(q.choices)) : [];
   const objIds = (q.fig.angles ? q.fig.angles[0].rays : q.fig.objs).map(o => o.id).sort(figCmp); // bis : les objets sont les demi-droites de l'angle
-  const chip = series ? 'Question ' + (st0.r.length + 1) + ' / ' + GEO_SERIES : (free ? 'Essai libre' : 'Rejeu') + ' · ' + (carry.n + 1) + ' / ' + GEO_SERIES;
+  const chip = series ? 'Question ' + (st0.r.length + 1) + ' / ' + GEO_SERIES : free ? 'Essai libre · ' + ((st0.t && st0.t.p === p ? st0.t.r.length : 0) + 1) + ' / ' + GEO_SERIES : 'Rejeu · ' + (carry.n + 1) + ' / ' + GEO_SERIES;
   const key = (k, txt, extra) => `<button type="button" class="key gkey${extra ? ' ' + extra : ''}" data-k="${k}"${k === 'minus' ? ' aria-label="Signe moins"' : k === 'back' ? ' aria-label="Effacer"' : ''}>${txt}</button>`;
   const fldNum = () => `<button type="button" class="gfld gnum-fld" data-f="n" aria-label="Mesure en degrés, vide"><span class="v"></span><span class="sfx" aria-hidden="true">°</span></button>`;
   const fld = (f, lab, name) => `<button type="button" class="gfld" data-f="${f}" aria-pressed="false" aria-label="${esc(name)}"><span class="lab" aria-hidden="true">${lab}</span><span class="v"></span></button>`;
@@ -184,9 +184,11 @@ function geoStart(fam, pinned, carry, focus) {
     let fin;
     try { fin = geoFinish(fam, p, firstOk); } catch (e) { toast('Cette question ne peut plus être enregistrée.'); location.hash = '#/geo'; return; }
     const after = geoState(fam), good = before.r.reduce((a, b) => a + b, 0) + (firstOk ? 1 : 0), n = inst.n + 1, localGood = inst.good + (firstOk ? 1 : 0);
-    const recap = isSeries ? fin.series !== 'continue' : n >= GEO_SERIES;
     const mastered = fin.series === 'mastered';
-    let note = isSeries ? 'Série : ' + fin.r.length + ' / ' + GEO_SERIES : isFree ? 'Essai libre du palier ' + p + ' : ta progression n’est pas modifiée.' : 'Rejeu du palier ' + p + ' : ta série en cours n’est pas modifiée.';
+    const tried = isFree && !isSeries; // essai libre : sa série (t, mémorisée) se termine comme une série ; un rejeu se termine après GEO_SERIES questions locales
+    const recap = isSeries || tried ? fin.series !== 'continue' : n >= GEO_SERIES;
+    const trialGood = (before.t && before.t.p === p ? before.t.r.reduce((a, b) => a + b, 0) : 0) + (firstOk ? 1 : 0); // réussies du premier coup dans la série d'essai libre
+    let note = isSeries ? 'Série : ' + fin.r.length + ' / ' + GEO_SERIES : isFree ? 'Essai libre du palier ' + p + ' : ' + fin.t.length + ' / ' + GEO_SERIES + '.' : 'Rejeu du palier ' + p + ' : ta série en cours n’est pas modifiée.';
     let title = '';
     if (recap) {
       if (isSeries) {
@@ -195,7 +197,12 @@ function geoStart(fam, pinned, carry, focus) {
           : fin.series === 'passed' ? 'Série réussie : ' + good + ' sur ' + GEO_SERIES + ' (palier ' + GEO_PALIERS + ' déjà maîtrisé).'
           : 'Série terminée : ' + good + ' sur ' + GEO_SERIES + ' (il en faut ' + GEO_PASS + ' pour passer). On recommence ce palier.';
         note = '';
-      } else title = (isFree ? 'Essai libre terminé' : 'Rejeu terminé') + ' : ' + localGood + ' sur ' + GEO_SERIES + ' réussies du premier coup.';
+      } else if (tried) {
+        title = mastered ? 'Essai libre réussi : ' + trialGood + ' sur ' + GEO_SERIES + '. Palier ' + p + ' validé ! L’atelier est maîtrisé ! Maîtrisé ✔'
+          : fin.series === 'passed' ? 'Essai libre réussi : ' + trialGood + ' sur ' + GEO_SERIES + '. Palier ' + p + ' validé ! Palier ' + after.p + ' débloqué.'
+          : 'Série d’essai libre terminée : ' + trialGood + ' sur ' + GEO_SERIES + ', il en faut ' + GEO_PASS + ' ; ta progression n’est pas modifiée.';
+        note = '';
+      } else title = 'Rejeu terminé : ' + localGood + ' sur ' + GEO_SERIES + ' réussies du premier coup.';
     }
     const second = !firstOk && !inst.revealed; // bonne réponse au 2e essai (le second échec a fixé `revealed` avant d'appeler end)
     const verdict = firstOk ? 'Bien joué !' : second ? 'Juste, mais au deuxième essai' : 'Pas cette fois';
@@ -204,14 +211,14 @@ function geoStart(fam, pinned, carry, focus) {
     sum.id = recap ? 'grecap' : 'gsum'; sum.className = 'card csum'; sum.setAttribute('role', 'region'); sum.setAttribute('aria-label', recap ? 'Récapitulatif' : 'Résultat de la question'); sum.dataset.result = firstOk ? 'ok' : 'ko'; sum.tabIndex = -1;
     sum.innerHTML = `<div class="csum-head"><span aria-hidden="true">${mascot(firstOk ? 'fete' : 'content', 64, { decorative: true })}</span><div><h2>${esc(verdict)}</h2><p id="gmsg" class="muted">${esc(line)}</p></div></div>
       ${firstOk ? `<p><span class="chip">+${XP_GAIN.quizOk} XP</span></p>` : `<p class="gexp"><b>À retenir :</b> ${esc(q.explain)}</p>`}
-      ${recap ? `<p class="series"><b>${esc(title)}</b></p>${isSeries ? '' : `<p class="series">${esc(note)}</p>`}` : `<p class="series"><b>${esc(note)}</b></p>`}
-      <div class="row">${recap ? `<button type="button" class="btn gbtn" id="gagain">${isSeries && fin.series === 'passed' && after.p > p ? 'Continuer au palier ' + after.p : 'Rejouer'}</button><a class="btn ghost gbtn" href="#/geo">Retour à l’Atelier</a>` : '<button type="button" class="btn gbtn" id="gnext">Question suivante</button><a class="btn ghost gbtn" href="#/geo">Retour à l’Atelier</a>'}</div>`;
+      ${recap ? `<p class="series"><b>${esc(title)}</b></p>${isSeries || tried ? '' : `<p class="series">${esc(note)}</p>`}` : `<p class="series"><b>${esc(note)}</b></p>`}
+      <div class="row">${recap ? `<button type="button" class="btn gbtn" id="gagain">${(isSeries || tried) && fin.series === 'passed' && after.p > p ? 'Continuer au palier ' + after.p : 'Rejouer'}</button><a class="btn ghost gbtn" href="#/geo">Retour à l’Atelier</a>` : '<button type="button" class="btn gbtn" id="gnext">Question suivante</button><a class="btn ghost gbtn" href="#/geo">Retour à l’Atelier</a>'}</div>`;
     inst.cursor = null; inst.msg = ''; sync();
     const pad = $('#gpadwrap'); if (pad) pad.replaceWith(sum);
     const quit = $('.quit'); if (quit) quit.hidden = true;
-    inst.carry = { n: recap ? 0 : n, good: recap ? 0 : localGood }; inst.isSeries = isSeries;
+    inst.carry = { n: recap ? 0 : n, good: recap ? 0 : localGood }; inst.isSeries = isSeries || (tried && (fin.series === 'passed' || fin.series === 'mastered')); // « Rejouer » après un essai libre réussi : palier courant (le palier d'essai est débloqué)
     if (firstOk) sfx('good');
-    if (recap && fin.series !== 'failed' && isSeries) confetti(inst.root);
+    if (recap && fin.series !== 'failed' && (isSeries || tried)) confetti(inst.root);
     const lv = $('#glive'); if (lv) lv.textContent = verdict + '. ' + line + (firstOk ? '' : ' ' + q.explain); // zone live permanente : annonce fiable du résultat
     if (sum.focus) sum.focus({ preventScroll: true });
     const fw = $('#gfigwrap'); /* solution dessinée : on montre la figure (le résultat est juste dessous) ; sinon le résultat suffit */

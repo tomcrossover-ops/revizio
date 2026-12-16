@@ -78,12 +78,14 @@ const { make, check, done } = require('./harness');
   play(T, 'dds', [P, P, P, P, P, P]); T.geoFinish('dds', 2, true); T.geoFinish('dds', 2, false); // p 2, r [1,0], done 8
   { const b = T.geoState('dds'), qsB = T.questState().qs, xpB = T.db.activity.xp;
     r = T.geoFinish('dds', 4, true); const aft = T.geoState('dds');
-    check('essai libre (p 4 au-dessus de p 2) : pas de RangeError, series continue, p/r/m intacts', r.series === 'continue' && r.p === 2 && J(r.r) === '[1,0]' && aft.p === 2 && J(aft.r) === '[1,0]' && !aft.mastered && T.db.activity.geo.dds.m === undefined, J(r) + J(aft));
+    check('essai libre (p 4 au-dessus de p 2) : pas de RangeError, series continue, p/r/m intacts, résultat mémorisé dans t (3.44.3)', r.series === 'continue' && r.p === 2 && J(r.r) === '[1,0]' && J(r.t) === '[1]' && J(aft.t) === J({ p: 4, r: [1] }) && aft.p === 2 && J(aft.r) === '[1,0]' && !aft.mastered && T.db.activity.geo.dds.m === undefined, J(r) + J(aft));
     check('essai libre : done +1, objectif du jour +1, XP si juste', aft.done === b.done + 1 && T.questState().qs === qsB + 1 && T.db.activity.xp >= xpB + T.XP_GAIN.quizOk);
     T.geoFinish('dds', 3, false);
-    check('essai libre raté : rien d\'autre que done +1', J(T.geoState('dds').r) === '[1,0]' && T.geoState('dds').p === 2 && T.geoState('dds').done === b.done + 2);
-    for (let i = 0; i < 12; i++) T.geoFinish('dds', 4, true);
-    check('essai libre répété : jamais de passage de palier ni de maîtrise, série intacte', T.geoState('dds').p === 2 && !T.geoState('dds').mastered && J(T.geoState('dds').r) === '[1,0]');
+    check('essai libre raté : r et p intacts, done +1 ; t repart de zéro au nouveau palier d\'essai (3.44.3)', J(T.geoState('dds').r) === '[1,0]' && T.geoState('dds').p === 2 && T.geoState('dds').done === b.done + 2 && J(T.geoState('dds').t) === J({ p: 3, r: [0] }));
+    for (let i = 0; i < 5; i++) T.geoFinish('dds', 4, true); // changement de palier d'essai : t repart au palier 4 (5 réussies d'affilée, la série d'essai de 6 n'est pas finie)
+    check('essai libre : 5 réussies sur 6, série d\'essai en cours : rien de débloqué', T.geoState('dds').p === 2 && !T.geoState('dds').mastered && J(T.geoState('dds').r) === '[1,0]' && J(T.geoState('dds').t) === J({ p: 4, r: [1, 1, 1, 1, 1] }));
+    r = T.geoFinish('dds', 4, true);
+    check('essai libre : série d\'essai de 6 réussie au dernier palier : \'mastered\', palier 4 maîtrisé, r [] et t supprimé (3.44.3)', r.series === 'mastered' && T.geoState('dds').p === 4 && T.geoState('dds').mastered && J(T.geoState('dds').r) === '[]' && T.geoState('dds').t === undefined && T.db.activity.geo.dds.m === true, J(r) + J(T.db.activity.geo.dds));
     T.db.activity.geo.dds = { p: 4, r: [], done: 30, m: true }; T.geoFinish('dds', 4, false); T.geoFinish('dds', 1, true);
     check('déjà maîtrisé : rejeu/essai n\'enlèvent pas m', T.geoState('dds').mastered && T.db.activity.geo.dds.m === true); }
 
