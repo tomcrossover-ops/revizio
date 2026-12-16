@@ -77,7 +77,7 @@ function suite(api, N) {
   ok('CONV_LIVEP = 3', CONV_LIVEP === LIVE, CONV_LIVEP);
   ok('CONV_MSG : tous les codes nommés, textes non vides', CODES.every(c => typeof CONV_MSG[c] === 'string' && CONV_MSG[c].length > 15), Object.keys(CONV_MSG).join());
   ok('CONV_MSG : aucun chiffre, aucun nombre en lettres, aucun nom d’unité', Object.values(CONV_MSG).every(m => !/\d/.test(m) && !NUMW.test(m) && !/\b(km|hm|dam|dm|cm|mm|kg|hg|dag|dg|cg|mg|daL|hL|dL|cL|mL)\b/.test(m)), JSON.stringify(Object.values(CONV_MSG).filter(m => /\d/.test(m) || NUMW.test(m))));
-  ok('CONV_MSG : seul le message de virgule parle de virgule', Object.entries(CONV_MSG).every(([k, m]) => k === 'comma' ? /virgule/.test(m) : !/virgule/.test(m)), '');
+  ok('CONV_MSG : seuls les messages de virgule et de zéro final parlent de virgule', Object.entries(CONV_MSG).every(([k, m]) => k === 'comma' || k === 'trailing-zero' ? /virgule/.test(m) : !/virgule/.test(m)), '');
   ok('CONV_MSG : codes distincts, textes distincts', new Set(Object.values(CONV_MSG)).size === Object.keys(CONV_MSG).length, '');
 
   /* ---------- erreurs de domaine ---------- */
@@ -95,7 +95,7 @@ function suite(api, N) {
     'virgule finale': withEx(e => { e.from.value = '4,'; }), 'point décimal': withEx(e => { e.from.value = '4.5'; }), 'valeur nombre': withEx(e => { e.from.value = 450; }), 'valeur vide': withEx(e => { e.from.value = ''; }),
     'chiffres à gauche du tableau': withEx(e => { e.from.unit = 'km'; e.to.unit = 'm'; e.from.value = '99'; }),
     'décimales à droite du tableau': withEx(e => { e.from.unit = 'mm'; e.to.unit = 'm'; e.from.value = '2,5'; }),
-    'pad absent': withEx(e => { delete e.pad; }), 'pad gauche 2': withEx(e => { e.pad.left = 2; }), 'pad droite 3': withEx(e => { e.pad.right = 3; }), 'pad négatif': withEx(e => { e.pad.left = -1; }),
+    'pad absent': withEx(e => { delete e.pad; }), 'pad gauche 4': withEx(e => { e.pad.left = 4; }), 'pad droite 3': withEx(e => { e.pad.right = 3; }), 'pad négatif': withEx(e => { e.pad.left = -1; }),
     'pad décimal': withEx(e => { e.pad.right = 0.5; }), 'pad chaîne': withEx(e => { e.pad.right = '1'; }), 'pad nul': withEx(e => { e.pad = null; }),
     'objet unité': withEx(e => { e.from.unit = { toString: () => 'cm' }; })
   };
@@ -119,7 +119,7 @@ function suite(api, N) {
   const bump = (p, k) => { stat.p[p][k] = (stat.p[p][k] || 0) + 1; };
   function verifyEx(ex, p, tag) {
     const w = tag + ' P' + p + ' ' + JSON.stringify(ex);
-    const shape = !!ex && typeof ex === 'object' && ex.p === p && FAMS.includes(ex.family) && !!ex.from && !!ex.to && typeof ex.from.value === 'string' && typeof ex.from.unit === 'string' && typeof ex.to.unit === 'string' && Number.isInteger(ex.digits) && Number.isInteger(ex.cols) && !!ex.pad && Number.isInteger(ex.pad.left) && ex.pad.left >= 0 && ex.pad.left <= 1 && Number.isInteger(ex.pad.right) && ex.pad.right >= 0 && ex.pad.right <= 2;
+    const shape = !!ex && typeof ex === 'object' && ex.p === p && FAMS.includes(ex.family) && !!ex.from && !!ex.to && typeof ex.from.value === 'string' && typeof ex.from.unit === 'string' && typeof ex.to.unit === 'string' && Number.isInteger(ex.digits) && Number.isInteger(ex.cols) && !!ex.pad && Number.isInteger(ex.pad.left) && ex.pad.left >= 0 && ex.pad.left <= 3 && Number.isInteger(ex.pad.right) && ex.pad.right >= 0 && ex.pad.right <= 2;
     ok('forme { p, family, from:{value,unit}, to:{unit}, digits, cols }', shape, w); if (!shape) return null;
     ok('aucune clé superflue (ni réponse, ni résultat dans la question)', Object.keys(ex).sort().join() === 'cols,digits,family,from,p,pad,to' && Object.keys(ex.from).sort().join() === 'unit,value' && Object.keys(ex.to).join() === 'unit' && Object.keys(ex.pad).sort().join() === 'left,right', w);
     const U = UN[ex.family], rf = U.indexOf(ex.from.unit), rt = U.indexOf(ex.to.unit);
@@ -130,7 +130,7 @@ function suite(api, N) {
     ok('le nombre de départ tient dans le tableau (une colonne par chiffre)', ref.left >= 0 && ref.right <= ref.last, w);
     ok('digits et cols exacts', ex.digits === digitsOf(ex.from.value).length && ex.cols === ref.cols, w + ' cols=' + ref.cols);
     ok('placement de 7 colonnes au plus, tableau affiché de 8 colonnes au plus', ref.baseCols <= 7 && ref.cols <= 8 && ref.cols >= ref.baseCols, w);
-    ok('colonnes supplémentaires : au plus 1 à gauche et 2 à droite, seulement si elles existent (famille), 8 colonnes au plus', ref.eL <= 1 && ref.eR <= 2 && ref.lo >= 0 && ref.hi <= ref.last && (ref.cols === 8 || (ref.eL === Math.min(ex.pad.left, ref.blo) && ref.eR === Math.min(ex.pad.right, ref.last - ref.bhi))), w + JSON.stringify([ref.eL, ref.eR, ex.pad]));
+    ok('colonnes supplémentaires : au plus 3 à gauche et 2 à droite, seulement si elles existent (famille), 8 colonnes au plus', ref.eL <= 3 && ref.eR <= 2 && ref.lo >= 0 && ref.hi <= ref.last && (ref.cols === 8 || (ref.eL === Math.min(ex.pad.left, ref.blo) && ref.eR === Math.min(ex.pad.right, ref.last - ref.bhi))), w + JSON.stringify([ref.eL, ref.eR, ex.pad]));
     ok('résultat de 5 chiffres au plus', D.length <= 5, w);
     ok('résultat canonique', CANON.test(R), R);
     const dec = F.length > 0, up = !down, resDec = R.includes(',');
@@ -339,6 +339,26 @@ function suite(api, N) {
   }
   const wantSeen = ['start:start-unit', 'start:shift-column', 'start:generic', 'place:zero-forgot', 'place:shift-column', 'place:wrong-digit', 'place:generic', 'read:reversed-direction', 'read:wrong-digit', 'read:zero-forgot', 'read:generic', 'frontier:comma', 'frontier:unit-confused', 'frontier:reversed-direction'];
   ok('tous les codes de diagnostic sont atteints sur l’échantillon', wantSeen.every(k => hit[k]), wantSeen.filter(k => !hit[k]).join());
+
+  /* ---- B1 : les zéros inutiles à la fin, après la virgule, ne font pas rater une lecture fidèle du tableau ---- */
+  { const mkx = (family, value, from, to) => { for (let l = 0; l <= 3; l++) for (let r = 0; r <= 2; r++) for (let c = 1; c <= 8; c++) { const ex = { p: 1, family, from: { value, unit: from }, to: { unit: to }, digits: value.replace(',', '').length, cols: c, pad: { left: l, right: r } }; try { solveConv(ex); return ex; } catch (e) { /* essai suivant */ } } return null; };
+    const cases = [['length', '700', 'mm', 'dm', '7'], ['length', '30', 'cm', 'dm', '3'], ['length', '5000', 'm', 'km', '5'], ['mass', '600', 'g', 'hg', '6'], ['mass', '9000', 'g', 'kg', '9'], ['capacity', '800', 'cL', 'dL', '80'], ['capacity', '2000', 'mL', 'L', '2'], ['length', '45', 'dm', 'dam', '0,45'], ['mass', '7500', 'g', 'kg', '7,5']];
+    for (const [fam, v, f, t, res] of cases) {
+      const ex = mkx(fam, v, f, t), tag = v + ' ' + f + ' → ' + t; if (!ex) { ok('B1 : énoncé constructible ' + tag, false, ''); continue; }
+      const G = solveConv(ex), r = createConvRun(ex); r.typeStart(Number(G.start.expected)); G.place.forEach(c => r.type(c.expected));
+      const digits = G.read.map(c => c.expected);
+      let fr = null; if (r.active() && r.active().kind === 'frontier') fr = r.typeFrontier(Number(G.frontier.expected));
+      digits.forEach(d => r.type(d));
+      const z1 = r.type('0'), z2 = r.type('0'), act = r.active();
+      ok('B1 ' + tag + ' : un 0 inutile à la fin est refusé (code dédié), sans être compté', z1.status === 'refused' && z1.code === 'trailing-zero' && z2.status === 'refused' && z2.code === 'trailing-zero' && !!z1.msg && r.result().errors.length === 0, JSON.stringify([z1, r.result()]));
+      ok('B1 ' + tag + ' : la case active reste la même (rien n’est consommé)', !!act && act.kind === 'read' && act.id === 'r' + digits.length, JSON.stringify(act));
+      r.finish(); ok('B1 ' + tag + ' : Terminé après le refus : exercice réussi', r.done() && r.result().ok === true && r.answer() === res, JSON.stringify([r.result(), r.answer()]));
+      const r2 = createConvRun(ex); r2.typeStart(Number(G.start.expected)); G.place.forEach(c => r2.type(c.expected)); r2.typeFrontier(Number(G.frontier.expected)); digits.forEach(d => r2.type(d));
+      const nz = r2.type('5'); ok('B1 ' + tag + ' : un chiffre non nul en trop reste compté (too-many)', nz.status === 'refused' && nz.code === 'too-many' && r2.result().errors.length === 1, JSON.stringify(nz));
+    }
+    ok('B1 : le message du refus explique la règle sans chiffre ni nom de nombre', /virgule/.test(CONV_MSG['trailing-zero'] || '') && /[ée]cri/.test(CONV_MSG['trailing-zero'] || '') && !/\d/.test(CONV_MSG['trailing-zero'] || ''), CONV_MSG['trailing-zero']);
+  }
+
   return { fails, seen };
 }
 
@@ -346,11 +366,11 @@ function suite(api, N) {
 function probe(api, n) {
   const res = { bad: [], worst: 0, codes: {}, info: [] };
   for (let p = 1; p <= 3; p++) {
-    const rng = lcg(1000 + p); let sumGuess = 0, rightEnd = 0, labelled = 0, sumStart = 0, worstStart = 0; const hStart = {}; const hAfter = {}, hRight = {};
+    const rng = lcg(1000 + p); let sumGuess = 0, rightEnd = 0, labelled = 0, sumStart = 0, worstStart = 0; const hStart = {}, hStartR = {}; const hAfter = {}, hRight = {};
     for (let i = 0; i < n; i++) {
       const ex = api.genConv(p, rng), ref = refOf(ex), g = api.solveConv(ex), bump = k => { res.codes[k] = (res.codes[k] || 0) + 1; };
       res.worst = Math.max(res.worst, 1 / g.frontier.slots); sumGuess += 1 / g.frontier.slots; if (g.frontier.after === g.frontier.slots - 1) rightEnd++; hAfter[g.frontier.after] = (hAfter[g.frontier.after] || 0) + 1; hRight[g.frontier.slots - 1 - g.frontier.after] = (hRight[g.frontier.slots - 1 - g.frontier.after] || 0) + 1;
-      worstStart = Math.max(worstStart, 1 / g.start.slots); sumStart += 1 / g.start.slots; hStart[g.start.expected] = (hStart[g.start.expected] || 0) + 1;
+      worstStart = Math.max(worstStart, 1 / g.start.slots); sumStart += 1 / g.start.slots; hStart[g.start.expected] = (hStart[g.start.expected] || 0) + 1; { const r = g.start.slots - 1 - Number(g.start.expected); hStartR[r] = (hStartR[r] || 0) + 1; }
       for (let f = 0; f < g.start.slots; f++) if (String(f) !== g.start.expected) { const lab = labelOf(g.start.alt, String(f)); bump('start:' + lab); if (lab !== refStartCode(ref, f) && res.bad.length < 5) res.bad.push('start P' + p + ' ' + JSON.stringify(ex) + ' f=' + f + ' ' + lab); }
       const chk = (kind, cell, want, t) => { const lab = labelOf(cell.alt, t); labelled++; bump(kind + ':' + lab); if (lab !== want && res.bad.length < 5) res.bad.push(kind + ' P' + p + ' ' + JSON.stringify(ex) + ' t=' + t + ' ' + lab + ' ≠ ' + want); };
       g.place.forEach((c, k) => { for (const t of [...'0123456789']) if (t !== c.expected) chk('place', c, refPlaceCode(ref, k, t), t); });
@@ -362,7 +382,8 @@ function probe(api, n) {
     res.info.push('P' + p + ' : index de la bonne frontière ' + fmt(hAfter) + ' | distance au bord droit ' + fmt(hRight));
     res['spread' + p] = { shareAfter: share(hAfter), shareRight: share(hRight), rightEnd: rightEnd / n, nAfter: Object.keys(hAfter).length, nRight: Object.keys(hRight).length };
     res.info.push('P' + p + ' : hasard moyen sur la colonne du premier chiffre ' + (100 * sumStart / n).toFixed(1) + ' %, pire cas ' + (100 * worstStart).toFixed(1) + ' %');
-    res['worstStartP' + p] = worstStart;
+    res['worstStartP' + p] = worstStart; res['posStartP' + p] = share(hStart); res['posStartRP' + p] = share(hStartR);
+    res.info.push('P' + p + ' : meilleure position constante pour la colonne du premier chiffre : depuis la gauche ' + (100 * share(hStart)).toFixed(1) + ' % (' + fmt(hStart) + '), depuis la droite ' + (100 * share(hStartR)).toFixed(1) + ' %');
     res['worstP' + p] = res.worst; res.worst = 0;
   }
   return res;
@@ -393,6 +414,7 @@ function probe(api, n) {
   const t0 = Date.now(), pr = probe(T, 20000);
   pr.info.forEach(l => console.log('INFO ' + l + ' (' + ((Date.now() - t0) / 1000).toFixed(1) + ' s)'));
   check('frontière : au hasard, jamais plus d’une chance sur trois (20 000 questions par palier)', pr.worstP1 <= 1 / 3 && pr.worstP2 <= 1 / 3 && pr.worstP3 <= 1 / 3, pr.worstP1 + ' ' + pr.worstP2 + ' ' + pr.worstP3);
+  check('colonne du premier chiffre : aucune position constante (depuis la gauche ou depuis la droite) ne gagne plus de 40 % du temps (20 000 questions par palier)', [1, 2, 3].every(p => pr['posStartP' + p] <= 0.40 && pr['posStartRP' + p] <= 0.40), [1, 2, 3].map(p => pr['posStartP' + p].toFixed(3) + '/' + pr['posStartRP' + p].toFixed(3)).join(' '));
   check('colonne du premier chiffre : au hasard, jamais plus d’une chance sur trois (20 000 questions par palier)', [1, 2, 3].every(p => pr['worstStartP' + p] <= 1 / 3), [1, 2, 3].map(p => pr['worstStartP' + p]).join(' '));
   check('diagnostics : 0 étiquette incohérente sur 20 000 questions par palier (place, lecture, frontière)', pr.bad.length === 0, pr.bad.join(' | '));
   for (const p of [1, 2, 3]) { const sp = pr['spread' + p]; check('P' + p + ' : la bonne frontière n’est ni constante, ni presque toujours la plus à droite (index et distance au bord variés)', sp.rightEnd <= 0.5 && sp.shareAfter <= 0.6 && sp.nRight >= 3 && sp.nAfter >= 4, JSON.stringify(sp)); }
@@ -417,6 +439,7 @@ function probe(api, n) {
   ['tableau : largeur non bornée', 'bhi - blo + 1 + eL + eR > CONV_MAXWIN', 'bhi - blo + 1 + eL + eR > 99'],
   ['tableau : extras retirés à gauche d’abord', 'if (eR > 0) eR--; else eL--;', 'if (eL > 0) eL--; else eR--;'],
   ['génération : colonnes à gauche toujours ajoutées', 'left: convInt(rng, 0, CONV_PAD.left)', 'left: CONV_PAD.left'],
+  ['génération : colonne de gauche non écartée (position devinable)', 'if (at === 0 && convInt(rng, 0, 99) < 50) return null;', ''],
   ['génération : colonnes à droite toujours ajoutées', 'right: convInt(rng, 0, CONV_PAD.right)', 'right: CONV_PAD.right'],
   ['frontière : seulement les frontières intérieures (moins de 3 choix)', 'const slots = cols.length + 1,', 'const slots = cols.length,'],
   ['frontière : une frontière de trop', 'const slots = cols.length + 1,', 'const slots = cols.length + 2,'],
@@ -446,7 +469,9 @@ function probe(api, n) {
   ['révélation : la valeur montrée est celle tapée', "mark(c, 'revealed', c.expected)", "mark(c, 'revealed', typed)"],
   ['lecture : fin automatique après le dernier chiffre', '() => { k++; }', "() => { k++; if (k >= n) phase = 'done'; }"],
   ['« Terminé » accepté alors qu’il manque des chiffres', "if (k < n) return refuse('too-few');", ''],
-  ['chiffre en trop ignoré au lieu d’être refusé', "if (k >= n) return refuse('too-many');", "if (k >= n) return { status: 'ignored' };"],
+  ['chiffre en trop ignoré au lieu d’être refusé', ": refuse('too-many'); // un 0 tapé", ": { status: 'ignored' }; // un 0 tapé"],
+  ['zéro inutile compté comme erreur (too-many)', "digit === '0' ? { status: 'refused', code: 'trailing-zero', msg: CONV_MSG['trailing-zero'] } : refuse", "refuse"],
+  ['zéro inutile : refus qui consomme un essai', "{ status: 'refused', code: 'trailing-zero', msg", "{ status: 'refused', code: (flag('finish', 'trailing-zero'), 'trailing-zero'), msg"],
   ['refus de « Terminé » non enregistré', "const refuse = code => { flag('finish', code); return", 'const refuse = code => { return'],
   ['côté de la virgule : bascule un chiffre trop tard', "Number(c.id.slice(1)) < grid.intLen ? 'left' : 'right' }", "Number(c.id.slice(1)) <= grid.intLen ? 'left' : 'right' }"],
   ['chiffres entiers du résultat décimal mal comptés', "res.includes(',') ? res.indexOf(',') : res.length", 'res.length'],

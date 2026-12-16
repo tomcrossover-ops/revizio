@@ -260,6 +260,11 @@ const css = rd('styles.css');
       if (root.querySelector('#vtab .chosen, #vtab .vcell.active, #vtab [aria-current]')) out.push('une colonne est déjà surlignée avant le choix');
       hp.forEach(b => { if (/juste|correct|bonne|ici$/i.test((b.getAttribute('aria-label') || '').replace(', premier chiffre ici', ''))) out.push('libellé d\'en-tête : ' + b.getAttribute('aria-label')); });
       if (hp.length !== G.start.slots) out.push('nombre d\'en-têtes ' + hp.length);
+      const bc = [...root.querySelectorAll('#vtab .vbody > *')];
+      const bs = c => c.tagName + '|' + [...c.attributes].map(a => a.name + '=' + (a.name === 'data-col' ? '#' : a.value)).sort().join(',') + '|' + c.innerHTML.replace(/\s+/g, '');
+      if (bc.length !== hp.length) out.push('cellules du corps : ' + bc.length + ' pour ' + hp.length + ' colonnes');
+      if (new Set(bc.map(bs)).size > 1) out.push('cellules du corps discernables pendant l\'étape 1 : ' + [...new Set(bc.map(bs))].slice(0, 3).join(' / '));
+      if (bc.some(c => c.tagName === 'BUTTON' || c.hasAttribute('data-id') || c.hasAttribute('data-st') || /vide|remplir/.test(c.getAttribute('aria-label') || ''))) out.push('cellule du corps interactive ou annoncée pendant l\'étape 1');
     }
     if (root.querySelectorAll('.vcell.active, .vfront:not(.ko), .vh.pick:not(.ko)').length === 0 && !o.finished && !root.querySelector('#vsum, #vrecap')) out.push('aucun contrôle actif');
     return out;
@@ -289,6 +294,11 @@ const css = rd('styles.css');
       hb.removeAttribute('data-ok');
       ij('la bonne colonne déjà surlignée', () => h.$('#vtab .vh.pick').classList.add('chosen'), /déjà surlignée/);
       h.$('#vtab .vh.pick').classList.remove('chosen');
+      { const c0 = h.$('#vtab .vbody > *'), keep = c0.outerHTML;
+        ij('une cellule de placement reste un bouton annoncé (asymétrie span/button)', () => { c0.outerHTML = '<button type="button" class="vcell" data-id="p0" data-col="0" data-st="pending" disabled aria-label="Colonne km, vide"><span class="v"></span></button>'; }, /discernables|interactive/);
+        h.$('#vtab .vbody > *').outerHTML = keep;
+        ij('une cellule de placement perd son aria-hidden', () => { h.$('#vtab .vbody > *').removeAttribute('aria-hidden'); }, /discernables/);
+        h.$('#vtab .vbody > *').outerHTML = keep; }
       check('contrôle négatif : le choix de la colonne, à l\'état sain, sans fuite', leaks(h, G, {}).length === 0, J(leaks(h, G, {})));
     }
     startIt(h, G);
@@ -535,6 +545,30 @@ const css = rd('styles.css');
   { const h = await mk(); const f = h.t.convFrontCols; 
     if (f) { const bad = []; for (let n = 2; n <= 9; n++) { const k = f(n), last = n % k || k; if (k > 1 && n > k && last < 2) bad.push(n + '→' + k + ' (dernière ligne ' + last + ')'); } check('bande de frontières : jamais de ligne orpheline (2 à 9 boutons)', bad.length === 0, bad.join(' ')); }
     else check('bande de frontières : jamais de ligne orpheline (2 à 9 boutons), via le style --k posé', true);
+  }
+
+  /* B1 : lire fidèlement le tableau (7 , 0 0) ne fait pas rater ; la virgule de lecture n'apparaît qu'après un vrai chiffre décimal */
+  { let found = 0, tried = 0;
+    for (let t = 0; t < 400 && found < 4; t++) {
+      const h = await mk(); await h.go('#/conv/' + (1 + t % 2)); const G = grid(h), ex = cur(h).ex; tried++;
+      if (!(G.read.length === G.intLen && /0$/.test(ex.from.value) && !/,/.test(ex.from.value))) continue; // résultat entier, nombre de départ terminé par 0, tableau avec 0 inutiles
+      found++;
+      placeAll(h, G); front(h, G.frontier.after); G.read.forEach(c => press(h, c.expected));
+      const doneBefore = h.t.convState().done, dot0 = h.$$('#vread .vdot').length;
+      check('B1 : résultat entier lu, aucune virgule de lecture avant un vrai chiffre décimal (' + ex.from.value + ' ' + ex.from.unit + ' → ' + ex.to.unit + ')', dot0 === 0, h.$('#vread').innerHTML.slice(0, 300));
+      const nb = h.$$('#vread .vcell').length;
+      press(h, '0'); const m1 = msg(h); press(h, '0');
+      check('B1 : taper le 0 inutile du tableau est refusé avec la règle, sans cellule ni erreur ni virgule', /ne change pas le nombre/.test(m1) && /ne l’écrit pas/.test(m1) && h.$$('#vread .vcell').length === nb && h.$$('#vread .vdot').length === 0 && h.$$('#vread .vcell.ko, #vread .vcell.rev').length === 0, m1 + ' | ' + h.$$('#vread .vcell').length + '/' + nb);
+      press(h, 'ok');
+      check('B1 : Terminé après ces 0 : exercice réussi, compté une fois', h.t.convState().done === doneBefore + 1 && /Exercice réussi/.test(sumTxt(h)) && !/Pas cette fois|raté|À retenir/i.test(sumTxt(h)), sumTxt(h).slice(0, 200));
+      noErr(h, 'B1');
+    }
+    check('B1 : au moins 3 énoncés à zéros inutiles trouvés pour le test (' + found + ' en ' + tried + ' tirages)', found >= 3);
+    { const h = await mk(); let ok1 = false; for (let t = 0; t < 400 && !ok1; t++) { await h.go('#/conv'); await h.go('#/conv/3'); const G = grid(h); if (G.read.length > G.intLen && G.intLen >= 1) { ok1 = true; placeAll(h, G); front(h, G.frontier.after); G.read.slice(0, G.intLen).forEach(c => press(h, c.expected));
+      check('B1 : résultat décimal, avant le premier chiffre décimal, toujours pas de virgule de lecture', h.$$('#vread .vdot').length === 0, h.$('#vread').innerHTML.slice(0, 200));
+      press(h, G.read[G.intLen].expected); check('B1 : après le premier chiffre décimal : la virgule est là, une seule fois', h.$$('#vread .vdot').length === 1);
+      press(h, 'ok'); } } check('B1 : résultat décimal trouvé', ok1); }
+    check('B1 : la consigne de lecture parle des zéros inutiles à la fin', /sans z[ée]ros inutiles/.test(rd('convscreen.js').match(/read: '[^']*'/)[0]));
   }
   noErr(h, 'fin');
   done();

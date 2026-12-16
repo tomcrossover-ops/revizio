@@ -19,7 +19,7 @@
       donc au moins 3 : hasard ≤ 1/3). La bonne est à droite de la colonne de l'unité d'arrivée. active() = { id:'frontier', kind:'frontier', slots }.
    3. LIRE : type(chiffre), un chiffre à la fois, de gauche à droite : les chiffres à gauche de la virgule, puis ceux à droite ; le « 0 » de tête n'est jamais pré-saisi.
       Le nombre de chiffres n'est publié nulle part : active() = { id:'r<k>', kind:'read', side:'left'|'right' } (side bascule quand les chiffres entiers sont tous posés).
-      finish() (touche « Terminé ») clôt la lecture : refusée { status:'refused', code:'too-few' } si des chiffres manquent ; type() refusé { status:'refused', code:'too-many' }
+      finish() (touche « Terminé ») clôt la lecture : refusée { status:'refused', code:'too-few' } si des chiffres manquent ; type() refusé { status:'refused', code:'too-many' } (sauf un 0 : refus { code:'trailing-zero' } non compté, zéro inutile à la fin, le tableau peut montrer 7,00)
       quand il n'y a plus de chiffre à lire. Un refus ne consomme aucun essai de case mais est enregistré UNE fois par code dans result().errors (cellId 'finish').
    done() n'est vrai qu'après un finish() accepté (status 'done'). */
 'use strict';
@@ -33,7 +33,7 @@ const CONV_FAMILIES = Object.freeze(['length', 'mass', 'capacity']);
 const CONV_SKIP = Object.freeze(['q', 'mag']); // dans le tableau (quintal, myriagramme), mais jamais unité de départ ni d'arrivée
 const CONV_SERIES = 5, CONV_PASS = 4, CONV_MAXP = 5, CONV_MAXR = CONV_SERIES - 1; // séries de 5 (4 réussies pour monter) ; core.js (normConv) en garde des littéraux 5 et 4, vérifiés par tests/t86.js
 const CONV_LIVEP = 3, CONV_MAXCOLS = 7, CONV_MAXDIGITS = 5; // CONV_MAXCOLS : colonnes de placement au plus
-const CONV_PAD = Object.freeze({ left: 1, right: 2 }), CONV_MAXWIN = 8, CONV_MINCOLS = 3; // CONV_MINCOLS : tableau d'au moins 3 colonnes, pour que le choix de la colonne du premier chiffre se devine au plus 1 fois sur 3
+const CONV_PAD = Object.freeze({ left: 3, right: 2 }), CONV_MAXWIN = 8, CONV_MINCOLS = 3; // CONV_MINCOLS : tableau d'au moins 3 colonnes, pour que le choix de la colonne du premier chiffre se devine au plus 1 fois sur 3
 // // colonnes vides ajoutées (au plus) et largeur maximale affichée (8 × 44 px tiennent à 390 px)
 
 /* entier dans [lo, hi] ; tolère un rng dégénéré (0, 0,999…, ≥ 1, NaN, non numérique) */
@@ -133,6 +133,11 @@ function convDraw(rng, p) {
   if (ex && ex.cols < CONV_MINCOLS) { // tableau trop étroit pour que le choix de la colonne du premier chiffre se devine au plus 1 fois sur 3 : on ajoute des colonnes vides
     for (const pd of [{ left: pad.left, right: Math.max(pad.right, 1) }, { left: 1, right: pad.right }, { left: 1, right: Math.max(pad.right, 1) }, { left: 1, right: CONV_PAD.right }]) { const e2 = mk(pd); if (e2 && e2.cols >= CONV_MINCOLS) { ex = e2; break; } }
   }
+  if (ex) { // la colonne du premier chiffre ne doit pas se deviner par la position : la colonne de gauche est sur-représentée (pas de place à gauche de l'unité de départ), on en écarte une partie
+    const g = convGeom(ex), at = g.left - g.lo;
+    if (at === 0 && convInt(rng, 0, 99) < 50) return null;
+    if (at === 1 && convInt(rng, 0, 99) < 20) return null;
+  }
   return ex;
 }
 
@@ -221,6 +226,7 @@ const CONV_MSG = {
   'comma': 'Ta virgule n’est pas au bon endroit : relis l’unité demandée dans l’énoncé et repère sa colonne dans le tableau.',
   'reversed-direction': 'Vérifie le sens de la conversion : vers l’unité plus petite le nombre grandit, vers l’unité plus grande il diminue.',
   'too-few': 'Il manque encore des chiffres : relis le tableau jusqu’au bout avant de terminer.',
+  'trailing-zero': 'Ce chiffre est à la fin, après la virgule : il ne change pas le nombre, on ne l’écrit pas. Appuie sur Terminé.',
   'too-many': 'Il n’y a plus de chiffre à lire : appuie sur Terminé.',
   'generic': 'Revérifie ce chiffre en relisant le tableau.'
 };
@@ -259,7 +265,7 @@ function createConvRun(ex) {
       if (typeof digit !== 'string' || !/^\d$/.test(digit)) return { status: 'ignored' };
       if (phase === 'place') { const c = grid.place[idx]; return attempt(c, digit, convDiagnose(c, digit), () => { idx++; if (idx >= grid.place.length) phase = 'frontier'; }); }
       if (phase !== 'read') return { status: 'ignored' };
-      if (k >= n) return refuse('too-many');
+      if (k >= n) return digit === '0' ? { status: 'refused', code: 'trailing-zero', msg: CONV_MSG['trailing-zero'] } : refuse('too-many'); // un 0 tapé après le dernier chiffre est un zéro inutile (le tableau peut en montrer, 7,00) : refusé, jamais compté
       const c = grid.read[k]; return attempt(c, digit, convDiagnose(c, digit), () => { k++; });
     },
     typeStart(i) {

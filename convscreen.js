@@ -15,7 +15,7 @@ const CONV_STEP = {
   start: 'Étape 1 sur 4 : touche le haut de la colonne où tombe le premier chiffre, le plus à gauche.',
   place: 'Étape 2 sur 4 : place le nombre, un chiffre par colonne, de gauche à droite. Complète avec des 0.',
   frontier: 'Étape 3 sur 4 : où se place la virgule du résultat ? Choisis sa position entre deux colonnes.',
-  read: 'Étape 4 sur 4 : lis le résultat, chiffre par chiffre, de gauche à droite, puis appuie sur Terminé.'
+  read: 'Étape 4 sur 4 : lis le résultat de gauche à droite, sans zéros inutiles à la fin, puis touche Terminé.'
 };
 /* nombre décimal (chaîne) → affichage, partie entière groupée par trois avec une espace insécable */
 const convNum = t => { const [i, d] = String(t).split(','); return i.replace(/\B(?=(\d{3})+$)/g, ' ') + (d !== undefined ? ',' + d : ''); };
@@ -36,7 +36,7 @@ function convTableHtml(run, ui) {
   const body = L.cols.map((c, i) => {
     const id = byCol.get(i), start = showStart && i === L.fromCol, res = i === fcol;
     const cm = (start ? '<span class="vcm start" aria-hidden="true">,</span>' : '') + (res ? '<span class="vcm res" aria-hidden="true">,</span>' : '');
-    if (id === undefined) return res ? `<span class="vcell vx${i === scol ? ' chosen' : ''}" data-col="${i}" role="img" aria-label="${esc('Colonne ' + c.unit + ', vide, virgule du résultat à droite')}">${cm}</span>` : `<span class="vcell vx${i === scol ? ' chosen' : ''}" data-col="${i}" aria-hidden="true">${cm}</span>`; // la virgule du résultat peut tomber dans une colonne que le nombre ne remplit pas (conversion vers une unité plus grande)
+    if (id === undefined || picking) return res && !picking ? `<span class="vcell vx${i === scol ? ' chosen' : ''}" data-col="${i}" role="img" aria-label="${esc('Colonne ' + c.unit + ', vide, virgule du résultat à droite')}">${cm}</span>` : `<span class="vcell vx${i === scol ? ' chosen' : ''}" data-col="${i}" aria-hidden="true">${cm}</span>`; // la virgule du résultat peut tomber dans une colonne que le nombre ne remplit pas (conversion vers une unité plus grande)
     const s = run.state(id), wasHidden = hidden.has(id) && s.status === 'wrong', status = wasHidden ? 'pending' : s.status, v = status === 'pending' ? '' : esc(s.value);
     const cls = status === 'ok' ? 'ok' : status === 'wrong' ? 'ko' : status === 'revealed' ? 'rev' : '', active = !!act && act.id === id;
     const state = status === 'ok' ? ', juste : ' + s.value : status === 'wrong' ? ', faux : ' + s.value : status === 'revealed' ? ', corrigé : ' + s.value : wasHidden ? ', effacée' : active ? ', à remplir' : ', vide';
@@ -54,8 +54,8 @@ function convReadHtml(run, ui) {
   let out = '';
   for (let i = 0; i < total; i++) {
     const id = 'r' + i, active = live && i === total - 1, side = sides[i] || (active ? act.side : 'left');
-    if (side === 'right' && (i === 0 || sides[i - 1] === 'left')) out += '<span class="vdot"><span aria-hidden="true">,</span><span class="sr">virgule</span></span>';
     const s = run.state(id), wasHidden = hidden.has(id) && s.status === 'wrong', status = wasHidden ? 'pending' : s.status, v = status === 'pending' ? '' : esc(s.value);
+    if (side === 'right' && (i === 0 || sides[i - 1] === 'left') && !(active && status === 'pending')) out += '<span class="vdot"><span aria-hidden="true">,</span><span class="sr">virgule</span></span>'; // la virgule de lecture n'est posée qu'avec un vrai chiffre décimal tapé : un résultat entier n'en montre jamais (la case en attente peut n'être qu'un zéro inutile du tableau)
     const cls = status === 'ok' ? 'ok' : status === 'wrong' ? 'ko' : status === 'revealed' ? 'rev' : '';
     const state = status === 'ok' ? ', juste : ' + s.value : status === 'wrong' ? ', faux : ' + s.value : status === 'revealed' ? ', corrigé : ' + s.value : wasHidden ? ', effacée' : active ? ', à remplir' : '';
     const label = 'Chiffre du résultat, ' + (side === 'left' ? 'avant' : 'après') + ' la virgule' + state;
