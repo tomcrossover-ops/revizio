@@ -158,7 +158,6 @@ function geoLabelClash(fig, p, labeled) {
   /* Inatteignable en coordonnées entières avec ces constantes (étiquette à 0,45 du point, marqueur de 0,15) : garde-fou si GEO_L change
      (testé dans t75 avec des constantes factices). */
   if (fig.points.some(o => geoOverlap(box, geoMarker(o)))) return 'étiquette sur un point';
-  if (geoCandsOf(fig).some(o => geoOverlap(box, geoMarker(o)))) return 'étiquette sur un repère'; // atelier pla (même garde-fou)
   if (geoObjs(fig).some(u => geoStrokeHits(box, u))) return 'étiquette sur un objet';
   if (labeled.some(o => geoOverlap(box, geoBox(o)))) return 'étiquettes qui se chevauchent';
   return '';
@@ -189,7 +188,6 @@ function geoCandProblems(fig) {
   if (Array.isArray(fig.points) && fig.points.some(pt => pt && !c.some(m => m.x === pt.x && m.y === pt.y))) out.push('point nommé hors des repères');
   return out;
 }
-const geoCandsOf = fig => Array.isArray(fig.cands) ? fig.cands.filter(m => m && Number.isInteger(m.x) && Number.isInteger(m.y)) : [];
 function figCheck(fig) {
   const problems = [];
   if (!fig || typeof fig !== 'object' || !Array.isArray(fig.points) || !Array.isArray(fig.objs)) return { ok: false, problems: ['figure invalide'] };
@@ -1158,6 +1156,7 @@ const GEO_PLA_N = 9;
 const GEO_PLA_COND = { // i : repère, a : indice de A, b : indice de B
   seg: (i, a, b) => i >= Math.min(a, b) && i <= Math.max(a, b),
   ray: (i, a, b) => Math.sign(b - a) * (i - a) >= 0,
+  rayBA: (i, a, b) => Math.sign(a - b) * (i - b) >= 0, // demi-droite [BA)
   mid: (i, a, b) => 2 * i === a + b,
   sym: (i, a, b) => i + b === 2 * a
 };
@@ -1172,19 +1171,21 @@ const GEO_PLA_TPL = { // gabarits exacts : pos = conditions à respecter, neg = 
     why: 'La demi-droite [AB) commence en A, origine comprise, et part vers B : le point demandé est sur la droite, mais de l’autre côté de A.' },
   rayseg: { text: 'Place M sur [AB), mais pas sur [AB].', pos: ['ray'], neg: ['seg'],
     why: 'On part de la demi-droite [AB), qui commence en A et passe par B, et on enlève le segment [AB], extrémités comprises : il reste ce qui est au-delà de B.' },
+  rays: { text: 'Place M sur la demi-droite [AB) et sur la demi-droite [BA).', pos: ['ray', 'rayBA'], neg: [],
+    why: 'Les demi-droites [AB) et [BA) se recouvrent exactement sur le segment [AB] : un point sur les deux est entre A et B, extrémités comprises.' },
   mid: { text: 'Place le milieu M du segment [AB].', pos: ['mid'], neg: [],
     why: 'Le milieu d’un segment est le point du segment qui est à la même distance des deux extrémités : il le partage en deux parties égales.' },
   sym: { text: 'Place M pour que A soit le milieu de [MB].', pos: ['sym'], neg: [],
     why: 'Dire que A est le milieu de [MB], c’est dire que M et B sont de part et d’autre de A, à la même distance de A.' }
 };
-const GEO_PLA_BY_P = { 1: ['seg', 'seg', 'outseg', 'outseg', 'outseg'], 2: ['ray', 'outray', 'rayseg'], 3: ['mid', 'sym'] }; // tirage du gabarit (poids par répétition)
+const GEO_PLA_BY_P = { 1: ['seg', 'seg', 'outseg', 'outseg', 'outseg'], 2: ['ray', 'ray', 'outray', 'outray', 'outray', 'outray', 'rayseg', 'rayseg', 'rayseg', 'rays', 'rays', 'rays'], 3: ['mid', 'sym'] }; // tirage du gabarit (poids par répétition ; palier 2 : « bornée » 25 %, A et B valables au plus 5 fois sur 12)
 const geoPlaOf = st => GEO_PLA_TPL[st];
 /* indices valables pour le gabarit st, A = a, B = b */
 const geoPlaValid = (st, a, b) => geoRange(0, GEO_PLA_N - 1).filter(i => geoPlaOf(st).pos.every(c => GEO_PLA_COND[c](i, a, b)) && geoPlaOf(st).neg.every(c => !GEO_PLA_COND[c](i, a, b)));
 /* diagnostic d'un repère NON valable (null : repli pla-wrong-mark) ; jamais la bonne valeur */
 function geoPlaCode(st, i, a, b) {
   const s = Math.sign(b - a), end = i === a || i === b, inSeg = GEO_PLA_COND.seg(i, a, b), behind = s * (i - a) < 0;
-  if (st === 'seg') return 'pla-beyond-end';
+  if (st === 'seg' || st === 'rays') return 'pla-beyond-end';
   if (st === 'outseg') return end ? 'pla-endpoint' : 'pla-inside';
   if (st === 'ray') return 'pla-wrong-side';
   if (st === 'outray') return i === a ? 'pla-endpoint' : 'pla-inside';

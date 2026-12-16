@@ -13,12 +13,13 @@ const TPL = {
   'Place M sur la demi-droite [AB).': (i, a, b) => b > a ? i >= a : i <= a,
   'Place M sur la droite (AB), mais pas sur la demi-droite [AB).': (i, a, b) => b > a ? i < a : i > a,
   'Place M sur [AB), mais pas sur [AB].': (i, a, b) => b > a ? i > b : i < b,
+  'Place M sur la demi-droite [AB) et sur la demi-droite [BA).': (i, a, b) => (b > a ? i >= a : i <= a) && (b > a ? i <= b : i >= b),
   'Place le milieu M du segment [AB].': (i, a, b) => 2 * i === a + b,
   'Place M pour que A soit le milieu de [MB].': (i, a, b) => i + b === 2 * a
 };
 const BY_P = {
   1: ['Place M sur le segment [AB].', 'Place M sur la droite (AB), mais pas sur [AB].'],
-  2: ['Place M sur la demi-droite [AB).', 'Place M sur la droite (AB), mais pas sur la demi-droite [AB).', 'Place M sur [AB), mais pas sur [AB].'],
+  2: ['Place M sur la demi-droite [AB).', 'Place M sur la droite (AB), mais pas sur la demi-droite [AB).', 'Place M sur [AB), mais pas sur [AB].', 'Place M sur la demi-droite [AB) et sur la demi-droite [BA).'],
   3: ['Place le milieu M du segment [AB].', 'Place M pour que A soit le milieu de [MB].']
 };
 const CODES = ['pla-wrong-side', 'pla-beyond-end', 'pla-inside', 'pla-endpoint', 'pla-near-mid', 'pla-sym-side', 'pla-one-cond', 'pla-wrong-mark'];
@@ -38,6 +39,7 @@ function expectCode(prompt, i, a, b) {
   if (prompt === 'Place M sur la demi-droite [AB).') return 'pla-wrong-side';
   if (prompt === 'Place M sur la droite (AB), mais pas sur la demi-droite [AB).') return i === a ? 'pla-endpoint' : 'pla-inside';
   if (prompt === 'Place M sur [AB), mais pas sur [AB].') return behind ? 'pla-wrong-side' : ends ? 'pla-endpoint' : 'pla-inside';
+  if (prompt === 'Place M sur la demi-droite [AB) et sur la demi-droite [BA).') return 'pla-beyond-end';
   if (prompt === 'Place le milieu M du segment [AB].') return Math.abs(i - (a + b) / 2) === 1 ? 'pla-near-mid' : ends ? 'pla-endpoint' : !inSeg ? 'pla-beyond-end' : 'pla-wrong-mark';
   return !behind && i !== a ? 'pla-sym-side' : Math.abs(i - (2 * a - b)) === 1 ? 'pla-near-mid' : 'pla-wrong-mark';
 }
@@ -100,10 +102,9 @@ const leaks = q => {
     check('P' + p + ' : plusieurs tailles d’ensemble valable (sauf palier 3 : un seul repère)', p === 3 ? same([...sizes], [1]) : sizes.size >= 2, JSON.stringify([...sizes]));
     check('P' + p + ' : des diagnostics variés (≥ ' + (p === 3 ? 3 : 2) + ' codes)', codes.size >= (p === 3 ? 3 : 2), JSON.stringify([...codes]));
     /* sonde statistique : aucune position constante (ni A, ni B, ni le repère central) ne gagne plus de 45 % des tirages.
-       Palier 2 : les trois gabarits portent sur une demi-droite, dont l'ensemble valable contient toujours l'un des deux repères extrêmes ;
-       p(m0 valable) + p(m8 valable) ≥ 1 : le meilleur repère extrême gagne donc au moins 50 % — plafond 55 % pour ces deux repères, 45 % pour tous les autres. */
-    const rate = x => x / N, extreme = k => p === 2 && (k === 0 || k === 8);
-    win.k.forEach((x, k) => check('P' + p + ' sonde : repère constant d’indice ' + k + ' ≤ ' + (extreme(k) ? '55' : '45') + ' % (' + (100 * rate(x)).toFixed(1) + ' %)', rate(x) <= (extreme(k) ? 0.55 : 0.45)));
+       Palier 2 : les gabarits à demi-droite non bornée contiennent toujours un repère extrême ; le 4ᵉ gabarit (borné : segment [AB]) pèse 25 % des tirages pour que le meilleur repère constant reste sous 45 %. */
+    const rate = x => x / N;
+    win.k.forEach((x, k) => check('P' + p + ' sonde : repère constant d’indice ' + k + ' ≤ 45 % (' + (100 * rate(x)).toFixed(1) + ' %)', rate(x) <= 0.45));
     check('P' + p + ' sonde : « toujours le repère de A » ≤ 45 % (' + (100 * rate(win.A)).toFixed(1) + ' %)', rate(win.A) <= 0.45);
     check('P' + p + ' sonde : « toujours le repère de B » ≤ 45 % (' + (100 * rate(win.B)).toFixed(1) + ' %)', rate(win.B) <= 0.45);
     stat[p] = win;
