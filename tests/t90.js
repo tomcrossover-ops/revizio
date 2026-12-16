@@ -27,7 +27,7 @@ const BY_P = {
   3: ['Place le milieu M du segment [AB].', 'Place M pour que A soit le milieu de [MB].'],
   4: ['Place M sur [AB] et sur [CD].', 'Place M sur la droite (AB), mais ni sur [AB] ni sur [CD].']
 };
-const CODES = ['pla-wrong-side', 'pla-beyond-end', 'pla-inside', 'pla-endpoint', 'pla-near-mid', 'pla-sym-side', 'pla-one-cond', 'pla-wrong-mark'];
+const CODES = ['pla-wrong-side', 'pla-beyond-end', 'pla-inside', 'pla-endpoint', 'pla-near-mid', 'pla-mid-end', 'pla-sym-side', 'pla-sym-center', 'pla-one-cond', 'pla-wrong-mark'];
 
 /* indices de A, B (et C, D au palier 4), repères valables recalculés */
 function oracle(q) {
@@ -45,13 +45,13 @@ function expectCode(prompt, i, o) {
   if (prompt === 'Place M sur la droite (AB), mais pas sur la demi-droite [AB).') return i === a ? 'pla-endpoint' : 'pla-inside';
   if (prompt === 'Place M sur [AB), mais pas sur [AB].') return behind ? 'pla-wrong-side' : ends ? 'pla-endpoint' : 'pla-inside';
   if (prompt === 'Place M sur la demi-droite [AB) et sur la demi-droite [BA).') return 'pla-one-cond';
-  if (prompt === 'Place le milieu M du segment [AB].') return Math.abs(i - (a + b) / 2) === 1 ? 'pla-near-mid' : ends ? 'pla-endpoint' : !inSeg ? 'pla-beyond-end' : 'pla-wrong-mark';
+  if (prompt === 'Place le milieu M du segment [AB].') return ends ? 'pla-mid-end' : Math.abs(i - (a + b) / 2) === 1 ? 'pla-near-mid' : !inSeg ? 'pla-beyond-end' : 'pla-wrong-mark'; // une extrémité n'est jamais « presque » le milieu : testée avant
   if (prompt === 'Place M sur [AB] et sur [CD].') return btw(i, a, b) !== btw(i, c, d) ? 'pla-one-cond' : 'pla-wrong-mark';
   if (prompt === 'Place M sur la droite (AB), mais ni sur [AB] ni sur [CD].') return btw(i, a, b) && btw(i, c, d) ? 'pla-inside' : 'pla-one-cond';
-  return !behind && i !== a ? 'pla-sym-side' : Math.abs(i - (2 * a - b)) === 1 ? 'pla-near-mid' : 'pla-wrong-mark';
+  return i === a ? 'pla-sym-center' : !behind ? 'pla-sym-side' : Math.abs(i - (2 * a - b)) === 1 ? 'pla-near-mid' : 'pla-wrong-mark';
 }
 /* un message pédagogique : ni chiffre, ni crochet/parenthèse, ni lettre de point isolée, ni oui/non */
-const msgBad = msg => typeof msg !== 'string' || !msg || /\d/.test(msg) || /[()[\]]/.test(msg) || /(?<![\p{L}])[A-Z](?![\p{L}])/u.test(msg) || /\b(oui|non)\b/i.test(msg);
+const msgBad = msg => typeof msg !== 'string' || !msg || /repère/i.test(msg) || /\d/.test(msg) || /[()[\]]/.test(msg) || /(?<![\p{L}])[A-Z](?![\p{L}])/u.test(msg) || /\b(oui|non)\b/i.test(msg);
 /* balayage de fuite : rien dans la figure ni la consigne ne désigne un repère valable */
 const leaks = q => {
   const s = JSON.stringify(Object.assign({}, q, { answer: undefined, alt: undefined, sol: undefined, explain: undefined }));
@@ -89,14 +89,14 @@ function suite(api, N) {
       f('figCheck', figCheck(fg).ok, JSON.stringify(figCheck(fg).problems));
       if (p < 4) f('9 repères alignés, horizontaux, m0.. dans l’ordre', c.length === 9 && c.every((m, k) => m.id === 'm' + k && m.x === 2 + k && m.y === c[0].y && m.y >= 2 && m.y <= 6), JSON.stringify(c));
       else {
-        const g = Math.max(Math.abs(sx), Math.abs(sy)) === 2 && sy === 0 ? 2 : Math.abs(sx) === 1 && sy === 0 ? 1 : (sx === 2 && Math.abs(sy) === 1 ? 1 : 0);
-        f('palier 4 : 5 à 7 repères, direction de GEO_U (pas × 1 ou 2), m0.. dans l’ordre, à 2 unités au moins du bord', c.length >= 5 && c.length <= 7 && g > 0 && GEO_U.some(([ux, uy]) => sx === g * ux && sy === g * uy) && c.every((m, k) => m.id === 'm' + k && m.x === c[0].x + k * sx && m.y === c[0].y + k * sy && m.x >= 2 && m.x <= 10 && m.y >= 2 && m.y <= 6), JSON.stringify(c));
+        f('palier 4 : droite horizontale de pas 1 (9 marques pour « et », 6 ou 7 pour « ni… ni »), m0.. dans l’ordre, à 2 unités au moins du bord', sx === 1 && sy === 0 && (/ et sur /.test(q.prompt) ? c.length === 9 : c.length === 6 || c.length === 7) && c.every((m, k) => m.id === 'm' + k && m.x === c[0].x + k && m.y === c[0].y && m.x >= 2 && m.x <= 10 && m.y >= 2 && m.y <= 6), JSON.stringify(c));
         f('palier 4 : les quatre points sont distincts', fg.points.length === 4 && new Set(fg.points.map(x => x.x + ',' + x.y)).size === 4 && same(fg.points.map(x => x.id), ['A', 'B', 'C', 'D']), JSON.stringify(fg.points));
         dirs.add(sx + ',' + sy); ns.add(c.length);
       }
       f('modèle de figure', fg.view && fg.view.xmin === 0 && fg.view.xmax === 12 && fg.view.ymin === 0 && fg.view.ymax === 8 && fg.grid === null && same(fg.marks, []) && fg.objs.length === 1 && fg.objs[0].kind === 'line' && fg.objs[0].a === 'A' && fg.objs[0].b === 'B' && fg.objs[0].name === '' && fg.points.length === (p === 4 ? 4 : 2), '');
       f('aucune fuite dans la figure ni la consigne', !leaks(q), '');
       f('ni la consigne ni le corrigé ne donnent la valeur', !q.answer.some(id => q.prompt.includes(id)) && !/\d/.test(q.explain) && !/\bm\d\b/.test(q.explain), q.explain);
+      f('aucun texte vu par l’élève (consigne, explication) ne dit « repère » (mot du repère de coordonnées de pts)', !/repère/i.test(q.prompt) && !/repère/i.test(q.explain), q.explain);
       ys.add(c[0].y);
       for (const m of c) {
         const r = checkQ(q, m.id), good = o.ids.includes(m.id);
@@ -121,7 +121,7 @@ function suite(api, N) {
     note(P + 'plusieurs tailles d’ensemble valable (sauf palier 3 : un seul repère)', p === 3 ? same([...sizes], [1]) : sizes.size >= 2, JSON.stringify([...sizes]));
     note(P + 'des diagnostics variés (≥ ' + (p === 3 ? 3 : 2) + ' codes)', codes.size >= (p === 3 ? 3 : 2), JSON.stringify([...codes]));
     if (p < 4) note(P + 'la droite change de hauteur', ys.size >= 4, JSON.stringify([...ys]));
-    else { note(P + 'les trois directions (horizontale, obliques montante et descendante) apparaissent', ['1,0', '2,0', '2,1', '2,-1'].every(d2 => dirs.has(d2)), JSON.stringify([...dirs])); note(P + '5, 6 et 7 repères apparaissent', ns.has(5) && ns.has(6) && ns.has(7), JSON.stringify([...ns])); }
+    else { note(P + 'une seule direction : horizontale de pas 1 (les obliques ne portent pas 7 marques dans la vue)', same([...dirs], ['1,0']), JSON.stringify([...dirs])); note(P + '6, 7 et 9 marques apparaissent', ns.has(6) && ns.has(7) && ns.has(9) && ns.size === 3, JSON.stringify([...ns])); }
     /* sonde : aucune position constante (depuis la gauche ou depuis la droite), ni « toujours A, B, C ou D », ne gagne plus de 45 % des tirages */
     const rate = x => x / N;
     win.k.forEach((x, k) => note(P + 'sonde : repère constant d’indice ' + k + ' ≤ 45 % (' + (100 * rate(x)).toFixed(1) + ' %)', rate(x) <= 0.45));
@@ -133,6 +133,45 @@ function suite(api, N) {
     stats[p] = win;
   }
   return [...res.values()];
+}
+/* Sondes PAR GABARIT (l'élève lit la consigne, c'est donc par gabarit que la devinette compte) : au moins `NT` questions de chaque gabarit (le gabarit est « forcé » en tirant jusqu'à l'obtenir).
+   Position constante depuis la gauche / la droite : plafond 45 %, sauf les gabarits dont l'ensemble valable contient toujours une marque extrême (complément d'un segment ou d'une demi-droite, demi-droite) :
+   là, p(extrême gauche) + p(extrême droite) ≥ 1, donc ≥ 50 % est inévitable (plafond 58 %). Règles de LETTRES : plafond 45 % sauf les règles légitimes listées dans LETTER_OK (A et B font partie de « sur [AB] »,
+   l'intersection de deux segments est toujours [2e lettre, 3e lettre] en ordre de position, « hors de » se règle sur les marques sans lettre hors de l'enveloppe des lettres…). */
+const INHERENT = ['Place M sur la droite (AB), mais pas sur [AB].', 'Place M sur la demi-droite [AB).', 'Place M sur la droite (AB), mais pas sur la demi-droite [AB).', 'Place M sur [AB), mais pas sur [AB].'];
+const LETTER_OK = {
+  'Place M sur le segment [AB].': /^(lettre|libre dans)/, 'Place M sur la demi-droite [AB).': /^(lettre|libre dans)/, 'Place M sur la demi-droite [AB) et sur la demi-droite [BA).': /^(lettre|libre dans)/,
+  'Place M sur la droite (AB), mais pas sur [AB].': /^(libre hors|marque sans lettre extrême)/, 'Place M sur la droite (AB), mais pas sur la demi-droite [AB).': /^(libre hors|marque sans lettre extrême)/, 'Place M sur [AB), mais pas sur [AB].': /^(libre hors|marque sans lettre extrême)/,
+  'Place le milieu M du segment [AB].': /^libre dans/, 'Place M sur [AB] et sur [CD].': /^lettre/, 'Place M sur la droite (AB), mais ni sur [AB] ni sur [CD].': /^libre hors/
+};
+function templateProbes(api, NT, out) {
+  const { genQ } = api, res = [], per = {};
+  for (let p = 1; p <= 4; p++) {
+    const rng = lcg(7 + p); let guard = 0;
+    while (BY_P[p].some(t => (per[t] ? per[t].n : 0) < NT) && guard++ < 40 * NT) {
+      const q = genQ('pla', p, rng), o = oracle(q), e = per[q.prompt] = per[q.prompt] || { n: 0, w: {} };
+      if (e.n >= NT) continue; e.n++;
+      const c = q.fig.cands, n = c.length, ans = new Set(q.answer), ok = i => ans.has('m' + i) ? 1 : 0, win = (k, v) => { e.w[k] = (e.w[k] || 0) + v; };
+      for (let i = 0; i < 9; i++) { win('L' + i, i < n ? ok(i) : 0); win('R' + i, i < n ? ok(n - 1 - i) : 0); }
+      const lab = { A: o.a, B: o.b, C: o.c, D: o.d }, ls = Object.values(lab).filter(x => x >= 0).sort((x, y) => x - y), free = c.map((m, i) => i).filter(i => !ls.includes(i));
+      ['A', 'B', 'C', 'D'].forEach(L => { if (lab[L] >= 0) win('lettre ' + L, ok(lab[L])); });
+      ls.forEach((i, j) => win('lettre de rang ' + j + ' (de gauche à droite)', ok(i)));
+      const avg = l => l.length ? l.reduce((x, i) => x + ok(i), 0) / l.length : 0;
+      win('lettre au hasard', avg(ls)); win('marque sans lettre au hasard', avg(free)); win('marque sans lettre extrême', (ok(free[0]) + ok(free[free.length - 1])) / 2);
+      win('libre hors de l’enveloppe des lettres', avg(free.filter(i => i < ls[0] || i > ls[ls.length - 1]))); win('libre dans l’enveloppe des lettres', avg(free.filter(i => i > ls[0] && i < ls[ls.length - 1])));
+    }
+  }
+  for (const t of Object.keys(TPL)) {
+    const e = per[t]; res.push({ name: 'sonde par gabarit « ' + t + ' » : au moins ' + NT + ' questions', ok: !!e && e.n >= NT, extra: e ? e.n : 0 });
+    if (!e) continue;
+    const rows = Object.entries(e.w).map(([k, v]) => [k, v / e.n]).sort((x, y) => y[1] - x[1]);
+    if (out) out.push(t + ' (' + e.n + ') : ' + rows.filter(r => r[1] > 0.4).map(r => r[0] + ' ' + (100 * r[1]).toFixed(0) + ' %').join(' ; '));
+    const posMax = rows.filter(r => /^[LR]\d$/.test(r[0]))[0], cap = INHERENT.includes(t) ? 0.58 : 0.45;
+    res.push({ name: 'sonde par gabarit « ' + t + ' » : position constante ≤ ' + (100 * cap) + ' % (' + posMax[0] + ' ' + (100 * posMax[1]).toFixed(1) + ' %)', ok: posMax[1] <= cap, extra: posMax[0] });
+    const letters = rows.filter(r => !/^[LR]\d$/.test(r[0]) && !(LETTER_OK[t] && LETTER_OK[t].test(r[0]))), worst = letters[0];
+    res.push({ name: 'sonde par gabarit « ' + t + ' » : règles de lettres hors liste légitime ≤ 45 % (' + (worst ? worst[0] + ' ' + (100 * worst[1]).toFixed(1) + ' %' : 'aucune') + ')', ok: !worst || worst[1] <= 0.45, extra: worst ? worst[0] : '' });
+  }
+  return res;
 }
 const loadEngine = text => vm.runInNewContext(text + '\n;({genQ,checkQ,figCheck,GEO_MSG,geoFallback})', {});
 
@@ -146,6 +185,9 @@ const loadEngine = text => vm.runInNewContext(text + '\n;({genQ,checkQ,figCheck,
   /* batterie complète sur le vrai moteur : 2 000 tirages par palier */
   for (const r of suite(T, 2000)) check(r.name, r.ok, r.extra);
 
+  /* sondes par gabarit (≥ 1 000 questions par gabarit) ; le tableau des règles > 40 % est imprimé pour le rapport */
+  { const table = []; for (const r of templateProbes(T, 1000, table)) check(r.name, r.ok, r.extra); console.log('# règles à plus de 40 % par gabarit :\n# ' + table.join('\n# ')); }
+
   /* mutants de geo.js : chacun doit être refusé par la batterie */
   const mutants = [
     ['inversion [AB) / [BA)', 'ray: (i, a, b) => Math.sign(b - a) * (i - a) >= 0,', 'ray: (i, a, b) => Math.sign(a - b) * (i - a) >= 0,'],
@@ -157,6 +199,8 @@ const loadEngine = text => vm.runInNewContext(text + '\n;({genQ,checkQ,figCheck,
     ['palier 4 : union remplacée par un seul segment', "neither: { text: 'Place M sur la droite (AB), mais ni sur [AB] ni sur [CD].', pos: [], neg: ['seg', 'segCD'],", "neither: { text: 'Place M sur la droite (AB), mais ni sur [AB] ni sur [CD].', pos: [], neg: ['segCD'],"],
     ['anti-répétition retirée', 'if (key !== avoid) break;', 'break;'],
     ['palier 4 : « et sur » ne retient que [AB]', "pos: ['seg', 'segCD'], neg: [],", "pos: ['seg'], neg: [],"],
+    ['milieu : « presque » testé avant l’extrémité', "end ? 'pla-mid-end' : Math.abs(2 * i - (a + b)) === 2 ? 'pla-near-mid' :", "Math.abs(2 * i - (a + b)) === 2 ? 'pla-near-mid' : end ? 'pla-mid-end' :"],
+    ['symétrique : le centre touché reçoit « presque »', "i === a ? 'pla-sym-center' : s * (i - a) > 0", "s * (i - a) > 0"],
     ['diagnostic : une seule contrainte non reconnue', "return inAB !== inCD ? 'pla-one-cond' : null;", 'return null;']
   ];
   /* contrôle : le moteur intact passe la batterie à 300 tirages (hors sondes statistiques, trop bruitées à cet effectif) : un mutant n'est « refusé » que pour une vraie raison */
@@ -166,6 +210,17 @@ const loadEngine = text => vm.runInNewContext(text + '\n;({genQ,checkQ,figCheck,
     if (SRC.split(from).length !== 2) { check('mutant « ' + name + ' » : ancre trouvée une fois', false, from.slice(0, 60)); continue; }
     try { const bad = suite(loadEngine(SRC.replace(from, to)), 300).filter(r => !r.ok && !/sonde/.test(r.name)); killed = bad.length > 0; why = bad.length ? bad[0].name : ''; } catch (e) { killed = true; why = 'exception ' + e.message.slice(0, 60); }
     check('mutant « ' + name + ' » refusé par la batterie (' + why.slice(0, 70) + ')', killed);
+  }
+
+  /* mutants des sondes par gabarit : le retour en arrière de chaque correctif doit faire échouer une sonde */
+  for (const [name, from, to] of [
+    ['« sur… et sur » : intersection tirée au hasard parmi les quadruplets (centrée presque toujours)', 'geoPlaPickBoth(rng, quads, n, st) : geoPickOf', 'geoPickOf(rng, quads) : geoPickOf'],
+    ['« hors de [AB] » : un segment sur deux seulement touche un bord', 'geoInt(rng, 0, 3) > 0', 'geoCoin(rng)'],
+    ['« sur… et sur » : 5 marques', 'both: [[0, 1, 9]],', 'both: [[0, 1, 5]],']
+  ]) {
+    if (SRC.split(from).length !== 2) { check('mutant de sonde « ' + name + ' » : ancre trouvée une fois', false, from.slice(0, 60)); continue; }
+    let killed = false, why = ''; try { const bad = templateProbes(loadEngine(SRC.replace(from, from === 'both: [[0, 1, 9]],' ? to : to)), 1000).filter(r => !r.ok); killed = bad.length > 0; why = bad.length ? bad[0].name : ''; } catch (e) { killed = true; why = 'exception'; }
+    check('mutant de sonde « ' + name + ' » refusé (' + why.slice(0, 80) + ')', killed);
   }
 
   /* geoOkPla (filet de sécurité, non exposé par le harnais) : accepte les replis, refuse des questions trafiquées */

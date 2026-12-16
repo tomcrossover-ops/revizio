@@ -88,7 +88,7 @@ const css = rd('styles.css');
   let cards = h.$$('#app .geo-card');
   check('hub : cinq cartes, pla en dernier', J(cards.map(c => c.dataset.fam)) === '["pts","dds","par","bis","pla"]', J(cards.map(c => c.dataset.fam)));
   { const c = cards[4];
-    check('hub : carte pla : nom, icône, palier 1 sur 4, série 0 / 6, Commencer', /Placer un point sur une droite/.test(c.textContent) && /🎯/.test(c.textContent) && /Palier 1 sur 4/.test(c.textContent) && /0 \/ 6/.test(c.textContent) && !!c.querySelector('a.btn[href="#/geo/pla"]'));
+    check('hub : carte pla : nom, icône, palier 1 sur 4, série 0 / 6, Commencer', /Placer un point sur une droite/.test(c.textContent) && /🔘/.test(c.textContent) && !/🎯/.test(c.textContent) && /Palier 1 sur 4/.test(c.textContent) && /0 \/ 6/.test(c.textContent) && !!c.querySelector('a.btn[href="#/geo/pla"]'));
     check('hub : pla : quatre pastilles de paliers cliquables vers #/geo/pla/1..4, description non vide', [1, 2, 3, 4].every(i => !!c.querySelector('a[href="#/geo/pla/' + i + '"]')) && c.querySelector('.pdesc').textContent.length > 8);
     const lab = [1, 2, 3, 4].map(i => c.querySelector('a[href="#/geo/pla/' + i + '"]').getAttribute('aria-label'));
     check('hub : pla : le nom accessible d\'un palier commence par le texte visible et le décrit (WCAG 2.5.3), 4 libellés distincts', lab.every((l, i) => l.indexOf('P' + (i + 1)) === 0 && l.length > 30) && new Set(lab).size === 4, J(lab));
@@ -134,9 +134,9 @@ const css = rd('styles.css');
       await startPla(h, p); const q = cur(h).q; nq++; kinds[p]++;
       if (n === 0) {
         check('P' + p + ' : tap-mark, titre, chip, figure SVG, aucun champ éditable ni viseur', q.mode === 'tap-mark' && new RegExp('Point sur une droite · palier ' + p).test(h.$('#app .atl-title').textContent) && (p === 1 ? /Question 1 \/ 6/ : /Essai libre · 1 \/ 6/).test(h.$('#app .atl-series').textContent) && !!h.$('#gfigwrap svg.gfig') && h.$$('#app input, #app textarea, #app select, #app [contenteditable]').length === 0 && !h.$('#gcur') && !h.$('.garrow'));
-        check('P' + p + ' : Valider désactivé, deux boutons de navigation entre repères, groupe nommé, consigne focalisable', h.$('#gok').disabled && h.$$('.gobjnav').length === 2 && /repère/i.test(h.$('.gobjs').getAttribute('aria-label')) && /Repère/.test(h.$$('.gobjnav')[1].getAttribute('aria-label')) && h.$('#gprompt').getAttribute('tabindex') === '-1');
+        check('P' + p + ' : Valider désactivé, deux boutons de navigation entre repères, groupe nommé, consigne focalisable', h.$('#gok').disabled && h.$$('.gobjnav').length === 2 && /marque/i.test(h.$('.gobjs').getAttribute('aria-label')) && /Marque/.test(h.$$('.gobjnav')[1].getAttribute('aria-label')) && h.$('#gprompt').getAttribute('tabindex') === '-1');
         check('P' + p + ' : #gmsg et #glive en role=status', h.$('#gmsg').getAttribute('role') === 'status' && h.$('#glive').getAttribute('role') === 'status');
-        check('P' + p + ' : l\'aria-label de la figure ne donne que le contexte (lettres des points), sans chiffre', /^Droite portant des repères\. Points : A, B/.test(h.$('#gfigwrap svg').getAttribute('aria-label')) && !/\d/.test(h.$('#gfigwrap svg').getAttribute('aria-label')), h.$('#gfigwrap svg').getAttribute('aria-label'));
+        check('P' + p + ' : l\'aria-label de la figure ne donne que le contexte (lettres des points), sans chiffre', /^Droite portant des marques\. Points : A, B/.test(h.$('#gfigwrap svg').getAttribute('aria-label')) && !/\d/.test(h.$('#gfigwrap svg').getAttribute('aria-label')), h.$('#gfigwrap svg').getAttribute('aria-label'));
         check('P' + p + ' : une zone tactile de 44 unités de large au moins par repère (déclarative), boutons de navigation en dessous', h.$$('#gfigwrap .gfig-hitc').length === q.fig.cands.length && h.$$('#gfigwrap .gfig-hitc').every(c => Number(c.getAttribute('r')) * 2 >= 44));
         check('P' + p + ' : A et B sont rendus avec leur lettre comme les autres repères (anneau + point + lettre)', ['A', 'B'].every(L => [...h.$$('#gfigwrap .gfig-lbl')].some(t => t.textContent === L)) && h.$$('#gfigwrap .gfig-pt').length === q.fig.points.length);
       }
@@ -164,18 +164,35 @@ const css = rd('styles.css');
     noErr(h, 'structure P' + p);
   }
 
-  /* ---------- toucher : repère, entre deux repères, loin ---------- */
-  for (const p of [1, 4]) {
+  /* ---------- toucher : la marque la plus proche gagne toujours ; plus loin que FIG_HIT.cand : rien ; « M » sur la marque choisie ---------- */
+  for (const p of [1, 2, 3, 4]) {
     h = await mk(null, 90 + p); await startPla(h, p);
-    const q = cur(h).q, L = lay(h), cs = q.fig.cands;
+    const q = cur(h).q, L = lay(h), cs = q.fig.cands, step = L.u; // pas des marques : 1 unité
     touchPx(h, 3, 3);
-    check('P' + p + ' toucher hors des repères (coin) → rien de choisi, message neutre, aucun essai', cur(h).tries === 0 && cur(h).sel.length === 0 && /Rien n’est touché/.test(msgTxt(h)) && h.$('#gok').disabled, msgTxt(h));
-    const m0 = cs[1], m1 = cs[2]; touchPx(h, (L.X(m0.x) + L.X(m1.x)) / 2, (L.Y(m0.y) + L.Y(m1.y)) / 2);
-    check('P' + p + ' toucher exactement entre deux repères → aucun repère, message neutre, aucun essai', cur(h).tries === 0 && cur(h).sel.length === 0 && /Rien n’est touché/.test(msgTxt(h)) && !/\d/.test(msgTxt(h).replace(/’/g, '')), msgTxt(h));
+    check('P' + p + ' toucher loin de la droite (coin) → rien de choisi, message neutre, aucun essai', cur(h).tries === 0 && cur(h).sel.length === 0 && /Rien n’est touché/.test(msgTxt(h)) && h.$('#gok').disabled, msgTxt(h));
+    check('P' + p + ' : avant tout choix, aucun « M » dans la figure (rien à lire sur la réponse)', h.$$('#gfigwrap .gfig-cm').length === 0 && !/\bM\b/.test(h.$('#gfigwrap svg').textContent));
     const far = cs[2]; touchPx(h, L.X(far.x) + 3, L.Y(far.y) + 40);
-    check('P' + p + ' toucher loin de la droite (40 px) → aucun repère, aucun essai', cur(h).tries === 0 && cur(h).sel.length === 0, J(cur(h).sel));
+    check('P' + p + ' toucher à 40 px de la droite (au-delà de FIG_HIT.cand = 30) → aucune marque, aucun essai', cur(h).tries === 0 && cur(h).sel.length === 0, J(cur(h).sel));
+    touchPx(h, L.X(far.x) + 3, L.Y(far.y) + 25);
+    check('P' + p + ' toucher à 25 px au-dessous de la droite (dans la zone) → la marque la plus proche est choisie', J(cur(h).sel) === J([far.id]), J(cur(h).sel));
+    let all = true; for (let i = 0; i < cs.length - 1; i++) { // entre deux marques, jamais de zone morte : on choisit l'une des deux (la plus proche ; au milieu exact, la première)
+      cur(h).sel.length && click(h, '.gobjnav[data-d="1"]'); touchPx(h, L.X(cs[i].x) + (L.X(cs[i + 1].x) - L.X(cs[i].x)) * .3, L.Y(cs[i].y) + (L.Y(cs[i + 1].y) - L.Y(cs[i].y)) * .3);
+      all = all && J(cur(h).sel) === J([cs[i].id]);
+      touchPx(h, L.X(cs[i].x) + (L.X(cs[i + 1].x) - L.X(cs[i].x)) * .7, L.Y(cs[i].y) + (L.Y(cs[i + 1].y) - L.Y(cs[i].y)) * .7);
+      all = all && J(cur(h).sel) === J([cs[i + 1].id]);
+      touchPx(h, (L.X(cs[i].x) + L.X(cs[i + 1].x)) / 2, (L.Y(cs[i].y) + L.Y(cs[i + 1].y)) / 2);
+      all = all && cur(h).sel.length === 1 && [cs[i].id, cs[i + 1].id].includes(cur(h).sel[0]);
+    }
+    check('P' + p + ' : entre deux marques voisines (30 %, 70 %, milieu exact) un toucher choisit toujours une marque, la plus proche : aucune zone morte', all && cur(h).tries === 0);
     touchPx(h, L.X(far.x) + 3, L.Y(far.y) + 2);
-    check('P' + p + ' toucher à 3 px d\'un repère → ce repère est choisi (anneau plein + halo), Valider actif, aucun essai, annonce par la position', J(cur(h).sel) === J([far.id]) && /^Repère 3 sur \d/.test(msgTxt(h)) && !!h.$('#gfigwrap .gfig-cand.sel .gfig-chalo') && !h.$('#gok').disabled && cur(h).tries === 0, msgTxt(h));
+    check('P' + p + ' toucher à 3 px d\'une marque → cette marque est choisie (anneau plein + halo + « M »), Valider actif, aucun essai, annonce par la position', J(cur(h).sel) === J([far.id]) && /^Marque 3 sur \d/.test(msgTxt(h)) && !!h.$('#gfigwrap .gfig-cand.sel .gfig-chalo') && !h.$('#gok').disabled && cur(h).tries === 0, msgTxt(h));
+    { const ms = h.$$('#gfigwrap .gfig-cm'), g = h.$('#gfigwrap .gfig-cand.sel'), m = ms[0];
+      check('P' + p + ' : un seul « M », dans le groupe de la marque choisie, centré sur elle, avec la couleur de sélection (classe gfig-cm)', ms.length === 1 && m.textContent === 'M' && g.contains(m) && m.getAttribute('x') === g.querySelector('.gfig-cr').getAttribute('cx') && m.getAttribute('class') === 'gfig-cm');
+      const pt = q.fig.points.find(o => o.x === far.x && o.y === far.y), lab = pt && [...h.$$('#gfigwrap .gfig-lbl')].find(t => t.textContent === pt.label), cy = Number(g.querySelector('.gfig-cr').getAttribute('cy'));
+      check('P' + p + ' : le « M » ne chevauche pas la lettre du point posé sur cette marque (côté opposé à la lettre, à 25 unités de la marque)', Math.abs(Number(m.getAttribute('y')) - cy) === 25 && (!lab || (Number(lab.getAttribute('y')) - cy) * (Number(m.getAttribute('y')) - cy) < 0 || Math.abs(Number(lab.getAttribute('x')) - Number(m.getAttribute('x'))) >= 10), pt ? pt.label : ''); }
+    check('P' + p + ' : le « M » suit la sélection (un seul M à la fois, aucun après la fin de la question)', (() => { click(h, '.gobjnav[data-d="1"]'); return h.$$('#gfigwrap .gfig-cm').length === 1; })());
+    { const step2 = step; check('P' + p + ' : pas des marques ≥ 36 px à 390 px (svg de 348 px) et ≥ 28,5 px à 320 px (278 px)', step2 * 348 / 358 >= 36 && step2 * 278 / 358 >= 28.5, step2 + ' vb'); }
+    check('P' + p + ' : figure cadrée sur la droite (viewBox de hauteur ≤ 140 pour une droite horizontale)', (() => { const vb = h.$('#gfigwrap svg').getAttribute('viewBox').split(' ').map(Number); return vb[3] <= 140 && vb[3] >= 60; })(), h.$('#gfigwrap svg').getAttribute('viewBox'));
     check('P' + p + ' : un seul repère sélectionné à la fois (toucher un autre déplace la sélection)', pick(h, cs[0].id) && h.$$('#gfigwrap .gfig-cand.sel').length === 1 && J(cur(h).sel) === J([cs[0].id]));
     check('P' + p + ' : la sélection ne dit rien de la validité (même annonce pour un repère valable et un non valable, hors position et lettre)', (() => { const norm = s => s.replace(/\d+/g, 'N').replace(/, point [A-D]/, ''); pick(h, goodIds(h)[0]); const a = norm(msgTxt(h)); pick(h, badIds(h)[0]); return a === norm(msgTxt(h)); })(), msgTxt(h));
     noErr(h, 'toucher P' + p);
@@ -184,7 +201,7 @@ const css = rd('styles.css');
   /* ---------- clavier ---------- */
   h = await mk(null, 77); await startPla(h, 2);
   { const n = cur(h).q.fig.cands.length;
-    key(h, 'ArrowRight'); check('flèche droite sans sélection → premier repère (m0), annonce', J(cur(h).sel) === '["m0"]' && /^Repère 1 sur /.test(msgTxt(h)) && !h.$('#gok').disabled, J(cur(h).sel));
+    key(h, 'ArrowRight'); check('flèche droite sans sélection → premier repère (m0), annonce', J(cur(h).sel) === '["m0"]' && /^Marque 1 sur /.test(msgTxt(h)) && !h.$('#gok').disabled, J(cur(h).sel));
     key(h, 'ArrowRight'); key(h, 'ArrowDown'); check('flèches droite / bas : repère suivant', J(cur(h).sel) === '["m2"]');
     key(h, 'ArrowLeft'); key(h, 'ArrowUp'); key(h, 'ArrowUp'); check('flèches gauche / haut : repère précédent, boucle sur le dernier', J(cur(h).sel) === J(['m' + (n - 1)]), J(cur(h).sel));
     click(h, '.gobjnav[data-d="1"]'); check('bouton Repère suivant : boucle sur m0', J(cur(h).sel) === '["m0"]');
@@ -193,7 +210,7 @@ const css = rd('styles.css');
     const tries0 = cur(h).tries; key(h, 'Enter'); check('Entrée valide le repère choisi (un essai)', cur(h).tries === tries0 + 1 || cur(h).finished, cur(h).tries);
     noErr(h, 'clavier'); }
   h = await mk(null, 78); await startPla(h, 1);
-  key(h, 'Enter'); check('Entrée sans repère choisi : message, aucun essai', cur(h).tries === 0 && /Choisis d’abord un repère/.test(msgTxt(h)), msgTxt(h));
+  key(h, 'Enter'); check('Entrée sans repère choisi : message, aucun essai', cur(h).tries === 0 && /Choisis d’abord une marque/.test(msgTxt(h)), msgTxt(h));
   key(h, 'ArrowLeft'); check('flèche gauche sans sélection → dernier repère', cur(h).sel[0] === 'm' + (cur(h).q.fig.cands.length - 1));
   { pick(h, cur(h).q.fig.cands.map(m => m.id)[0]); keyOn(h, h.$('#gok'), 'Enter'); check('Entrée sur le bouton Valider : clic natif seul (le gestionnaire clavier ne valide pas en double)', cur(h).tries === 0); }
 

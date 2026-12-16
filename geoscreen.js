@@ -13,18 +13,18 @@
 const GEO_NAMES = { pts: 'Placer un point', dds: 'Droite, demi-droite, segment', par: 'Parallèles, perpendiculaires, sécantes', bis: 'Bissectrice', pla: 'Placer un point sur une droite' };
 const GEO_RUN_NAME = { pts: GEO_NAMES.pts, dds: GEO_NAMES.dds, par: 'Parallèles', bis: GEO_NAMES.bis, pla: 'Point sur une droite' }; // titre de la question : court (« Parallèles et perpendiculaires · palier 2 » passait sur 3 lignes à 390 px ; le nom complet reste sur le hub)
 const GEO_SHORT = { pts: 'Points', dds: 'Droites', par: 'Parallèles', bis: 'Bissectrice', pla: 'Sur une droite' };
-const GEO_ICO = { pts: '📍', dds: '📏', par: '🛤️', bis: '✂️', pla: '🎯' };
+const GEO_ICO = { pts: '📍', dds: '📏', par: '🛤️', bis: '✂️', pla: '🔘' };
 const GEO_PAL = {
   pts: ['Placer un point sur un quadrillage', 'Lire et placer sur un repère de 0 à 10', 'Repère à quatre quadrants', 'Pièges : axes, inversions, points proches'],
   dds: ['Reconnaître droite, demi-droite, segment', 'Donner la notation de l’objet', 'Demi-droites : origine et appartenance', 'Figure chargée : toucher la bonne demi-droite'],
   par: ['Droites horizontales et verticales : parallèle ou perpendiculaire', 'Droites obliques : repérer la parallèle et la perpendiculaire', 'Intersections : point, position relative, droites qui se coupent', 'Raisonner avec les codages ; droites concourantes'],
   bis: ['Reconnaître la bissectrice grâce au codage', 'Trouver la bissectrice avec les mesures', 'Calculer la moitié d’un angle', 'Réciproque et pièges : angle droit, angle obtus'],
-  pla: ['Sur le segment [AB] ou hors de lui : touche le bon repère', 'Demi-droites : sur, hors de, extrémités comprises ou non', 'Milieu d’un segment : le repère à égale distance', 'Deux contraintes à la fois sur une même droite']
+  pla: ['Sur le segment [AB] ou hors de lui : touche la bonne marque', 'Demi-droites : sur, hors de, extrémités comprises ou non', 'Milieu d’un segment : la marque à égale distance', 'Deux conditions à la fois sur une même droite']
 };
 /* messages d'écran propres à un atelier */
 const GEO_SELF = { par: ['droite', 'Choisir une droite', 'Droite précédente', 'Droite suivante', '◀ Droite', 'Droite ▶', 'Choisis d’abord une droite.', 'Rien n’est touché : touche une droite, au plus près de son tracé.'],
   bis: ['demi-droite', 'Choisir une demi-droite', 'Demi-droite précédente', 'Demi-droite suivante', '◀ Demi-droite', 'Demi-droite ▶', 'Choisis d’abord une demi-droite.', 'Rien n’est touché : touche une demi-droite de l’angle, au plus près de son tracé.'],
-  pla: ['repère', 'Choisir un repère', 'Repère précédent', 'Repère suivant', '◀ Repère', 'Repère ▶', 'Choisis d’abord un repère.', 'Rien n’est touché : touche un repère de la droite, plus près de lui que de son voisin (ou avance avec ◀ et ▶).'] };
+  pla: ['marque', 'Choisir une marque', 'Marque précédente', 'Marque suivante', '◀ Marque', 'Marque ▶', 'Choisis d’abord une marque.', 'Rien n’est touché : touche la droite, au plus près d’une marque (ou avance avec ◀ et ▶).'] };
 /* « Tu as recopié un nombre de l'énoncé » : faux quand l'énoncé n'a aucun chiffre (OC bissectrice d'un angle droit : 90 est l'angle droit lui-même) */
 const GEO_NUM_NOPROMPT = 'Tu as redonné la mesure de l’angle droit en entier : on te demande l’angle AOC. Relis la question et ce que fait la bissectrice.';
 const GEO_MARK = { ko: '✗', ok: '✓' };
@@ -152,7 +152,7 @@ function geoStart(fam, pinned, carry, focus) {
   /* nom de la droite ou de la demi-droite choisie (par, bis) : annoncé à la sélection, jamais une relation */
   const selMsg = id => {
     if (fam === 'bis') { const r = q.fig.angles[0].rays.find(x => x.id === id); return r ? 'Demi-droite [O' + r.label + ') choisie.' : ''; }
-    if (fam === 'pla') { const i = objIds.indexOf(id), pt = q.fig.points.find(x => { const m = q.fig.cands.find(c => c.id === id); return m && x.x === m.x && x.y === m.y; }); return i < 0 ? '' : 'Repère ' + (i + 1) + ' sur ' + objIds.length + (pt ? ', point ' + pt.label : '') + ', choisi.'; } // position seulement : rien sur sa validité
+    if (fam === 'pla') { const i = objIds.indexOf(id), pt = q.fig.points.find(x => { const m = q.fig.cands.find(c => c.id === id); return m && x.x === m.x && x.y === m.y; }); return i < 0 ? '' : 'Marque ' + (i + 1) + ' sur ' + objIds.length + (pt ? ', point ' + pt.label : '') + ', choisie.'; } // position seulement : rien sur sa validité
     if (fam === 'par') { const o = q.fig.objs.find(x => x.id === id); return o ? (o.tag ? 'Droite ' + o.tag + ' choisie.' : 'Droite choisie.') : ''; }
     return '';
   };
@@ -307,7 +307,7 @@ function geoStart(fam, pinned, carry, focus) {
     }
     if (mode === 'tap-mark') { // repère touché ; entre deux repères ou loin : aucun, message neutre, aucun essai
       if (t.cand === undefined) { inst.msg = SELF[7]; sync(); return; }
-      if (inst.wrong.has(t.cand)) { inst.msg = 'Tu as déjà essayé ce repère : choisis-en un autre.'; inst.sel = []; sync(); return; }
+      if (inst.wrong.has(t.cand)) { inst.msg = 'Tu as déjà essayé cette marque : choisis-en une autre.'; inst.sel = []; sync(); return; }
       inst.sel = [t.cand]; inst.msg = selMsg(t.cand); sync(); return;
     }
     if (t.obj === undefined) { inst.msg = SELF[7]; sync(); return; } // par : gx/gy sont ignorés (seul tap-point s'en sert)
