@@ -158,12 +158,18 @@ check('en-têtes : l\'unité la plus longue (dag, mag) tient dans une colonne de
     check('énoncés P4 et P5 (' + n + ') : 3 à 8 colonnes, n + 1 frontières, noms d\'unité de 4 caractères au plus (dam²)', bad === 0 && cutMax === 8, bad + ' / ' + cutMax);
     /* « Terminé » reste atteignable : le défilement automatique couvre aussi le placement des aires et volumes (en-tête à trois rangées), jamais celui des paliers 1 à 3 */
     const scrolls = async (p, act) => { await g.go('#/conv'); await g.go('#/conv/' + p); const calls = [], proto = g.w.HTMLElement.prototype, oldRect = proto.getBoundingClientRect, oldScroll = g.w.scrollBy;
-      proto.getBoundingClientRect = function () { const on = this.classList && this.classList.contains('key') && this.classList.contains('ok'); return { top: 0, left: 0, right: 50, width: 50, height: on ? 50 : 0, bottom: on ? g.w.innerHeight + 30 : 0 }; };
+      proto.getBoundingClientRect = function () { const on = this.classList && this.classList.contains('key') && this.classList.contains('ok'), pr = this.id === 'vprompt', bar = this.classList && this.classList.contains('topbar'); return { top: pr ? 200 : 0, left: 0, right: 50, width: 50, height: on ? 50 : 0, bottom: on ? g.w.innerHeight + 30 : bar ? 56 : 0 }; };
       g.w.scrollBy = (x, y) => calls.push(y);
       try { act(g.t.solveConv(g.t.convCurrent().ex)); } finally { proto.getBoundingClientRect = oldRect; g.w.scrollBy = oldScroll; }
       return calls; };
     const key = d => { const b = g.$('#vrun .pad .key[data-k="' + d + '"]'); if (b && !b.disabled) b.click(); };
     for (const p of [4, 5]) { const c = await scrolls(p, G => { key(G.place[0].expected); }); check('P' + p + ' : « Terminé » sous le bord pendant le placement : défilement de 38 px', c.length >= 1 && c[c.length - 1] === 38, JSON.stringify(c)); }
+    { // l'énoncé ne passe jamais sous la barre du haut : défilement limité à (haut de l'énoncé − bas de la barre − 4 px)
+      await g.go('#/conv'); await g.go('#/conv/5'); const calls = [], proto = g.w.HTMLElement.prototype, oldRect = proto.getBoundingClientRect, oldScroll = g.w.scrollBy;
+      proto.getBoundingClientRect = function () { const on = this.classList && this.classList.contains('key') && this.classList.contains('ok'), pr = this.id === 'vprompt', bar = this.classList && this.classList.contains('topbar'); return { top: pr ? 100 : 0, left: 0, right: 50, width: 50, height: on ? 50 : 0, bottom: on ? g.w.innerHeight + 300 : bar ? 56 : 0 }; };
+      g.w.scrollBy = (x, y) => calls.push(y);
+      try { const G = g.t.solveConv(g.t.convCurrent().ex); const b = g.$('#vrun .pad .key[data-k="' + G.place[0].expected + '"]'); b.click(); } finally { proto.getBoundingClientRect = oldRect; g.w.scrollBy = oldScroll; }
+      check('aires et volumes : le défilement automatique laisse l\'énoncé sous la barre (limité à 40 px ici : énoncé à 100 px, barre à 56 px)', calls.length >= 1 && calls[calls.length - 1] === 40, JSON.stringify(calls)); }
     for (const p of [1, 2, 3]) { const c = await scrolls(p, G => { key(String((Number(G.place[0].expected) + 1) % 10)); key(G.place[0].expected); }); check('P' + p + ' : le placement ne fait jamais défiler la page (comportement du lot 1 inchangé)', c.length === 0, JSON.stringify(c)); }
     check('aucune erreur jsdom (défilement)', g.errors.length === 0, g.errors.join('|')); }
   for (const [name, v] of Object.entries(TH)) {

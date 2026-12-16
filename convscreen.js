@@ -18,10 +18,11 @@ const CONV_STEP = {
 };
 /* nombre décimal (chaîne) → affichage, partie entière groupée par trois avec une espace insécable */
 /* Aires et volumes (lot 2) : une unité occupe 2 sous-colonnes (d, u) ou 3 (c, d, u). Le nom d'une colonne dit l'unité ET la sous-colonne ; les capacités (hL daL L, dL cL mL)
-   sont des noms portés par des sous-colonnes du volume : elles ne sont écrites (et nommées) que pour la famille « volume » ; ha et a (aires) ne sont écrits nulle part. */
+   sont des noms portés par des sous-colonnes du volume, et ha / a par la colonne des unités de hm² / dam² : ces noms fixes du tableau sont écrits sur une rangée sous d/u (c/d/u) et repris dans le nom accessible de la colonne ;
+   les sous-colonnes s'écrivent C, D, U en capitales (un « d » minuscule se lirait « déci »). */
 const CONV_SUBW = { c: 'centaines', d: 'dizaines', u: 'unités' };
 const convColName = c => c.sub ? c.unit + ' ' + CONV_SUBW[c.sub] : c.unit;
-const convColLabel = (c, fam) => convColName(c) + (fam === 'volume' && c.aliases && c.aliases.length ? ' (' + c.aliases[0] + ')' : '');
+const convColLabel = (c, fam) => convColName(c) + (c.aliases && c.aliases.length ? ' (' + c.aliases[0] + ')' : '');
 const convNum = t => { const [i, d] = String(t).split(','); return i.replace(/\B(?=(\d{3})+$)/g, ' ') + (d !== undefined ? ',' + d : ''); };
 
 /* ---------- Rendu du tableau (pur) ----------
@@ -40,8 +41,8 @@ function convTableHtml(run, ui) {
     L.cols.forEach(c => { const g = groups[groups.length - 1]; if (g && g.unit === c.unit) { g.n++; g.last = c.sub; } else groups.push({ unit: c.unit, n: 1, first: c.sub, last: c.sub }); }); // une fenêtre peut couper une unité : un seul nom, sur ses sous-colonnes visibles
     let at = 0;
     const g1 = groups.map(g => { const i = at; at += g.n; return `<span class="vh vg g${g.n}${i > 0 ? ' gs' : ''}${g.first !== top ? ' cutl' : ''}${g.last !== 'u' ? ' cutr' : ''}">${esc(g.unit)}</span>`; }).join('');
-    const sub = L.cols.map((c, i) => `<span class="vs${gstart(i) ? ' gs' : ''}">${esc(c.sub)}</span>`).join('');
-    const cap = L.family === 'volume' ? `<div class="vrow vcap" aria-hidden="true">${L.cols.map((c, i) => `<span class="vc${gstart(i) ? ' gs' : ''}">${esc((c.aliases || [])[0] || '')}</span>`).join('')}</div>` : '';
+    const sub = L.cols.map((c, i) => `<span class="vs${gstart(i) ? ' gs' : ''}">${esc(c.sub.toUpperCase())}</span>`).join('');
+    const cap = `<div class="vrow vcap" aria-hidden="true">${L.cols.map((c, i) => `<span class="vc${gstart(i) ? ' gs' : ''}">${esc((c.aliases || [])[0] || '')}</span>`).join('')}</div>`;
     head = `<div class="vrow vhead" aria-hidden="true">${g1}</div><div class="vrow vsub" aria-hidden="true">${sub}</div>${cap}`;
   }
   const body = L.cols.map((c, i) => {
@@ -82,7 +83,7 @@ function convFrontHtml(run) {
   for (let i = 0; i < slots; i++) {
     const lc = i > 0 ? L.cols[i - 1] : null, rc = i < n ? L.cols[i] : null, left = lc ? convColName(lc) : '', right = rc ? convColName(rc) : '', ko = String(i) === bad;
     const label = (i === 0 ? 'Virgule avant la colonne ' + right : i === n ? 'Virgule après la colonne ' + left : 'Virgule entre la colonne ' + left + ' et la colonne ' + right) + (ko ? ', essayée : faux' : '');
-    const side = c => !c ? '' : c.sub ? esc(c.unit) + '<i class="sb">' + esc(c.sub) + '</i>' : esc(c.unit); // aires et volumes : l'unité, puis sa sous-colonne en petit (deux colonnes voisines portent la même unité)
+    const side = c => !c ? '' : c.sub ? esc(c.unit) + '<i class="sb">' + esc(c.sub.toUpperCase()) + '</i>' : esc(c.unit); // aires et volumes : l'unité, puis sa sous-colonne en petit (deux colonnes voisines portent la même unité)
     out += `<button type="button" class="vfront${two ? ' two' : ''}${ko ? ' ko' : ''}" data-i="${i}"${ko ? ' aria-disabled="true"' : ''} aria-label="${esc(label)}"><span class="u">${side(lc)}</span><span class="c" aria-hidden="true">,</span><span class="u">${side(rc)}</span></button>`;
   }
   return out;
@@ -190,7 +191,11 @@ function convStart(pinned, carry, focus) {
     }
     if ((ph === 'read' && inst.msg) || (two && (ph === 'read' || ph === 'place'))) { // message long (révélation + explication) : « Terminé » ne doit pas rester sous le bord de l'écran ; aires et volumes : en-tête à trois rangées, le pavé descend (aussi pendant le placement, qui demande les 0 du bas du pavé)
       const ok = $('.key.ok'), r = ok && ok.getBoundingClientRect ? ok.getBoundingClientRect() : null;
-      if (r && r.height && r.bottom > window.innerHeight && window.scrollBy) { try { window.scrollBy(0, Math.ceil(r.bottom - window.innerHeight) + 8); } catch (e) { /* facultatif */ } }
+      if (r && r.height && r.bottom > window.innerHeight && window.scrollBy) {
+        let dy = Math.ceil(r.bottom - window.innerHeight) + 8;
+        if (two) { const pr = $('#vprompt'), bar = document.querySelector('.topbar'), pt = pr && pr.getBoundingClientRect ? pr.getBoundingClientRect().top : 0, bb = bar && bar.getBoundingClientRect ? bar.getBoundingClientRect().bottom : 0; dy = Math.max(0, Math.min(dy, Math.floor(pt - bb - 4))); } // aires et volumes : l'énoncé reste sous la barre du haut
+        if (dy > 0) { try { window.scrollBy(0, dy); } catch (e) { /* facultatif */ } }
+      }
     }
   };
 

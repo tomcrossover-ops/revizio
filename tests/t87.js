@@ -614,14 +614,14 @@ const css = rd('styles.css');
   const SUBS = { area: ['d', 'u'], volume: ['c', 'd', 'u'] };
   const expHead = (fam, cols) => {
     const groups = []; cols.forEach(c => { const g = groups[groups.length - 1]; if (g && g.u === c.unit) { g.n++; g.last = c.sub; } else groups.push({ u: c.unit, n: 1, first: c.sub, last: c.sub }); });
-    return { groups: groups.map(g => g.u + ':' + g.n), cutl: groups.map(g => g.first !== SUBS[fam][0]), cutr: groups.map(g => g.last !== 'u'), subs: cols.map(c => c.sub), caps: fam === 'volume' ? cols.map(c => (c.aliases || [])[0] || '') : null };
+    return { groups: groups.map(g => g.u + ':' + g.n), cutl: groups.map(g => g.first !== SUBS[fam][0]), cutr: groups.map(g => g.last !== 'u'), subs: cols.map(c => c.sub.toUpperCase()), caps: cols.map(c => (c.aliases || [])[0] || '') }; // C, D, U en capitales (un « d » minuscule se lit « déci »)
   };
   const headOf = root => {
     const gs = [...root.querySelectorAll('.vhead .vg')], cap = root.querySelector('.vcap');
     return { groups: gs.map(e => e.textContent + ':' + (/\bg(\d)\b/.exec(e.className) || [])[1]), cutl: gs.map(e => e.classList.contains('cutl')), cutr: gs.map(e => e.classList.contains('cutr')), subs: [...root.querySelectorAll('.vsub .vs')].map(e => e.textContent), caps: cap ? [...cap.querySelectorAll('.vc')].map(e => e.textContent) : null };
   };
   const bodyCount = g => g.$$('#vtab .vbody > *').length;
-  { const g = await mk(convSt({ p: 1, r: [], done: 0 })), doc = g.w.document; let cut = 0, N = 0; const bad = [], seenCap = new Set();
+  { const g = await mk(convSt({ p: 1, r: [], done: 0 })), doc = g.w.document; let cut = 0, N = 0, n_ha = 0; const bad = [], seenCap = new Set();
     for (const p of [4, 5]) for (let i = 0; i < 400; i++) {
       const ex = g.t.genConv(p), run = g.t.createConvRun(ex), fam = ex.family, cols = run.layout.cols, box = doc.createElement('div');
       box.innerHTML = '<div class="vtab" style="--n:' + cols.length + '">' + g.t.convTableHtml(run, { hidden: new Set() }) + '</div>';
@@ -629,16 +629,18 @@ const css = rd('styles.css');
       if (J(got.subs) !== J(want.subs) || J(got.caps) !== J(want.caps) || J(got.cutl) !== J(want.cutl) || J(got.cutr) !== J(want.cutr) || J(got.groups) !== J(want.groups)) bad.push(p + ' ' + J(cols.map(c => c.unit + c.sub)) + ' → ' + J(got) + ' ≠ ' + J(want));
       if (want.cutl.some(x => x) || want.cutr.some(x => x)) cut++;
       if (box.querySelectorAll('.vhead .vh').length !== want.groups.length || box.querySelectorAll('.vbody > *').length !== cols.length) bad.push('nombre de cellules ' + p);
-      if (box.querySelectorAll('.vcap').length !== (fam === 'volume' ? 1 : 0)) bad.push('rangée des capacités : ' + fam);
+      if (box.querySelectorAll('.vcap').length !== 1) bad.push('rangée des noms portés (ha, a, capacités) : ' + fam);
       { const okc = { vg: ['vh', 'vg', 'g1', 'g2', 'g3', 'gs', 'cutl', 'cutr'], vs: ['vs', 'gs'], vc: ['vc', 'gs'] }; // l'en-tête ne porte que des classes de forme (jamais d'état ni de colonne d'arrivée)
         box.querySelectorAll('.vhead > *, .vsub > *, .vcap > *').forEach(e => { const k = e.classList.contains('vg') ? 'vg' : e.classList.contains('vs') ? 'vs' : 'vc'; if (![...e.classList].every(c => okc[k].includes(c)) || [...e.attributes].some(a => a.name !== 'class')) bad.push('classe ou attribut inattendu dans l\'en-tête : ' + e.outerHTML); }); }
       const names = [...box.querySelectorAll('.vhead .vg')].map(e => e.textContent); if (new Set(names).size !== names.length) bad.push('unité répétée ' + names.join());
+      if (fam === 'area') cols.forEach((c, k) => { const w = { 'hm²': { u: 'ha' }, 'dam²': { u: 'a' } }[c.unit]; const cp = got.caps[k]; if (cp !== ((w && w[c.sub]) || '')) bad.push('nom porté sous ' + c.unit + ' ' + c.sub + ' : « ' + cp + ' »'); else if (w && w[c.sub]) seenCap.add(cp); });
       if (fam === 'volume') cols.forEach((c, k) => { const cp = got.caps[k], w = { 'dm³': { c: 'hL', d: 'daL', u: 'L' }, 'cm³': { c: 'dL', d: 'cL', u: 'mL' } }[c.unit]; if (cp !== (w ? w[c.sub] : '')) bad.push('capacité sous ' + c.unit + ' ' + c.sub + ' : « ' + cp + ' »'); else if (w) seenCap.add(cp); });
-      if (/(^|\s)(ha|a)(\s|$)/.test([...box.querySelectorAll('.vhead *, .vsub *, .vcap *')].map(e => e.textContent).join(' '))) bad.push('ha/a dans l\'en-tête');
+      // toute unité ha ou a de l'énoncé est écrite dans le tableau, sous hm² (ha) ou dam² (a), et nommée dans le nom accessible de sa colonne
+      for (const u of [ex.from.unit, ex.to.unit]) if (u === 'ha' || u === 'a') { const k = cols.findIndex(c => (c.aliases || []).includes(u)), vc = [...box.querySelectorAll('.vcap .vc')]; if (k < 0 || vc[k].textContent !== u || vc.filter(e => e.textContent === u).length !== 1) bad.push('« ' + u + ' » absent du tableau'); else { n_ha++; } }
     }
     check('aires et volumes : l\'en-tête à deux niveaux (unité sur ses sous-colonnes, d/u ou c/d/u, capacités) = la référence indépendante, sur ' + N + ' énoncés', bad.length === 0 && N === 800, bad.slice(0, 2).join(' ; '));
     check('en-tête : une fenêtre qui coupe une unité en deux est rencontrée (' + cut + ' cas) ; le nom de l\'unité n\'y est écrit qu\'une fois, sur les sous-colonnes visibles', cut >= 40, String(cut));
-    check('rangée des capacités : hL daL L (dm³) et dL cL mL (cm³) toutes rencontrées', ['hL', 'daL', 'L', 'dL', 'cL', 'mL'].every(x => seenCap.has(x)), J([...seenCap])); }
+    check('rangée des noms portés : ha, a (aires), hL daL L (dm³) et dL cL mL (cm³) tous rencontrés, et chaque ha / a des énoncés (' + n_ha + ') est écrit dans le tableau', n_ha >= 50 && ['ha', 'a', 'hL', 'daL', 'L', 'dL', 'cL', 'mL'].every(x => seenCap.has(x)), J([...seenCap])); }
 
   /* l'en-tête est le même pour toutes les colonnes et à chaque état : rien sur la colonne d'arrivée avant la pose, ni après */
   { const bad = []; let nQ = 0, acts = 0;
@@ -662,7 +664,7 @@ const css = rd('styles.css');
       const before = g.t.convState().done, G = grid(g), ex = cur(g).ex, plan = [{}, { p1: 1 }, { f: 1 }, { p0: 2 }, { r0: 2 }][t % 5];
       check('P' + p + ' : énoncé de la famille ' + fam + ', 3 à 8 colonnes, une case active sur la colonne de départ, aucun chiffre ni virgule ni lecture au départ', ex.family === fam && ex.cols >= 3 && ex.cols <= 8 && bodyCount(g) === ex.cols && g.$$('#vtab .vcell.active').length === 1 && g.$('#vtab .vcell.active').dataset.col === String(G.fromCol) && !g.$('#vtab .vcm') && !g.$('#vread .vcell'), String(ex.cols));
       if (t === 0) { const lb = G.cols.map((c, i) => (g.$('#vtab .vcell[data-col="' + i + '"]').getAttribute('aria-label') || '')).filter(x => x);
-        check('P' + p + ' : nom accessible d\'une colonne = unité + sous-colonne, sans chiffre ; le tableau les énumère', lb.length >= 1 && G.cols.every((c, i) => { const l = g.$('#vtab .vcell[data-col="' + i + '"]').getAttribute('aria-label'); return !l || l.indexOf('Colonne ' + c.unit + ' ' + ({ c: 'centaines', d: 'dizaines', u: 'unités' })[c.sub]) === 0; }) && lb.every(l => !/\d/.test(l)) && /dizaines/.test(g.$('#vtab').getAttribute('aria-label')), lb.slice(0, 2).join('|')); }
+        check('P' + p + ' : nom accessible d\'une colonne = unité + sous-colonne, sans chiffre ; le tableau les énumère', lb.length >= 1 && G.cols.every((c, i) => { const l = g.$('#vtab .vcell[data-col="' + i + '"]').getAttribute('aria-label'); return !l || l.indexOf('Colonne ' + c.unit + ' ' + ({ c: 'centaines', d: 'dizaines', u: 'unités' })[c.sub]) === 0 && (!(c.aliases || []).length || l.indexOf(' (' + c.aliases[0] + ')') > 0); }) && lb.every(l => !/\d/.test(l)) && /dizaines/.test(g.$('#vtab').getAttribute('aria-label')), lb.slice(0, 2).join('|')); }
       solveAll(g, plan);
       const sum = g.$('#vsum') || g.$('#vrecap');
       if (g.$$('#vtab .vcm.start.struck').length === 1) struckSeen++;
@@ -679,7 +681,7 @@ const css = rd('styles.css');
     for (const p of [4, 5]) { await g.go('#/conv'); await g.go('#/conv/' + p); const G = grid(g); G.place.forEach(c => press(g, c.expected));
       const fs = [...g.$$('#vfronts .vfront')], lab = fs.map(b => b.getAttribute('aria-label')), sig = b => b.className.replace(/\bko\b/, '').trim() + '|' + [...b.attributes].map(a => a.name).sort().join();
       check('P' + p + ' : ' + fs.length + ' frontières, étiquettes toutes différentes (unité + sous-colonne), jamais de « juste », mêmes classes et attributs pour toutes', fs.length === G.cols.length + 1 && new Set(lab).size === lab.length && lab.every(l => !/juste|correct|bonne|ici/i.test(l)) && /dizaines|unités|centaines/.test(lab[1]) && new Set(fs.map(sig)).size === 1, J(lab.slice(0, 3)));
-      check('P' + p + ' : le texte visible de chaque frontière intérieure donne l\'unité et la sous-colonne de chaque côté', fs.slice(1, -1).every(b => b.querySelectorAll('.u').length === 2 && [...b.querySelectorAll('.u')].every(u => /[²³]/.test(u.textContent) && /[cdu]$/.test(u.textContent))), fs[1] && fs[1].textContent); } }
+      check('P' + p + ' : le texte visible de chaque frontière intérieure donne l\'unité et la sous-colonne de chaque côté', fs.slice(1, -1).every(b => b.querySelectorAll('.u').length === 2 && [...b.querySelectorAll('.u')].every(u => /[²³]/.test(u.textContent) && /[CDU]$/.test(u.textContent))), fs[1] && fs[1].textContent); } }
 
   /* hub : 5 paliers, textes de présentation à jour */
   { const g = await hubOf(null);

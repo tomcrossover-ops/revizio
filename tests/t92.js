@@ -202,6 +202,13 @@ function suite(api, N, opts = {}) {
   ok('P4 : ha et a tirés, au départ et à l’arrivée', ['ha', 'a'].every(u => pairs(4).some(q => q[0] === u) && pairs(4).some(q => q[1] === u)), JSON.stringify(pairs(4)));
   ok('P4 : km², hm², dam², m², dm², cm², mm² tous tirés', ['km²', 'hm²', 'dam²', 'm²', 'dm²', 'cm²', 'mm²'].every(u => pairs(4).some(q => q.includes(u))), JSON.stringify(pairs(4)));
   ok('P4 : écarts de 2 et de 4 colonnes tirés', has(4, 's2') && has(4, 's4'), JSON.stringify(S[4]));
+  ok('P4 : écarts de 2, 4 et 6 colonnes tirés (m² ↔ mm², km² ↔ m², hm² ↔ dm², dam² ↔ cm² ou a ↔ cm² : les deux sens)', has(4, 's2') && has(4, 's4') && has(4, 's6') && [['m²', 'mm²'], ['mm²', 'm²'], ['km²', 'm²'], ['m²', 'km²']].every(([a, b]) => has(4, 'pair:' + a + '>' + b)), JSON.stringify(S[4]));
+  ok('P5 : m³ ↔ cm³ (les deux sens), m³ → mL, cm³ → m³ et écarts de 5 et de 6 colonnes tirés ; ex. 0,025 m³ = 25 000 cm³, 4 500 mm² = 0,0045 m²', [['m³', 'cm³'], ['cm³', 'm³'], ['m³', 'mL'], ['mL', 'm³']].every(([a, b]) => has(5, 'pair:' + a + '>' + b)) && has(5, 's5') && has(5, 's6'), JSON.stringify(S[5]));
+  ok('grands écarts : parts mesurées (aucune paire ne domine : au moins 8 % d’écarts de 6 colonnes en P4 et 5 % en P5, au plus 40 %)', [4, 5].every(p => { const t = Object.keys(S[p]).filter(k => /^s\d$/.test(k)).reduce((a, k) => a + S[p][k], 0), f = (S[p].s6 || 0) / t; return f >= (p === 4 ? .08 : .05) && f <= .4; }), JSON.stringify([S[4], S[5]]));
+  { const hand = (p, fam, v, f, t) => { const ex = { p, family: fam, from: { value: v, unit: f }, to: { unit: t }, digits: v.replace(',', '').length, cols: 0, pad: { left: 0, right: 0 } }; try { ex.cols = api.solveConv(ex).cols.length; return ex; } catch (e) { return null; } };
+    const CASES = [[4, 'area', '0,003', 'km²', 'm²', '3000'], [4, 'area', '4500', 'mm²', 'm²', '0,0045'], [4, 'area', '2500', 'm²', 'km²', '0,0025'], [4, 'area', '0,05', 'hm²', 'dm²', '50000'], [5, 'volume', '0,025', 'm³', 'cm³', '25000'], [5, 'volume', '4500', 'cm³', 'm³', '0,0045'], [5, 'volume', '0,004', 'm³', 'mL', '4000'], [5, 'volume', '3000', 'cL', 'm³', '0,03']]; // réponses calculées à la main
+    ok('questions fixées à la main, grands écarts : acceptées par le moteur et résultat juste (0,025 m³ = 25 000 cm³, 4 500 mm² = 0,0045 m² …)', CASES.every(([p, fam, v, f, t, r]) => { const ex = hand(p, fam, v, f, t); return ex && api.convOk(ex) && api.solveConv(ex).answer === r; }), JSON.stringify(CASES.map(([p, fam, v, f, t, r]) => { const ex = hand(p, fam, v, f, t); return ex && api.convOk(ex) && api.solveConv(ex).answer === r; })));
+    ok('grands écarts : un résultat de plus de 5 chiffres reste refusé (7 m³ → cm³, 3 m² → mm²)', [[5, 'volume', '7', 'm³', 'cm³'], [4, 'area', '3', 'm²', 'mm²']].every(([p, fam, v, f, t]) => { const ex = hand(p, fam, v, f, t); return ex && !api.convOk(ex); }), ''); }
   ok('P5 : L → cm³, cm³ → L, mL → dm³, m³ → L, dm³ → mL tirés (le lien litre / décimètre cube passe par les colonnes)', [['L', 'cm³'], ['cm³', 'L'], ['mL', 'dm³'], ['m³', 'L'], ['dm³', 'mL']].every(([a, b]) => has(5, 'pair:' + a + '>' + b)), JSON.stringify(pairs(5)));
   ok('P5 : hL, daL, dL, cL tirés aussi', ['hL', 'daL', 'dL', 'cL'].every(u => pairs(5).some(q => q.includes(u))), '');
   ok('P5 : jamais deux capacités seules (une unité de volume au moins)', pairs(5).every(q => q.some(u => CUBIC.includes(u))), '');
@@ -325,7 +332,9 @@ function probe(api, n) {
   ['colonnes publiées sans sous-colonne', 'if (c.sub) o.sub = c.sub;', ''],
   ['colonnes publiées sans noms portés', 'if (c.aliases) o.aliases = c.aliases.slice();', ''],
   ['palier 5 : CONV_LIVEP = 4', 'const CONV_LIVEP = 5,', 'const CONV_LIVEP = 4,'],
-  ['tirage géométrique : jamais de sens montant', 'if (down ? d < 1 || d > 4 : d > -1 || d < -4) continue;', 'if (d < 1 || d > 4) continue;'],
+  ['tirage géométrique : jamais de sens montant', 'if (down ? d < 1 || d > 6 : d > -1 || d < -6) continue;', 'if (d < 1 || d > 6) continue;'],
+  ['tirage géométrique : écart plafonné à 4 colonnes (m³ ↔ cm³, m² ↔ mm², km² ↔ m² jamais posés)', 'if (down ? d < 1 || d > 6 : d > -1 || d < -6) continue;', 'if (down ? d < 1 || d > 4 : d > -1 || d < -4) continue;'],
+  ['tirage des grands écarts : valeurs creuses du sens montant remplacées par un décimal', 'const sl = convInt(rng, 1, 2), lo = s - 4 + sl', 'const sl = convInt(rng, 3, 3), lo = s - 4 + sl'],
   ['tirage géométrique : jamais d’entier montant', "w <= 8 ? 'whole-up'", "w <= 8 ? 'dec-up'"],
   ['tirage géométrique : jamais d’entier descendant', "w <= 2 ? 'whole-down'", "w <= 2 ? 'dec-down'"],
   ['tirage géométrique : aucune colonne vide à droite', 'right: convInt(rng, 0, mx.right) }', 'right: 0 }'],
@@ -342,7 +351,7 @@ function probe(api, n) {
   ['unités à colonnes confondues : deux unités de la même colonne acceptées', "if (rf === rt) throw new RangeError(ex.from.unit === ex.to.unit ?", "if (rf === rt && ex.from.unit === ex.to.unit) throw new RangeError(ex.from.unit === ex.to.unit ?"],
   ['repli du palier 5 : 2,5 L → dm³ (même colonne)', "5: ['volume', '2,5', 'L', 'cm³']", "5: ['volume', '2,5', 'L', 'dm³']"]
   ];
-  const load = text => { const ctx = vm.createContext({}); return vm.runInContext(text + '\n;({ genConv, solveConv, createConvRun, CONV_MSG, convFallback, CONV_COLS, CONV_LIVEP })', ctx); };
+  const load = text => { const ctx = vm.createContext({}); return vm.runInContext(text + '\n;({ genConv, solveConv, createConvRun, convOk, CONV_MSG, convFallback, CONV_COLS, CONV_LIVEP })', ctx); };
   const vmReal = load(src);
   check('contrôle : conv.js chargé seul (vm) donne les mêmes questions que le harnais', same(vmReal.genConv(4, lcg(5)), T.genConv(4, lcg(5))) && same(vmReal.genConv(5, lcg(9)), T.genConv(5, lcg(9))), '');
   const base60 = suite(vmReal, 60, { runs: 40 }).fails;

@@ -165,7 +165,7 @@ function convDraw(rng, p) {
   return ex;
 }
 
-/* Paliers 4 (aires) et 5 (volumes) : tire une paire d'unités de colonnes différentes (de 1 à 4 colonnes d'écart : au-delà, le résultat dépasse 5 chiffres), puis une valeur du type voulu.
+/* Paliers 4 (aires) et 5 (volumes) : tire une paire d'unités de colonnes différentes (de 1 à 6 colonnes d'écart ; à 5 ou 6 colonnes d'écart, des valeurs « 0,025 → 25 000 » ou « 4 500 → 0,0045 » dont le résultat tient en 5 chiffres), puis une valeur du type voulu.
    Au palier 5, au moins une des deux unités est un volume : les litres se convertissent en passant par les colonnes (1 L = 1 dm³, 1 mL = 1 cm³). */
 function convDrawGeo(rng, p) {
   const family = p === 4 ? 'area' : 'volume', last = CONV_COLS[family].length - 1, R = CONV_RANK[family];
@@ -173,14 +173,25 @@ function convDrawGeo(rng, p) {
   const pairs = [];
   for (const a of names) for (const b of names) {
     const d = R[b] - R[a];
-    if (down ? d < 1 || d > 4 : d > -1 || d < -4) continue;
+    if (down ? d < 1 || d > 6 : d > -1 || d < -6) continue;
     if (p === 5 && !CONV_CUBIC.includes(a) && !CONV_CUBIC.includes(b)) continue;
     pairs.push([a, b]);
   }
   if (!pairs.length) return null;
   const [from, to] = pairs[convInt(rng, 0, pairs.length - 1)], rf = R[from], s = Math.abs(R[to] - rf);
   let value;
-  if (kind === 'whole-down') value = convDigits(rng, convInt(rng, 1, Math.min(3, rf + 1, CONV_MAXDIGITS - s)));
+  if (s >= 5) { // grands écarts (km² ↔ m², m² ↔ mm², m³ ↔ cm³ …) : seules des valeurs « creuses » donnent un résultat de 5 chiffres au plus
+    const sg = n => String(convInt(rng, 1, 9)) + (n > 1 ? String(convInt(rng, 1, 9)) : ''); // n chiffres significatifs, jamais de zéro final
+    if (down) { // 0,025 m³ = 25 000 cm³ : zéros de tête après la virgule
+      const z = convInt(rng, Math.max(0, s - 5), 2), sl = convInt(rng, 1, Math.max(1, 3 - z)), d = z + sl;
+      if (last - rf < d) return null;
+      value = '0,' + '0'.repeat(z) + sg(sl);
+    } else { // 4 500 mm² = 0,0045 m² : un ou deux chiffres suivis de zéros
+      const sl = convInt(rng, 1, 2), lo = s - 4 + sl, hi = Math.min(4, rf + 1);
+      if (lo > hi) return null;
+      const t = sg(sl); value = t + '0'.repeat(convInt(rng, lo, hi) - t.length);
+    }
+  } else if (kind === 'whole-down') value = convDigits(rng, convInt(rng, 1, Math.min(3, rf + 1, CONV_MAXDIGITS - s)));
   else if (kind === 'whole-up') value = convDigits(rng, convInt(rng, 1, Math.min(4, rf + 1)));
   else {
     if (last - rf < 1) return null;
