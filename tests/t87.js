@@ -54,8 +54,8 @@ const css = rd('styles.css');
   { const src = rd('convscreen.js'), app = rd('app.js');
     check('l\'écran ne lit jamais la grille attendue : ni solveConv, ni .expected, ni .alt, ni data-expected', !/solveConv\s*\(/.test(src.replace(/\/\*[\s\S]*?\*\//g, '')) && !/\.expected\b|\.alt\b|data-(expected|answer|ok|correct)/.test(src.replace(/\/\*[\s\S]*?\*\//g, '')));
     check('convFinish n\'est appelé qu\'à un seul endroit de l\'écran', (src.match(/convFinish\(/g) || []).length === 1, String((src.match(/convFinish\(/g) || []).length));
-    check('mode concentré : le routeur connaît conv/<palier>', /conv\\\/\[1-3\]/.test(app) || /conv\\\/\(/.test(app), 'regex focus');
-    check('version 3.45 : app et sw', /APP_VERSION = '3\.45'/.test(rd('core.js')) && /^const VERSION = '3\.45'/.test(rd('sw.js'))); }
+    check('mode concentré : le routeur connaît conv/<palier> pour les paliers 1 à 5', /conv\\\/\[1-5\]\$/.test(app), 'regex focus');
+    check('version 3.46 : app et sw', /APP_VERSION = '3\.46'/.test(rd('core.js')) && /^const VERSION = '3\.46'/.test(rd('sw.js'))); }
   check('convscreen.js déclaré : index.html, sw.js ASSETS, harness, t3', /<script src="convscreen\.js"><\/script>/.test(rd('index.html')) && /'convscreen\.js'/.test(rd('sw.js')) && /'convscreen\.js'/.test(rd('tests/harness.js')) && /convscreen\.js,app\.js/.test(rd('tests/t3.js')));
 
   /* ---------- routes ---------- */
@@ -65,6 +65,8 @@ const css = rd('styles.css');
   for (const bad of ['0', '6', '7', '9', '12', '1.5', '-1', 'x', '1e1', '', '%31', '03x', '0x2', '+2', '2.0', '2/1', '02']) { await h.go('#/conv/' + bad); check('route #/conv/' + J(bad) + ' (hors 1..5) : retour au hub', !!h.$('#app .conv-card') && cur(h) === null && h.w.location.hash === '#/conv', h.w.location.hash); }
   await h.go('#/conv/1'); check('mode concentré actif sur #/conv/1', h.w.document.body.classList.contains('focus'));
   await h.go('#/conv/3'); check('mode concentré actif sur #/conv/3', h.w.document.body.classList.contains('focus'));
+  for (const q of [4, 5]) { await h.go('#/conv/' + q); check('mode concentré actif sur #/conv/' + q + ' (aires, volumes)', h.w.document.body.classList.contains('focus')); }
+  for (const q of ['6', '0']) { await h.go('#/conv/' + q); check('pas de mode concentré sur #/conv/' + q + ' (retour au hub)', !h.w.document.body.classList.contains('focus') && !!h.$('#app .conv-card')); }
   await h.go('#/conv'); check('hub : pas de mode concentré, onglet Réviser actif', !h.w.document.body.classList.contains('focus') && (h.$('nav a.active') || {}).dataset.nav === 'revise');
   await h.go('#/conv/2'); check('une question : l\'onglet Réviser reste actif', (h.$('nav a.active') || {}).dataset.nav === 'revise');
   await h.go('#/'); check('accueil : pas de mode concentré', !h.w.document.body.classList.contains('focus'));
@@ -254,7 +256,7 @@ const css = rd('styles.css');
     return out;
   };
   { const all = [], plans = [{}, { p0: 1 }, { f: 1 }, { f: 2, r0: 1 }, { p1: 2, r1: 2 }, { r0: 1 }]; let nQ = 0, acts = 0;
-    for (const p of [1, 2, 3]) {
+    for (const p of [1, 2, 3, 4, 5]) {
       h = await mk(convSt({ p: p === 1 ? 2 : 1, r: [], done: 0 })); T = h.t; // jamais le palier courant : rejeu (P1) ou essai libre (P2, P3)
       for (let t = 0; t < 16; t++) {
         await h.go('#/conv'); await h.go('#/conv/' + p); const G = grid(h), plan = plans[t % plans.length], tags = Object.keys(plan);
@@ -586,6 +588,104 @@ const css = rd('styles.css');
       if (d === undefined) continue; ok1 = true; press(h, d); const m = msg(h);
       check('unités : un autre chiffre du nombre dans la case des unités : message « commence par le chiffre des unités », sans chiffre', /chiffre des unités/.test(m) && !/\d/.test(m) && h.$('#vtab .vcell.active').dataset.st === 'wrong', m); }
     check('unités : cas trouvé', ok1); }
+
+  /* ---------- lot 2 (3.46) : paliers 1 à 3 inchangés à l'écran, en-tête à deux niveaux des aires et des volumes ---------- */
+  { /* empreinte (sha1) de l'écran des paliers 1 à 3 (tout #app, à chaque état de 14 exercices par palier, avec essais faux, révélation, mauvaise frontière), Math.random à graine : mesurée sur c42211a avant toute modification de l'écran */
+    const lcg = seed => { let x = seed >>> 0; return () => { x = (Math.imul(x, 1664525) + 1013904223) >>> 0; return x / 4294967296; }; };
+    const hash = require('crypto').createHash('sha1'); let n = 0;
+    for (const p of [1, 2, 3]) {
+      const g = await mk(convSt({ p: p === 1 ? 2 : 1, r: [], done: 0 })); g.w.Math.random = lcg(9000 + p);
+      const snap = () => { hash.update(g.$('#app').innerHTML + '\u0001'); n++; };
+      for (let t = 0; t < 14; t++) {
+        await g.go('#/conv'); await g.go('#/conv/' + p);
+        const G = grid(g), wr = e => String((Number(e) + 1) % 10), bad = t % 3;
+        snap();
+        G.place.forEach((c, i) => { if (bad === 1 && i === 1) { press(g, wr(c.expected)); snap(); press(g, c.expected); } else if (bad === 2 && i === 0) { press(g, wr(c.expected)); snap(); press(g, wr(wr(c.expected))); snap(); } else press(g, c.expected); snap(); });
+        if (bad === 1) { front(g, (G.frontier.after + 1) % G.frontier.slots); snap(); }
+        front(g, G.frontier.after); snap();
+        G.read.forEach(c => { press(g, c.expected); snap(); });
+        press(g, 'ok'); snap();
+      }
+    }
+    const fp = hash.digest('hex');
+    check('paliers 1 à 3 : l\'écran est inchangé octet pour octet (' + n + ' états, empreinte sha1 mesurée sur la base c42211a)', fp === 'b9f763ee912b0460de891268de31ae32cb8e3136', fp + ' / ' + n); }
+
+  /* référence INDÉPENDANTE de l'écran : l'en-tête attendu d'après les colonnes publiées (unité, sous-colonne, noms) */
+  const SUBS = { area: ['d', 'u'], volume: ['c', 'd', 'u'] };
+  const expHead = (fam, cols) => {
+    const groups = []; cols.forEach(c => { const g = groups[groups.length - 1]; if (g && g.u === c.unit) { g.n++; g.last = c.sub; } else groups.push({ u: c.unit, n: 1, first: c.sub, last: c.sub }); });
+    return { groups: groups.map(g => g.u + ':' + g.n), cutl: groups.map(g => g.first !== SUBS[fam][0]), cutr: groups.map(g => g.last !== 'u'), subs: cols.map(c => c.sub), caps: fam === 'volume' ? cols.map(c => (c.aliases || [])[0] || '') : null };
+  };
+  const headOf = root => {
+    const gs = [...root.querySelectorAll('.vhead .vg')], cap = root.querySelector('.vcap');
+    return { groups: gs.map(e => e.textContent + ':' + (/\bg(\d)\b/.exec(e.className) || [])[1]), cutl: gs.map(e => e.classList.contains('cutl')), cutr: gs.map(e => e.classList.contains('cutr')), subs: [...root.querySelectorAll('.vsub .vs')].map(e => e.textContent), caps: cap ? [...cap.querySelectorAll('.vc')].map(e => e.textContent) : null };
+  };
+  const bodyCount = g => g.$$('#vtab .vbody > *').length;
+  { const g = await mk(convSt({ p: 1, r: [], done: 0 })), doc = g.w.document; let cut = 0, N = 0; const bad = [], seenCap = new Set();
+    for (const p of [4, 5]) for (let i = 0; i < 400; i++) {
+      const ex = g.t.genConv(p), run = g.t.createConvRun(ex), fam = ex.family, cols = run.layout.cols, box = doc.createElement('div');
+      box.innerHTML = '<div class="vtab" style="--n:' + cols.length + '">' + g.t.convTableHtml(run, { hidden: new Set() }) + '</div>';
+      const got = headOf(box), want = expHead(fam, cols); N++;
+      if (J(got.subs) !== J(want.subs) || J(got.caps) !== J(want.caps) || J(got.cutl) !== J(want.cutl) || J(got.cutr) !== J(want.cutr) || J(got.groups) !== J(want.groups)) bad.push(p + ' ' + J(cols.map(c => c.unit + c.sub)) + ' → ' + J(got) + ' ≠ ' + J(want));
+      if (want.cutl.some(x => x) || want.cutr.some(x => x)) cut++;
+      if (box.querySelectorAll('.vhead .vh').length !== want.groups.length || box.querySelectorAll('.vbody > *').length !== cols.length) bad.push('nombre de cellules ' + p);
+      if (box.querySelectorAll('.vcap').length !== (fam === 'volume' ? 1 : 0)) bad.push('rangée des capacités : ' + fam);
+      { const okc = { vg: ['vh', 'vg', 'g1', 'g2', 'g3', 'gs', 'cutl', 'cutr'], vs: ['vs', 'gs'], vc: ['vc', 'gs'] }; // l'en-tête ne porte que des classes de forme (jamais d'état ni de colonne d'arrivée)
+        box.querySelectorAll('.vhead > *, .vsub > *, .vcap > *').forEach(e => { const k = e.classList.contains('vg') ? 'vg' : e.classList.contains('vs') ? 'vs' : 'vc'; if (![...e.classList].every(c => okc[k].includes(c)) || [...e.attributes].some(a => a.name !== 'class')) bad.push('classe ou attribut inattendu dans l\'en-tête : ' + e.outerHTML); }); }
+      const names = [...box.querySelectorAll('.vhead .vg')].map(e => e.textContent); if (new Set(names).size !== names.length) bad.push('unité répétée ' + names.join());
+      if (fam === 'volume') cols.forEach((c, k) => { const cp = got.caps[k], w = { 'dm³': { c: 'hL', d: 'daL', u: 'L' }, 'cm³': { c: 'dL', d: 'cL', u: 'mL' } }[c.unit]; if (cp !== (w ? w[c.sub] : '')) bad.push('capacité sous ' + c.unit + ' ' + c.sub + ' : « ' + cp + ' »'); else if (w) seenCap.add(cp); });
+      if (/(^|\s)(ha|a)(\s|$)/.test([...box.querySelectorAll('.vhead *, .vsub *, .vcap *')].map(e => e.textContent).join(' '))) bad.push('ha/a dans l\'en-tête');
+    }
+    check('aires et volumes : l\'en-tête à deux niveaux (unité sur ses sous-colonnes, d/u ou c/d/u, capacités) = la référence indépendante, sur ' + N + ' énoncés', bad.length === 0 && N === 800, bad.slice(0, 2).join(' ; '));
+    check('en-tête : une fenêtre qui coupe une unité en deux est rencontrée (' + cut + ' cas) ; le nom de l\'unité n\'y est écrit qu\'une fois, sur les sous-colonnes visibles', cut >= 40, String(cut));
+    check('rangée des capacités : hL daL L (dm³) et dL cL mL (cm³) toutes rencontrées', ['hL', 'daL', 'L', 'dL', 'cL', 'mL'].every(x => seenCap.has(x)), J([...seenCap])); }
+
+  /* l'en-tête est le même pour toutes les colonnes et à chaque état : rien sur la colonne d'arrivée avant la pose, ni après */
+  { const bad = []; let nQ = 0, acts = 0;
+    for (const p of [4, 5]) {
+      const g = await mk(convSt({ p: 1, r: [], done: 0 }));
+      for (let t = 0; t < 8; t++) {
+        await g.go('#/conv'); await g.go('#/conv/' + p); const hd = () => [...g.$$('#vtab .vhead, #vtab .vsub, #vtab .vcap')].map(e => e.outerHTML).join('|'), h0 = hd(); nQ++;
+        if (!h0) bad.push('P' + p + ' : pas d\'en-tête');
+        const chk = label => { acts++; if (hd() !== h0) bad.push('P' + p + ' avant « ' + label + ' » : en-tête modifié'); };
+        solveAll(g, t % 2 ? { p1: 1, f: 1, r0: 1 } : { p0: 2 }, chk);
+        chk('fin');
+      }
+    }
+    check('en-tête à deux niveaux : identique à chacun des ' + acts + ' états de ' + nQ + ' exercices P4 et P5 (aucun indice sur la colonne d\'arrivée, ni avant ni après la pose)', bad.length === 0 && nQ === 16, bad[0]); }
+
+  /* exercices complets à l'écran, P4 et P5 : virgule de départ barrée, 2 essais, révélation, un seul convFinish, libellés sans réponse */
+  for (const p of [4, 5]) {
+    const g = await mk(convSt({ p: 1, r: [], done: 0 })), fam = p === 4 ? 'area' : 'volume'; let nOk = 0, struckSeen = 0, revSeen = 0;
+    for (let t = 0; t < 10; t++) {
+      await g.go('#/conv'); await g.go('#/conv/' + p);
+      const before = g.t.convState().done, G = grid(g), ex = cur(g).ex, plan = [{}, { p1: 1 }, { f: 1 }, { p0: 2 }, { r0: 2 }][t % 5];
+      check('P' + p + ' : énoncé de la famille ' + fam + ', 3 à 8 colonnes, une case active sur la colonne de départ, aucun chiffre ni virgule ni lecture au départ', ex.family === fam && ex.cols >= 3 && ex.cols <= 8 && bodyCount(g) === ex.cols && g.$$('#vtab .vcell.active').length === 1 && g.$('#vtab .vcell.active').dataset.col === String(G.fromCol) && !g.$('#vtab .vcm') && !g.$('#vread .vcell'), String(ex.cols));
+      if (t === 0) { const lb = G.cols.map((c, i) => (g.$('#vtab .vcell[data-col="' + i + '"]').getAttribute('aria-label') || '')).filter(x => x);
+        check('P' + p + ' : nom accessible d\'une colonne = unité + sous-colonne, sans chiffre ; le tableau les énumère', lb.length >= 1 && G.cols.every((c, i) => { const l = g.$('#vtab .vcell[data-col="' + i + '"]').getAttribute('aria-label'); return !l || l.indexOf('Colonne ' + c.unit + ' ' + ({ c: 'centaines', d: 'dizaines', u: 'unités' })[c.sub]) === 0; }) && lb.every(l => !/\d/.test(l)) && /dizaines/.test(g.$('#vtab').getAttribute('aria-label')), lb.slice(0, 2).join('|')); }
+      solveAll(g, plan);
+      const sum = g.$('#vsum') || g.$('#vrecap');
+      if (g.$$('#vtab .vcm.start.struck').length === 1) struckSeen++;
+      if (g.$$('#vtab .vcell[data-st="revealed"]').length) revSeen++;
+      if (g.t.convState().done === before + 1 && !!sum && /Résultat/.test(sum.textContent) && g.errors.length === 0) nOk++; else check('P' + p + ' : exercice ' + t + ' compté une fois', false, J({ d: g.t.convState().done, b: before, plan, e: g.errors }));
+    }
+    check('P' + p + ' : 10 exercices complets (essais faux, révélation, mauvaise frontière) : un seul convFinish chacun, aucune erreur jsdom', nOk === 10 && g.errors.length === 0, nOk + ' ' + g.errors.join('|'));
+    check('P' + p + ' : virgule du nombre de départ barrée dès la virgule d\'arrivée posée (une seule)', struckSeen === 10, String(struckSeen));
+    check('P' + p + ' : une révélation (second échec) a été exercée', revSeen >= 2, String(revSeen));
+  }
+
+  /* la bande des frontières : étiquettes lisibles aussi quand deux colonnes portent la même unité (sous-colonnes) */
+  { const g = await mk(convSt({ p: 1, r: [], done: 0 }));
+    for (const p of [4, 5]) { await g.go('#/conv'); await g.go('#/conv/' + p); const G = grid(g); G.place.forEach(c => press(g, c.expected));
+      const fs = [...g.$$('#vfronts .vfront')], lab = fs.map(b => b.getAttribute('aria-label')), sig = b => b.className.replace(/\bko\b/, '').trim() + '|' + [...b.attributes].map(a => a.name).sort().join();
+      check('P' + p + ' : ' + fs.length + ' frontières, étiquettes toutes différentes (unité + sous-colonne), jamais de « juste », mêmes classes et attributs pour toutes', fs.length === G.cols.length + 1 && new Set(lab).size === lab.length && lab.every(l => !/juste|correct|bonne|ici/i.test(l)) && /dizaines|unités|centaines/.test(lab[1]) && new Set(fs.map(sig)).size === 1, J(lab.slice(0, 3)));
+      check('P' + p + ' : le texte visible de chaque frontière intérieure donne l\'unité et la sous-colonne de chaque côté', fs.slice(1, -1).every(b => b.querySelectorAll('.u').length === 2 && [...b.querySelectorAll('.u')].every(u => /[²³]/.test(u.textContent) && /[cdu]$/.test(u.textContent))), fs[1] && fs[1].textContent); } }
+
+  /* hub : 5 paliers, textes de présentation à jour */
+  { const g = await hubOf(null);
+    check('hub : la présentation parle des aires et des volumes (plus seulement longueurs, masses et capacités)', /aires/.test(g.$('#app .atl-intro').textContent) && /volumes/.test(g.$('#app .atl-intro').textContent), g.$('#app .atl-intro').textContent.slice(0, 160));
+    const pal = g.$$('#app .vpal');
+    check('hub : P4 « Aires : m², dm², cm², ha… » et P5 « Volumes et litres : m³, dm³, L… »', /^P4Aires : m², dm², cm², ha…/.test(pal[3].textContent) && /^P5Volumes et litres : m³, dm³, L…/.test(pal[4].textContent), pal[3].textContent + ' / ' + pal[4].textContent); }
   noErr(h, 'fin');
   done();
 })();

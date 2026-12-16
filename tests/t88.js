@@ -13,7 +13,7 @@ const css = rd('styles.css');
 const rule = sel => { const i = css.indexOf('\n' + sel + ' {'); if (i < 0) return ''; return css.slice(i + 1, css.indexOf('}', i) + 1); };
 
 /* ---------- version 3.44 ---------- */
-check('version 3.45 : core.js ligne 4, sw.js ligne 1, t2 et t68', /^const APP_VERSION = '3\.45'/.test(rd('core.js').split('\n')[3]) && /^const VERSION = '3\.45'/.test(rd('sw.js').split('\n')[0]) && /Version installée : 3\\\.45/.test(rd('tests/t2.js')) && /3\\\.45/.test(rd('tests/t68.js')));
+check('version 3.46 : core.js ligne 4, sw.js ligne 1, t2 et t68', /^const APP_VERSION = '3\.46'/.test(rd('core.js').split('\n')[3]) && /^const VERSION = '3\.46'/.test(rd('sw.js').split('\n')[0]) && /Version installée : 3\\\.46/.test(rd('tests/t2.js')) && /3\\\.46/.test(rd('tests/t68.js')));
 
 /* ---------- CSS : mise en page à 390 px ---------- */
 check('CSS : tableau en grille de colonnes minmax(0, 1fr), contenu rogné par le cadre (pas de défilement horizontal)', /\.vtab \.vrow \{[^}]*grid-template-columns: repeat\(var\(--n\), minmax\(0, 1fr\)\)/.test(css) && /\.vtab \{[^}]*overflow: hidden/.test(css));
@@ -137,6 +137,43 @@ check('en-têtes : l\'unité la plus longue (dag, mag) tient dans une colonne de
     need('palier en essai libre : contour pointillé (--muted) sur le fond', muted, bg, 3);
     need('palier : texte (--text) sur le fond', text, bg, 4.5);
     need('palier validé : texte sur son fond', text, mix(ok, 12, card), 4.5);
+  }
+
+  /* ---------- lot 2 (3.46) : aires et volumes — en-tête à deux niveaux, rangée des capacités, 8 colonnes à 390 ET 320 px ---------- */
+  { const px = (sel, prop) => { const m = new RegExp(prop + ': (\\d+)px').exec(rule(sel)); return m ? Number(m[1]) : NaN; };
+    const hU = px('.vtab .vh.vg', 'min-height'), hS = px('.vtab .vs', 'min-height'), hC = px('.vtab .vc', 'min-height');
+    check('CSS : en-tête à trois rangées compact (unité, sous-colonne, capacité : ' + [hU, hS, hC].join(' + ') + ' px) : 80 px au plus, pour que le pavé reste près de l\'écran à 667 px', hU >= 24 && hS >= 18 && hC >= 18 && hU + hS + hC <= 80);
+    check('CSS : texte des sous-colonnes et des capacités ≥ 12 px (.75 rem), unité .82 rem', /\.vtab \.vs, \.vtab \.vc \{[^}]*font-size: \.75rem/.test(css) && /\.vtab \.vh\.vg \{[^}]*font-size: \.82rem/.test(css));
+    check('CSS : une unité s\'étend sur ses sous-colonnes (g1, g2, g3 = grid-column: span n), dans la même grille de colonnes que le corps', [1, 2, 3].every(n => new RegExp('\\.vtab \\.g' + n + ' \\{ grid-column: span ' + n + '; \\}').test(css)) && /\.vtab \.vrow \{[^}]*repeat\(var\(--n\), minmax\(0, 1fr\)\)/.test(css));
+    check('CSS : filet de 2 px entre deux unités, en pointillé quand la fenêtre coupe une unité (cutl / cutr)', /\.vtab \.gs \{[^}]*border-left: 2px solid var\(--muted\)/.test(css) && /\.vtab \.vg\.cutl \{[^}]*border-left: 2px dashed/.test(css) && /\.vtab \.vg\.cutr \{[^}]*border-right: 2px dashed/.test(css));
+    check('CSS : à 340 px et moins, le nom d\'unité passe à .72 rem (colonnes de 36 px) ; frontières à deux unités après les règles des thèmes', /@media \(max-width: 340px\) \{ \.vtab \.vh\.vg \{ font-size: \.72rem; \} \}/.test(css) && css.indexOf('html .vfront.two {') > css.indexOf('html[data-theme] .vfront {') && /@media \(max-width: 340px\) \{ html \.vfront\.two \{ font-size: \.7rem/.test(css));
+    const W320 = 320 - 32; // gouttières de 16 px
+    check('géométrie à 320 px : 8 colonnes de 36 px tiennent dans 288 px (9 colonnes non) ; à 390 px : 44 px', 8 * 36 <= W320 && 9 * 36 > W320 && 8 * CELL <= USABLE);
+    check('en-têtes à 320 px : la plus longue unité (dam², .72 rem) et les capacités (daL, .75 rem) tiennent dans une colonne de 36 px', unitW('dam²') * .72 / .82 <= 36 && (3 * 0.62 * 12 + 2) <= 36, unitW('dam²').toFixed(1));
+    const fc2 = /const convFrontColsTwo = slots => ([^\n;]+);/.exec(src), frontCols2 = fc2 ? new Function('convFrontCols', 'slots', 'return ' + fc2[1]).bind(null, frontCols) : null;
+    check('frontières des aires et volumes : 4 à 9 boutons, jamais seul sur la dernière ligne, 4 par ligne au plus (≥ 65 px à 320 px)', !!frontCols2 && [4, 5, 6, 7, 8, 9].every(n => { const k = frontCols2(n); return k >= 1 && k <= 4 && n % k !== 1 && (W320 - (k - 1) * 6) / k >= 65; }), frontCols2 ? [4, 5, 6, 7, 8, 9].map(n => n + ':' + frontCols2(n)).join(' ') : 'absent'); }
+  { const g = await make({ store: { v: 2, settings: { name: 'T', level: '6e', profileDone: true, lastBackup: Date.now() }, courses: [], cards: [], decks: [], activity: { days: [], conv: { p: 1, r: [], done: 0 } } } }); await g.wait(60);
+    let bad = 0, n = 0, cutMax = 0;
+    for (const p of [4, 5]) for (let i = 0; i < 1500; i++) { const ex = g.t.genConv(p), gr = g.t.solveConv(ex); n++; if (gr.cols.length > 8 || gr.cols.length < 3 || gr.frontier.slots !== gr.cols.length + 1 || gr.cols.some(c => c.unit.length > 4)) bad++; cutMax = Math.max(cutMax, gr.cols.length); }
+    check('énoncés P4 et P5 (' + n + ') : 3 à 8 colonnes, n + 1 frontières, noms d\'unité de 4 caractères au plus (dam²)', bad === 0 && cutMax === 8, bad + ' / ' + cutMax);
+    /* « Terminé » reste atteignable : le défilement automatique couvre aussi le placement des aires et volumes (en-tête à trois rangées), jamais celui des paliers 1 à 3 */
+    const scrolls = async (p, act) => { await g.go('#/conv'); await g.go('#/conv/' + p); const calls = [], proto = g.w.HTMLElement.prototype, oldRect = proto.getBoundingClientRect, oldScroll = g.w.scrollBy;
+      proto.getBoundingClientRect = function () { const on = this.classList && this.classList.contains('key') && this.classList.contains('ok'); return { top: 0, left: 0, right: 50, width: 50, height: on ? 50 : 0, bottom: on ? g.w.innerHeight + 30 : 0 }; };
+      g.w.scrollBy = (x, y) => calls.push(y);
+      try { act(g.t.solveConv(g.t.convCurrent().ex)); } finally { proto.getBoundingClientRect = oldRect; g.w.scrollBy = oldScroll; }
+      return calls; };
+    const key = d => { const b = g.$('#vrun .pad .key[data-k="' + d + '"]'); if (b && !b.disabled) b.click(); };
+    for (const p of [4, 5]) { const c = await scrolls(p, G => { key(G.place[0].expected); }); check('P' + p + ' : « Terminé » sous le bord pendant le placement : défilement de 38 px', c.length >= 1 && c[c.length - 1] === 38, JSON.stringify(c)); }
+    for (const p of [1, 2, 3]) { const c = await scrolls(p, G => { key(String((Number(G.place[0].expected) + 1) % 10)); key(G.place[0].expected); }); check('P' + p + ' : le placement ne fait jamais défiler la page (comportement du lot 1 inchangé)', c.length === 0, JSON.stringify(c)); }
+    check('aucune erreur jsdom (défilement)', g.errors.length === 0, g.errors.join('|')); }
+  for (const [name, v] of Object.entries(TH)) {
+    const c = k => hex(v[k]), card = c('--card'), text = c('--text'), prim = c('--primary'), muted = c('--muted');
+    const pc = sel => { const m = /color-mix\(in srgb, var\(--primary\) (\d+)%, var\(--card\)\)/.exec(rule(sel)); return m ? Number(m[1]) : NaN; };
+    const pU = pc('.vtab .vh.vg'), pS = pc('.vtab .vs, .vtab .vc');
+    const need = (label, fg, back, min) => { const r = ratio(fg, back); check('contraste ' + name + ' : ' + label + ' ≥ ' + min + ' (' + r.toFixed(2) + ')', r >= min); };
+    need('nom d\'unité d\'en-tête (--text) sur son fond (' + pU + ' % primaire)', text, mix(prim, pU, card), 4.5);
+    need('sous-colonne d / u / c et capacité hL… (--text) sur leur fond (' + pS + ' % primaire)', text, mix(prim, pS, card), 4.5);
+    need('filet entre deux unités (--muted) sur la carte', muted, card, 3);
   }
   { const sysOwn = vars(body(css, 'html[data-theme="systeme"] {')), merged = Object.assign({}, light, dark, sysOwn), alone = TH.systeme;
     check('Système en mode sombre : mêmes couleurs que Système seul (états des conversions inclus)', Object.keys(dark).every(k => merged[k] === alone[k]));

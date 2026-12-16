@@ -679,6 +679,18 @@ html .vtab button.vcell.rev { background: color-mix(in srgb, var(--warn) 18%, va
 .vtab .vcm.start.struck { color: var(--text); } /* virgule du nombre de départ barrée une fois la virgule d'arrivée posée : un trait en diagonale (la forme, pas seulement la couleur) */
 .vtab .vcm.start.struck::after { content: ''; position: absolute; left: -5px; right: -5px; top: 42%; border-top: 3px solid var(--ko); transform: rotate(-50deg); }
 .vtab .vcell:has(> .vcm.res) { border-right: 3px solid var(--link); }
+/* aires et volumes (lot 2) : en-tête à deux niveaux (unité sur ses sous-colonnes, puis d/u ou c/d/u), rangée des capacités (volumes), filet entre deux unités. Texte --text partout (contrastes lus par t88). */
+.vtab .vh.vg { min-height: 30px; background: color-mix(in srgb, var(--primary) 16%, var(--card)); font-size: .82rem; }
+.vtab .vs, .vtab .vc { display: grid; place-items: center; box-sizing: border-box; min-width: 0; margin: 0; padding: 0 1px; border-bottom: 1px solid var(--line); border-right: 1px solid var(--line); background: color-mix(in srgb, var(--primary) 8%, var(--card)); color: var(--text); font-size: .75rem; font-weight: 700; line-height: 1; text-transform: none; letter-spacing: 0; text-shadow: none; box-shadow: none; overflow: hidden; }
+.vtab .vs { min-height: 22px; }
+.vtab .vc { min-height: 24px; }
+.vtab .g1 { grid-column: span 1; }
+.vtab .g2 { grid-column: span 2; }
+.vtab .g3 { grid-column: span 3; }
+.vtab .gs { border-left: 2px solid var(--muted); }
+.vtab .vg.cutl { border-left: 2px dashed var(--muted); }
+.vtab .vg.cutr { border-right: 2px dashed var(--muted); }
+@media (max-width: 340px) { .vtab .vh.vg { font-size: .72rem; } }
 .vread { margin-top: 8px; }
 .vread .vrl { margin: 0 0 4px; font-size: .9rem; }
 .vrd { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 4px; }
@@ -698,6 +710,11 @@ html .vrd button.vcell.rev { border-style: dashed; border-color: var(--warn); ba
 html[data-theme] .vfront { background: var(--card); color: var(--text); text-transform: none; letter-spacing: 0; font-size: .85rem; box-shadow: none; text-shadow: none; border-radius: 10px; }
 html[data-theme] .vfront:hover { background: var(--card); }
 html[data-theme] .vfront.ko { border-style: dashed; border-color: var(--ko); background: color-mix(in srgb, var(--ko) 14%, var(--card)); color: var(--text); opacity: 1; }
+/* aires et volumes : un bouton porte deux unités + deux sous-colonnes (après les règles des thèmes, qui fixent .vfront à .85rem) */
+html .vfront.two { gap: 3px; padding: 0 2px; font-size: .8rem; }
+.vfront.two .u { display: grid; justify-items: center; line-height: 1.1; min-width: 0; }
+.vfront.two .sb { font-style: normal; font-size: .68rem; font-weight: 700; }
+@media (max-width: 340px) { html .vfront.two { font-size: .7rem; gap: 1px; padding: 0 1px; } .vfront.two .sb { font-size: .62rem; } }
 .vpad .key.ok { font-size: 1rem; }
 .vpad .key.ok:disabled { opacity: .55; }
 
