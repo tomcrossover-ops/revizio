@@ -13,7 +13,7 @@ const css = rd('styles.css');
 const rule = sel => { const i = css.indexOf('\n' + sel + ' {'); if (i < 0) return ''; return css.slice(i + 1, css.indexOf('}', i) + 1); };
 
 /* ---------- version 3.44 ---------- */
-check('version 3.46.1 : core.js ligne 4, sw.js ligne 1, t2 et t68', /^const APP_VERSION = '3\.46\.1'/.test(rd('core.js').split('\n')[3]) && /^const VERSION = '3\.46\.1'/.test(rd('sw.js').split('\n')[0]) && /Version installée : 3\\\.46/.test(rd('tests/t2.js')) && /3\\\.46/.test(rd('tests/t68.js')));
+check('version 3.46.2 : core.js ligne 4, sw.js ligne 1, t2 et t68', /^const APP_VERSION = '3\.46\.2'/.test(rd('core.js').split('\n')[3]) && /^const VERSION = '3\.46\.2'/.test(rd('sw.js').split('\n')[0]) && /Version installée : 3\\\.46\\\.2/.test(rd('tests/t2.js')) && /3\\\.46/.test(rd('tests/t68.js')));
 
 /* ---------- CSS : mise en page à 390 px ---------- */
 check('CSS : tableau en grille de colonnes minmax(0, 1fr), contenu rogné par le cadre (pas de défilement horizontal)', /\.vtab \.vrow \{[^}]*grid-template-columns: repeat\(var\(--n\), minmax\(0, 1fr\)\)/.test(css) && /\.vtab \{[^}]*overflow: hidden/.test(css));
@@ -22,6 +22,7 @@ check('CSS : cases de lecture de 44 px qui passent à la ligne', /\.vrd \{[^}]*f
 check('CSS : titre de la question sur une ligne (Système en capitales espacées, Anime en italique épais)', /\.conv-run \.qtop \.atl-title \{[^}]*font-size: 1\.05rem/.test(css) && /html\[data-theme="systeme"\] \.conv-run \.qtop \.atl-title \{[^}]*font-size: \.85rem/.test(css) && /html\[data-theme="anime"\] \.conv-run \.qtop \.atl-title \{[^}]*font-size: \.9\d?rem/.test(css));
 check('CSS : texte d\'étape sur deux lignes réservées (le pavé monte, « Terminé » reste à l\'écran à 667 px)', /\.conv-run \.vstep \{[^}]*min-height: 2\.8em/.test(css) && !/\.conv-run \.vstep \{[^}]*min-height: [3-9]/.test(css));
 check('CSS : touches du pavé de 44 px (minimum tactile), pas plus', /\.conv-run \.pad button \{[^}]*height: 44px/.test(css) && /\.pad button \{[^}]*min-height: 44px/.test(css));
+check('CSS (3.46.2) : pavé à 4 colonnes minmax(0, 1fr) (1 2 3 ⌫ / 4 5 6 , / 7 8 9 Terminé sur 2 rangées / 0 sur 3 colonnes), touche « , » aussi grande que les chiffres', /\.conv-run \.vpad \{[^}]*grid-template-columns: repeat\(4, minmax\(0, 1fr\)\)/.test(css) && /\.conv-run \.vpad \.key\.ok \{[^}]*grid-row: span 2/.test(css) && /\.conv-run \.vpad \.key\.zero \{[^}]*grid-column: span 3/.test(css) && /\.vpad \.key\.comma \{[^}]*font-size: 1\.[5-9]rem/.test(css) && !/\.vpad \.key\.comma \{[^}]*(height|width): *[0-3]\d?px/.test(css));
 check('CSS : message d\'erreur compact dans la zone d\'actions (corps 0,85 rem)', /\.conv-run \.cmsg \{[^}]*font-size: \.85rem/.test(css));
 { const iw = css.indexOf('Atelier de calcul'), ic = css.indexOf('Atelier de conversions : hub');
   check('CSS : bloc des conversions avant « Atelier de calcul », qui reste au-delà de 80 % (t67)', ic > 0 && ic < iw && iw > css.length * 0.8, iw + '/' + css.length); }

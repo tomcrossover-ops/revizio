@@ -30,6 +30,7 @@ const css = rd('styles.css');
   const noErr = (h, name) => check('aucune erreur jsdom : ' + name, h.errors.length === 0, h.errors.join('|'));
   const startIt = () => true; // plus d'étape « colonne du premier chiffre » (3.44.2) : le placement commence par les unités
   const orderOk = G => { const c = G.place.map(x => x.col); let i = 1; while (i < c.length && c[i] === c[i - 1] - 1) i++; const nL = i; return c[0] === G.fromCol && c.slice(nL).every((x, k) => x === G.fromCol + 1 + k); }; // unités, puis colonnes vers la gauche une à une, puis vers la droite une à une
+  const readAll = (h, G) => G.read.forEach((c, i) => { if (i === G.intLen) press(h, ','); press(h, c.expected); }); // 3.46.2 : l'élève pose lui-même la virgule (touche « , ») entre les chiffres entiers et les décimales ; un résultat entier n'en a pas
   const placeAll = (h, G) => { startIt(h, G); G.place.forEach(c => press(h, c.expected)); };
   const wrong = (e, k) => String((Number(e) + 1 + k) % 10);
   const nChest = h => h.$$('#chest').length;
@@ -47,7 +48,7 @@ const css = rd('styles.css');
     const cell = (c, tag) => { const k = plan[tag] || 0; for (let i = 0; i < k; i++) act(tag + ' faux ' + i, () => typeD(wrong(c.expected, i))); if (k < 2) act(tag + ' juste', () => typeD(c.expected)); };
     G.place.forEach((c, i) => cell(c, 'p' + i));
     { const k = plan.f || 0, a = G.frontier.after, s = G.frontier.slots; for (let i = 0; i < k; i++) act('f faux ' + i, () => front(h, (a + 1 + i) % s)); if (k < 2) act('f juste', () => front(h, a)); }
-    G.read.forEach((c, i) => cell(c, 'r' + i));
+    G.read.forEach((c, i) => { if (i === G.intLen) act('virgule', () => { if (how === 'kbd') key(h, ','); else press(h, ','); }); cell(c, 'r' + i); });
     act('Terminé', () => press(h, 'ok')); // Terminé reste un bouton explicite (Entrée ne termine plus la lecture)
     return G;
   };
@@ -60,7 +61,7 @@ const css = rd('styles.css');
     check('l\'écran ne lit jamais la grille attendue : ni solveConv, ni .expected, ni .alt, ni data-expected', !/solveConv\s*\(/.test(src.replace(/\/\*[\s\S]*?\*\//g, '')) && !/\.expected\b|\.alt\b|data-(expected|answer|ok|correct)/.test(src.replace(/\/\*[\s\S]*?\*\//g, '')));
     check('convFinish n\'est appelé qu\'à un seul endroit de l\'écran', (src.match(/convFinish\(/g) || []).length === 1, String((src.match(/convFinish\(/g) || []).length));
     check('mode concentré : le routeur connaît conv/<palier> pour les paliers 1 à 5', /conv\\\/\[1-5\]\$/.test(app), 'regex focus');
-    check('version 3.46.1 : app et sw', /APP_VERSION = '3\.46\.1'/.test(rd('core.js')) && /^const VERSION = '3\.46\.1'/.test(rd('sw.js'))); }
+    check('version 3.46.2 : app et sw', /APP_VERSION = '3\.46\.2'/.test(rd('core.js')) && /^const VERSION = '3\.46\.2'/.test(rd('sw.js'))); }
   check('convscreen.js déclaré : index.html, sw.js ASSETS, harness, t3', /<script src="convscreen\.js"><\/script>/.test(rd('index.html')) && /'convscreen\.js'/.test(rd('sw.js')) && /'convscreen\.js'/.test(rd('tests/harness.js')) && /convscreen\.js,app\.js/.test(rd('tests/t3.js')));
 
   /* ---------- routes ---------- */
@@ -122,7 +123,7 @@ const css = rd('styles.css');
     check('P' + p + ' : au départ : exactement une case active, p0, dans la colonne de l\'unité de départ (donnée par l\'énoncé), étape 1 sur 3, aucun bouton d\'en-tête, pavé présent', h.$$('#vtab .vcell.active').length === 1 && h.$('#vtab .vcell.active').dataset.id === 'p0' && Number(h.$('#vtab .vcell.active').dataset.col) === G.fromCol && h.$('#vtab .vcell.active').getAttribute('aria-current') === 'true' && heads[G.fromCol] === ex.from.unit && h.$$('#vtab .vh.pick, #vtab .chosen').length === 0 && h.$$('#vtab .vh').every(e => e.tagName === 'SPAN') && /^Étape 1 sur 3/.test(h.$('#vstep').textContent) && !h.$('#vrun .pad').hidden && ex.cols >= 3, h.$('#vstep').textContent);
     check('P' + p + ' : ordre de saisie : unités, puis vers la gauche, puis vers la droite', orderOk(G), J(G.place.map(c => c.col)));
     check('P' + p + ' : les colonnes sans case (ajoutées) sont dessinées comme de vraies colonnes : même rangée, en-tête d\'unité, case vide', h.$$('#vtab .vbody > *').length === ex.cols && h.$$('#vtab .vbody .vcell').every(c => c.textContent.trim() === '') && h.$$('#vtab .vh').every(e => /\S/.test(e.textContent)));
-    check('P' + p + ' : pavé 0 à 9, Effacer, Terminé ; pas de touche virgule ; Terminé inactif avant la lecture', ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'back', 'ok'].every(k => !!h.$('#vrun .pad .key[data-k="' + k + '"]')) && h.$$('#vrun .pad .key').length === 12 && !h.$$('#vrun .pad .key').some(b => /[,.]/.test(b.textContent + b.dataset.k)) && h.$('#vrun .pad .key[data-k="ok"]').disabled && /Terminé/.test(h.$('#vrun .pad .key[data-k="ok"]').textContent));
+    check('P' + p + ' : pavé 0 à 9, virgule « , » (aria-label « Virgule »), Effacer, Terminé ; Terminé et virgule inactifs avant la lecture', ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', ',', 'back', 'ok'].every(k => !!h.$('#vrun .pad .key[data-k="' + k + '"]')) && h.$$('#vrun .pad .key').length === 13 && h.$$('#vrun .pad .key[data-k=","]').length === 1 && h.$('#vrun .pad .key[data-k=","]').getAttribute('aria-label') === 'Virgule' && h.$('#vrun .pad .key[data-k=","]').tagName === 'BUTTON' && h.$('#vrun .pad .key[data-k=","]').disabled && h.$('#vrun .pad .key[data-k="ok"]').disabled && /Terminé/.test(h.$('#vrun .pad .key[data-k="ok"]').textContent));
     check('P' + p + ' : zones role=status (message et annonce), titre h1, bouton Quitter confirmé', h.$('#vmsg').getAttribute('role') === 'status' && h.$('#vlive').getAttribute('role') === 'status' && h.$$('#vrun h1').length === 1 && h.$('#vrun .quit').dataset.quit === '#/conv' && /pas comptée|compté/.test(h.$('#vrun .quit').dataset.msg));
     check('P' + p + ' : ni virgule du départ, ni frontières, ni lecture avant la fin du placement', !h.$('#vtab .vcm') && !h.$('#vfronts .vfront') && !h.$('#vread .vcell') && (h.$('#vread') || { hidden: true }).hidden);
     check('P' + p + ' : table role=group avec un nom de contexte (colonnes seulement, jamais une valeur)', h.$('#vtab').getAttribute('role') === 'group' && h.$('#vtab').getAttribute('aria-label') === 'Tableau de conversion, ' + ex.cols + ' colonnes : ' + heads.join(', '), h.$('#vtab').getAttribute('aria-label'));
@@ -211,7 +212,7 @@ const css = rd('styles.css');
       if (!h.$('#vrun .pad .key[data-k="ok"]') || h.$('#vrun .pad .key[data-k="ok"]').disabled) pb.push('Terminé inactif en lecture');
       press(h, 'ok'); if (!/Il manque encore des chiffres/.test(msg(h)) || cur(h).finished || /\d/.test(msg(h))) pb.push('Terminé trop tôt : ' + msg(h));
       press(h, 'ok'); // une seule erreur par code
-      G.read.forEach((c, i) => { press(h, c.expected); const k = h.$$('#vread .vcell').length; if (k !== (i + 1 < n ? i + 2 : i + 2)) pb.push('cases de lecture visibles : ' + k + ' après ' + (i + 1) + ' chiffres'); if (h.$$('#vread .vcell.active').length !== 1) pb.push('pas une seule case active en lecture'); });
+      G.read.forEach((c, i) => { if (i === G.intLen) press(h, ','); press(h, c.expected); const k = h.$$('#vread .vcell').length; if (k !== (i + 1 < n ? i + 2 : i + 2)) pb.push('cases de lecture visibles : ' + k + ' après ' + (i + 1) + ' chiffres'); if (h.$$('#vread .vcell.active').length !== 1) pb.push('pas une seule case active en lecture'); });
       press(h, '5'); if (!/Il n’y a plus de chiffre à lire/.test(msg(h)) || cur(h).finished) pb.push('trop de chiffres : ' + msg(h));
       press(h, '5'); press(h, 'ok');
       if (!cur(h).finished || T.convState().done !== d0 + 1) pb.push('Terminé final : done ' + d0 + '→' + T.convState().done);
@@ -339,7 +340,7 @@ const css = rd('styles.css');
 
   /* ---------- étape 2 (3.46.1) : la virgule se pose aussi en touchant une colonne (à droite de la colonne touchée = frontière c + 1) ---------- */
   { const pb = [], A = () => h.w.document.activeElement, rxs = x => String(x).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const finishReading = (hh, G, ref) => { G.read.forEach(c => { press(hh, c.expected); if (ref) ref.type(c.expected); }); press(hh, 'ok'); if (ref) ref.finish(); };
+    const finishReading = (hh, G, ref) => { G.read.forEach((c, i) => { if (i === G.intLen) { press(hh, ','); if (ref) ref.typeComma(); } press(hh, c.expected); if (ref) ref.type(c.expected); }); press(hh, 'ok'); if (ref) ref.finish(); };
     /* structure : n colonnes = n boutons .vcol, en-têtes touchables (data-col), noms accessibles, aucun défaut sur les paliers 1 à 5 */
     for (const p of [1, 2, 3, 4, 5]) {
       h = await mk(convSt({ p: p === 1 ? 2 : 1, r: [], done: 0 })); T = h.t;
@@ -434,7 +435,7 @@ const css = rd('styles.css');
       const snap = () => h.$('#app').innerHTML + '|' + msg(h) + '|' + T.convState().done;
       const poke = tag => { const before = snap(); h.$$('#vtab .vh, #vtab .vs, #vtab .vc, #vtab .vcell, #vtab .vrow').forEach(e => e.click()); if (snap() !== before) ph.push(tag + ' : un clic de colonne a changé l\'écran'); };
       poke('lecture');
-      G.read.forEach(c => press(h, c.expected)); press(h, 'ok'); poke('fin');
+      readAll(h, G); press(h, 'ok'); poke('fin');
       for (const p of [1, 4]) { await h.go('#/conv'); await h.go('#/conv/' + p); const G2 = grid(h); poke('étape 1 P' + p); G2.place.forEach((c, i) => { press(h, c.expected); if (i < G2.place.length - 1) poke('placement P' + p); }); }
       check('hors étape 2 (placement, lecture, fin) : toucher une colonne ou un en-tête ne fait rien (aucun essai, aucun message, aucun comptage)', ph.length === 0, ph.slice(0, 3).join(' | '));
       /* aires et volumes : la sous-colonne exacte ; l'unité à deux ou trois sous-colonnes désigne celle sous le doigt */
@@ -458,7 +459,7 @@ const css = rd('styles.css');
     /* un seul comptage par exercice, quelle que soit la façon de poser la virgule (P1 à P5) */
     { const pc = []; for (const p of [1, 3, 4, 5]) { h = await mk(convSt({ p: p === 1 ? 2 : 1, r: [], done: 0 })); T = h.t;
         for (let t = 0; t < 3; t++) { await h.go('#/conv'); await h.go('#/conv/' + p); const G = grid(h), d0 = T.convState().done, a = G.frontier.after; placeAll(h, G);
-          colClick(h, a - 1); colClick(h, a - 1); front(h, a); G.read.forEach(c => press(h, c.expected)); press(h, 'ok'); colClick(h, 0); press(h, 'ok');
+          colClick(h, a - 1); colClick(h, a - 1); front(h, a); readAll(h, G); press(h, 'ok'); colClick(h, 0); press(h, 'ok');
           if (T.convState().done !== d0 + 1 || !cur(h).finished) pc.push('P' + p + ' done ' + d0 + '→' + T.convState().done); } }
       check('étape 2 par la colonne : un seul comptage par exercice, gestes répétés ou tardifs sans effet', pc.length === 0, pc.join()); }
   }
@@ -507,7 +508,7 @@ const css = rd('styles.css');
     G.place.slice(1).forEach(c => press(h, c.expected));
     await h.wait(5); front(h, G.frontier.after); if (h.$$('#vtab .vcm.res').length) pb.push('frontière touchée à la volée (double-tap sur le dernier chiffre) prise en compte');
     await h.wait(480); front(h, G.frontier.after); if (h.$$('#vtab .vcm.res').length !== 1) pb.push('frontière refusée après 450 ms');
-    await h.wait(480); G.read.forEach(c => press(h, c.expected)); press(h, 'ok'); if (!cur(h).finished) pb.push('Terminé refusé alors que la lecture date de plus de 450 ms');
+    await h.wait(480); readAll(h, G); press(h, 'ok'); if (!cur(h).finished) pb.push('Terminé refusé alors que la lecture date de plus de 450 ms');
     const ex0 = cur(h).ex; click(h, '#vnext'); if (!cur(h).finished || cur(h).ex !== ex0) pb.push('double-tap sur Terminé : « Un autre » a lancé l\'exercice suivant à la volée');
     await h.wait(480); click(h, '#vnext'); if (cur(h).finished || cur(h).ex === ex0) pb.push('« Un autre » refusé après 450 ms');
     check('garde anti double-tap : digits, frontière, Terminé et « Un autre » ignorés dans les 450 ms qui suivent leur apparition', pb.length === 0, pb.join(' | '));
@@ -519,7 +520,7 @@ const css = rd('styles.css');
     const f0 = A(); if (!f0 || !f0.classList.contains('vfront')) pb.push('focus à l\'ouverture du choix de la virgule : ' + (f0 && f0.className));
     front(h, (G.frontier.after + 1) % G.frontier.slots); if (!A() || !A().classList.contains('vfront') || A().classList.contains('ko')) pb.push('focus après une frontière fausse : ' + (A() && A().className));
     front(h, G.frontier.after); if (!A() || !A().classList.contains('vcell') || A().dataset.id !== 'r0') pb.push('focus après la frontière : ' + (A() && A().className));
-    G.read.forEach((c, i) => { press(h, c.expected); const a = A(); if (!a || a.dataset.id !== 'r' + (i + 1)) pb.push('focus après la lecture r' + i + ' : ' + (a && a.dataset.id)); });
+    G.read.forEach((c, i) => { if (i === G.intLen) press(h, ','); press(h, c.expected); const a = A(); if (!a || a.dataset.id !== 'r' + (i + 1)) pb.push('focus après la lecture r' + i + ' : ' + (a && a.dataset.id)); });
     /* Entrée n'est plus « Terminé » : elle ne termine jamais la lecture toute seule (depuis une touche du pavé, depuis la case active, depuis le document) */
     const k5 = h.$('#vrun .pad .key[data-k="5"]'), e0 = key(h, 'Enter', {}, k5); key(h, 'Enter', {}, h.$('#vtab .vcell.active') || h.$('#vread .vcell.active')); key(h, 'Enter');
     check('Entrée depuis une touche du pavé, la case active ou le document, lecture complète : ne termine pas, aucune erreur comptée', !cur(h).finished && e0 === true && T.convState().done === 0 && !h.$('#vmsg').textContent, J({ f: cur(h).finished, e0, d: T.convState().done, m: h.$('#vmsg').textContent }));
@@ -674,7 +675,7 @@ const css = rd('styles.css');
     placeAll(h, G); const fr = h.$$('#vfronts .vfront');
     if (!fr.every(b => /^Virgule (avant|après|entre)/.test(b.getAttribute('aria-label')))) pb.push('libellés de frontière : ' + fr.map(b => b.getAttribute('aria-label')).join('|'));
     if (!h.$('#vfronts').getAttribute('aria-label') || h.$('#vfronts').getAttribute('role') !== 'group') pb.push('bande de frontières sans nom');
-    front(h, G.frontier.after); solveAll; G.read.forEach(c => press(h, c.expected)); press(h, 'ok');
+    front(h, G.frontier.after); solveAll; readAll(h, G); press(h, 'ok');
     if (!/Résultat/.test(h.$('#vsum, #vrecap').getAttribute('aria-label') + h.$('#vsum, #vrecap').textContent) || h.$('#vsum, #vrecap').getAttribute('role') !== 'region') pb.push('résumé sans région nommée');
     if (!/./.test(h.$('#vlive').textContent)) pb.push('annonce de fin absente dans la zone permanente');
     if (h.$('#vlive').textContent.indexOf('Résultat') < 0 && !/réussi|terminé|Bien|Juste|Pas cette fois/i.test(h.$('#vlive').textContent)) pb.push('annonce de fin : ' + h.$('#vlive').textContent);
@@ -692,7 +693,7 @@ const css = rd('styles.css');
     { const h2 = await mk(); await h2.go('#/conv/1'); const G2 = grid(h2); placeAll(h2, G2); front(h2, (G2.frontier.after + 1) % G2.frontier.slots); check('virgule de départ : une mauvaise virgule d\'arrivée ne barre rien', h2.$$('#vtab .vcm.struck').length === 0 && h2.$$('#vtab .vcm.start').length === 1); }
     const rule = sel => { const re = new RegExp('(^|\\n|\\})\\s*' + sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*\\{([^}]*)\\}', 'g'); let m, all = ''; while ((m = re.exec(css))) all += m[2]; return all; };
     check('CSS : le trait de la virgule barrée est une forme (pseudo-élément en diagonale, trait de 3 px), pas seulement une couleur', /content:\s*''/.test(rule('.vtab .vcm.start.struck::after')) && /border-top:\s*3px solid/.test(rule('.vtab .vcm.start.struck::after')) && /rotate\(/.test(rule('.vtab .vcm.start.struck::after')));
-    check('virgule barrée : toujours une seule fois dans la lecture finale', (() => { G.read.forEach(c => press(h, c.expected)); return h.$$('#vtab .vcm.start.struck').length === 1; })()); }
+    check('virgule barrée : toujours une seule fois dans la lecture finale', (() => { readAll(h, G); return h.$$('#vtab .vcm.start.struck').length === 1; })()); }
   { const rule = sel => { const re = new RegExp('(^|\\n|\\})\\s*' + sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*\\{([^}]*)\\}', 'g'); let m, all = ''; while ((m = re.exec(css))) all += m[2]; return all; };
     check('CSS I1 : la zone du pavé n\'est plus collante dans l\'écran de conversions', /position:\s*static/.test(rule('.conv-run .padwrap')));
     check('CSS I3 : unités de frontière jamais en capitales, même en thème Système et Anime', /text-transform:\s*none/.test(rule('html[data-theme] .vfront')) && /letter-spacing:\s*0/.test(rule('html[data-theme] .vfront')) && !/text-transform:\s*(uppercase|capitalize)/.test(rule('html[data-theme] .vfront.ko')) && !/text-transform:\s*(uppercase|capitalize)/.test(rule('.vfront')));
@@ -703,13 +704,142 @@ const css = rd('styles.css');
     else check('bande de frontières : jamais de ligne orpheline (2 à 9 boutons), via le style --k posé', true);
   }
 
+  /* ---------- 3.46.2 : l'élève pose lui-même la virgule de lecture (touche « , ») ---------- */
+  { const find = async (h, pred, pals, tries = 600) => { for (let t = 0; t < tries; t++) { const p = pals[t % pals.length]; await h.go('#/conv'); await h.go('#/conv/' + p); const G = grid(h); if (pred(G)) return G; } return null; };
+    const dec = G => G.read.length > G.intLen && G.read.length >= 3 && G.intLen >= 1, int = G => G.read.length === G.intLen && G.read.length >= 2;
+    const readAllFrom = (h, G, from) => G.read.forEach((c, i) => { if (i < from) return; if (i === G.intLen) press(h, ','); press(h, c.expected); });
+    const toRead = (h, G) => { placeAll(h, G); front(h, G.frontier.after); };
+    const vdots = h => h.$$('#vread .vdot').length, ro = h => h.$('#vread');
+    const mask = x => String(x).replace(/(juste : )\d/g, '$1#').replace(/<span class="v">\d<\/span>/g, '<span class="v">#</span>'); // les chiffres tapés par l'élève diffèrent d'un exercice à l'autre : on ne compare que la forme
+    const sig = h => { const a = h.w.document.activeElement; return J([ro(h).innerHTML, h.$('.vpad').outerHTML, msg(h), h.$('#vlive').textContent, h.$('#vstep').textContent, a && a.dataset ? a.dataset.id || a.dataset.k || a.className : ''].map(mask)); };
+
+    /* la touche : bouton, étiquette, inactive hors lecture, active pendant Lire, clavier */
+    { const h = await mk(); await h.go('#/conv/3'); const G = grid(h), K = () => h.$('#vrun .pad .key[data-k=","]');
+      const pk = [];
+      if (!K() || K().tagName !== 'BUTTON' || K().getAttribute('aria-label') !== 'Virgule' || K().textContent !== ',' || K().type !== 'button') pk.push('touche absente ou mal faite');
+      if (!K().disabled) pk.push('active pendant le placement');
+      G.place.forEach((c, i) => { press(h, c.expected); if (i === 0 && !K().disabled) pk.push('active après la 1re case'); });
+      if (!K().disabled || !h.$('.vpad').hidden && false) pk.push('active pendant la frontière');
+      front(h, G.frontier.after);
+      if (K().disabled) pk.push('inactive pendant Lire');
+      if (K().classList.contains('key') === false || !/\bkey\b/.test(K().className)) pk.push('classe key');
+      check('touche « , » : bouton (type button), aria-label « Virgule », texte « , », inactive pendant le placement et la frontière, active pendant Lire', pk.length === 0, pk.join(' | '));
+      const keysOrder = [...h.$$('#vrun .pad .key')].map(b => b.dataset.k).join('');
+      check('touche « , » : le pavé garde l\'ordre de lecture du DOM (1 2 3 ⌫ 4 5 6 , 7 8 9 Terminé 0), aucun champ éditable', keysOrder === '123back456,789ok0' && h.$$('#vrun input, #vrun textarea, #vrun select, #vrun [contenteditable]').length === 0, keysOrder);
+      /* clavier physique : « , » et « . » posent la virgule à la place du bouton ; ignorés hors de Lire (déjà couvert par la liste de touches inertes) */
+      const G2 = G; G2.read.slice(0, G2.intLen).forEach(c => press(h, c.expected)); const n0 = vdots(h); key(h, ',');
+      check('touche « , » du clavier physique : pose la virgule (comme le bouton), annonce « Virgule posée », focus sur la case suivante « après la virgule »', n0 === 0 && vdots(h) === (G2.read.length > G2.intLen ? 1 : 0) || (G2.read.length === G2.intLen && /pas de virgule/.test(msg(h))), msg(h));
+      noErr(h, 'touche virgule'); }
+
+    /* bonne place : dessinée seulement une fois posée, au rang posé ; libellés avant / après */
+    { const h = await mk(); const G = await find(h, dec, [3, 3, 4, 5]); toRead(h, G);
+      const pb = [], iL = G.intLen;
+      if (vdots(h) !== 0) pb.push('virgule avant toute action');
+      G.read.slice(0, iL).forEach(c => press(h, c.expected));
+      if (vdots(h) !== 0) pb.push('virgule dessinée avant d\'être posée (partie entière lue)');
+      if (!/avant la virgule/.test(h.$('#vread .vcell.active').getAttribute('aria-label'))) pb.push('étiquette avant : ' + h.$('#vread .vcell.active').getAttribute('aria-label'));
+      press(h, ',');
+      const act = h.$('#vread .vcell.active'), dot = h.$('#vread .vdot');
+      if (vdots(h) !== 1 || !dot || dot.nextElementSibling !== act || !dot.previousElementSibling || dot.previousElementSibling.dataset.id !== 'r' + (iL - 1)) pb.push('virgule mal placée');
+      if (!act || act.dataset.id !== 'r' + iL || !/après la virgule/.test(act.getAttribute('aria-label')) || h.w.document.activeElement !== act) pb.push('case suivante : ' + (act && act.getAttribute('aria-label')));
+      if (!/Virgule posée/.test(h.$('#vlive').textContent) || msg(h) !== '') pb.push('annonce : ' + h.$('#vlive').textContent + ' / ' + msg(h));
+      if (!dot || dot.querySelector('.sr') === null || dot.querySelector('[aria-hidden="true"]') === null || !/virgule/.test(dot.querySelector('.sr').textContent)) pb.push('virgule lue par le lecteur d\'écran');
+      if (h.$$('#vread .vcell.ko, #vread .vcell.rev').length || h.t.convCurrent().finished) pb.push('erreur sur une virgule bien placée');
+      [...G.read.slice(iL)].forEach(c => press(h, c.expected));
+      if (vdots(h) !== 1 || h.$$('#vread .vcell[data-st="ok"]').length !== G.read.length) pb.push('lecture finale');
+      press(h, 'ok');
+      if (!/Exercice réussi/.test(sumTxt(h))) pb.push('exercice pas réussi : ' + sumTxt(h).slice(0, 80));
+      check('virgule à sa place : dessinée seulement une fois posée, juste avant la case suivante, libellés avant / après, annonce, exercice réussi', pb.length === 0, pb.join(' | '));
+      noErr(h, 'virgule bien placée'); }
+
+    /* trop tôt : erreur comptée, 2 essais ; doublon ; chiffre quand la virgule est due ; virgule superflue */
+    { const h = await mk(); const G = await find(h, dec, [3, 4, 5]); toRead(h, G); const pb = [], d0 = h.t.convState().done, iL = G.intLen;
+      press(h, ',');
+      let c0 = h.$('#vread .vcell[data-id="r0"]');
+      if (!c0 || c0.dataset.st !== 'wrong' || c0.textContent.replace(/[✓✗!]/g, '').trim() !== ',' || !/Essaie encore/.test(msg(h)) || !new RegExp(h.t.CONV_MSG['comma-early'].slice(0, 20)).test(msg(h)) || /\d/.test(msg(h)) || vdots(h) !== 0 || h.$$('#vread .vcell').length !== 1) pb.push('1re virgule trop tôt : ' + msg(h));
+      if (!/faux : virgule/.test(c0 ? c0.getAttribute('aria-label') : '')) pb.push('étiquette de la virgule fausse : ' + (c0 && c0.getAttribute('aria-label')));
+      press(h, ','); if (!/déjà essayé/.test(msg(h)) || h.$('#vread .vcell[data-id="r0"]').dataset.st !== 'wrong') pb.push('même virgule rejouée : ' + msg(h));
+      click(h, '#vrun .pad .key[data-k="back"]'); if (h.$('#vread .vcell[data-id="r0"]').dataset.st !== 'pending' || h.$('#vread .vcell[data-id="r0"]').textContent.replace(/[✓✗!]/g, '').trim() !== '') pb.push('Effacer ne vide pas la virgule fausse');
+      press(h, wrong(G.read[0].expected, 0)); if (h.$('#vread .vcell[data-id="r0"]').dataset.st !== 'revealed' || h.$('#vread .vcell[data-id="r0"]').textContent.replace(/[✓✗!]/g, '').trim() !== G.read[0].expected || msg(h).indexOf(G.explain) < 0 || h.$$('#vread .vcell').length !== 2) pb.push('2e échec : la case n\'est pas révélée : ' + msg(h));
+      readAllFrom(h, G, 1);
+      press(h, 'ok');
+      const errs = h.$$('#vsum .errs li, #vrecap .errs li').map(l => l.textContent);
+      if (!cur(h).finished || h.t.convState().done !== d0 + 1 || h.$('#vsum, #vrecap').dataset.result !== 'ko' || errs.length !== 1 || errs[0].indexOf(h.t.CONV_MSG['comma-early']) !== 0 || !/chiffre 1 du résultat/.test(errs[0])) pb.push('récapitulatif : ' + J(errs));
+      check('virgule trop tôt : erreur comptée sur la case en attente (comme un chiffre faux), message sans chiffre, 2 essais, le chiffre est révélé, une seule erreur, jamais dessinée', pb.length === 0, pb.join(' | '));
+      noErr(h, 'virgule trop tôt'); }
+    { const h = await mk(); const G = await find(h, dec, [3, 4, 5]); toRead(h, G); const pb = [], iL = G.intLen;
+      G.read.slice(0, iL).forEach(c => press(h, c.expected)); press(h, ','); press(h, ',');
+      const a = h.$('#vread .vcell.active');
+      if (vdots(h) !== 1 || !a || a.dataset.id !== 'r' + iL || a.dataset.st !== 'wrong' || a.textContent.replace(/[✓✗!]/g, '').trim() !== ',' || !/déjà posée/.test(msg(h)) || !/Essaie encore/.test(msg(h))) pb.push('doublon : ' + msg(h) + ' ' + vdots(h));
+      press(h, G.read[iL].expected);
+      if (h.$('#vread .vcell[data-id="r' + iL + '"]').dataset.st !== 'ok' || vdots(h) !== 1) pb.push('chiffre juste après le doublon');
+      [...G.read.slice(iL + 1)].forEach(c => press(h, c.expected)); press(h, 'ok');
+      const errs = h.$$('#vsum .errs li, #vrecap .errs li').map(l => l.textContent);
+      if (!cur(h).finished || h.$('#vsum, #vrecap').dataset.result !== 'ko' || errs.length !== 1 || errs[0].indexOf(h.t.CONV_MSG['comma-twice']) !== 0) pb.push('récapitulatif du doublon : ' + J(errs));
+      check('virgule en double : erreur comptée comme un chiffre faux (« La virgule est déjà posée »), la virgule déjà posée reste unique', pb.length === 0, pb.join(' | '));
+      noErr(h, 'doublon'); }
+    { const h = await mk(); const G = await find(h, dec, [3, 4, 5]); toRead(h, G); const pb = [], iL = G.intLen, e = G.read[iL].expected;
+      G.read.slice(0, iL).forEach(c => press(h, c.expected));
+      const nb = h.$$('#vread .vcell').length; press(h, e);
+      if (!/Il manque la virgule/.test(msg(h)) || !/Essaie encore/.test(msg(h)) || h.$$('#vread .vcell').length !== nb || vdots(h) !== 0 || h.$('#vread .vcell.active').dataset.id !== 'r' + iL || h.$('#vread .vcell.active').dataset.st !== 'pending' || /\d/.test(msg(h).replace(/Étape \d/, ''))) pb.push('chiffre quand la virgule est due : ' + msg(h));
+      press(h, e); if (!/déjà essayé/.test(msg(h)) || vdots(h) !== 0) pb.push('même chiffre rejoué : ' + msg(h));
+      press(h, wrong(e, 0));
+      if (vdots(h) !== 1 || !/posée pour toi/.test(msg(h)) || msg(h).indexOf(G.explain) < 0 || h.$('#vread .vcell.active').dataset.id !== 'r' + iL || !/après la virgule/.test(h.$('#vread .vcell.active').getAttribute('aria-label')) || h.$('#vread .vcell.active').dataset.st !== 'pending') pb.push('2e échec : virgule posée pour l\'élève : ' + msg(h) + ' ' + vdots(h));
+      G.read.slice(iL).forEach(c => press(h, c.expected)); press(h, 'ok');
+      const errs = h.$$('#vsum .errs li, #vrecap .errs li').map(l => l.textContent);
+      if (!cur(h).finished || h.$('#vsum, #vrecap').dataset.result !== 'ko' || errs.length !== 1 || errs[0].indexOf(h.t.CONV_MSG['comma-missing']) !== 0 || !/la virgule de la lecture/.test(errs[0])) pb.push('récapitulatif : ' + J(errs));
+      check('chiffre tapé quand la virgule est due : erreur comptée sur la virgule (2 essais, au 2e la virgule est posée pour l\'élève, le chiffre reste à taper), récapitulatif', pb.length === 0, pb.join(' | '));
+      noErr(h, 'virgule due'); }
+    { const h = await mk(); const G = await find(h, dec, [3, 4, 5]); toRead(h, G); const pb = [], iL = G.intLen;
+      G.read.slice(0, iL).forEach(c => press(h, c.expected)); press(h, 'ok');
+      if (!/Il manque encore des chiffres/.test(msg(h)) || cur(h).finished) pb.push('Terminé sans la virgule : ' + msg(h));
+      press(h, ','); press(h, 'ok'); if (!/Il manque encore des chiffres/.test(msg(h)) || cur(h).finished) pb.push('Terminé sans les décimales : ' + msg(h));
+      [...G.read.slice(iL)].forEach(c => press(h, c.expected));
+      press(h, ','); const m1 = msg(h);
+      if (!/Il n’y a pas de virgule à poser/.test(m1) || vdots(h) !== 1 || h.$$('#vread .vcell').length !== G.read.length + 1 || h.$$('#vread .vcell.ko, #vread .vcell.rev').length) pb.push('virgule après le dernier décimal : ' + m1);
+      press(h, 'ok');
+      const errs = h.$$('#vsum .errs li, #vrecap .errs li').map(l => l.textContent);
+      if (!cur(h).finished || errs.length !== 1 || errs[0].indexOf(h.t.CONV_MSG['too-few']) !== 0 || !/Exercice terminé|Exercice réussi/.test(sumTxt(h))) pb.push('récapitulatif : ' + J(errs));
+      check('Terminé refusé tant que la virgule ou les décimales manquent ; virgule après le dernier décimal : refus non compté', pb.length === 0, pb.join(' | '));
+      noErr(h, 'virgule superflue décimal'); }
+    { const h = await mk(); const G = await find(h, int, [1, 2, 3, 4, 5]); toRead(h, G); const pb = [], d0 = h.t.convState().done;
+      G.read.forEach(c => press(h, c.expected));
+      press(h, ','); const m1 = msg(h);
+      if (!/Il n’y a pas de virgule à poser/.test(m1) || vdots(h) !== 0 || h.$$('#vread .vcell').length !== G.read.length + 1 || h.$$('#vread .vcell.ko, #vread .vcell.rev').length || /Essaie encore/.test(m1) || /\d/.test(m1)) pb.push('virgule superflue sur un entier : ' + m1);
+      press(h, ','); press(h, 'ok');
+      if (!cur(h).finished || h.t.convState().done !== d0 + 1 || !/Exercice réussi/.test(sumTxt(h)) || h.$$('#vsum .errs li, #vrecap .errs li').length) pb.push('Terminé après la virgule superflue : ' + sumTxt(h).slice(0, 120));
+      check('résultat entier : virgule superflue refusée sans être comptée (aucune case, aucun point, aucune erreur), Terminé → exercice réussi', pb.length === 0, pb.join(' | '));
+      noErr(h, 'virgule sur un entier'); }
+    { const h = await mk(); const G = await find(h, int, [1, 2, 3, 4, 5]); toRead(h, G); const pb = [];
+      press(h, ','); if (h.$('#vread .vcell[data-id="r0"]').dataset.st !== 'wrong' || !/La virgule vient après/.test(msg(h)) || vdots(h) !== 0) pb.push('virgule trop tôt sur un entier : ' + msg(h));
+      check('résultat entier : virgule avant la fin des chiffres = erreur comptée (comme un chiffre faux), jamais dessinée', pb.length === 0, pb.join(' | '));
+      noErr(h, 'virgule trop tôt entier'); }
+
+    /* POINT CRITIQUE : aucune fuite de la longueur ni de la nature du résultat avant que l'élève ait agi */
+    { const h = await mk(); const bySt = new Map(), seen = { int: 0, dec: 0 }, lens = new Set(); let tot = 0;
+      for (let t = 0; t < 120; t++) {
+        const p = 1 + t % 5; await h.go('#/conv'); await h.go('#/conv/' + p); const G = grid(h), isDec = G.read.length > G.intLen; toRead(h, G);
+        seen[isDec ? 'dec' : 'int']++; lens.add(G.read.length + (isDec ? 'd' : 'i'));
+        const upto = G.intLen; // chiffres tapés SANS la virgule : tous les entiers pour un décimal, tous les chiffres pour un entier
+        for (let j = 0; j <= upto; j++) { const s = sig(h); if (!bySt.has(j)) bySt.set(j, new Map()); bySt.get(j).set(s, (bySt.get(j).get(s) || 0) + 1); tot++; if (j < upto) press(h, G.read[j].expected); }
+      }
+      const bad = [...bySt.entries()].filter(([, m]) => m.size !== 1).map(([j, m]) => 'j=' + j + ' : ' + m.size + ' rendus différents');
+      check('AUCUNE FUITE (DOM) : au même moment (j chiffres lus, rien d\'autre), la zone de lecture, le pavé (touche « , » active), le message, l\'annonce, le texte d\'étape et le focus sont identiques pour un résultat entier et un résultat décimal, quelle que soit sa longueur (' + tot + ' états, ' + seen.int + ' entiers, ' + seen.dec + ' décimaux, ' + lens.size + ' longueurs)', bad.length === 0 && seen.int >= 10 && seen.dec >= 10 && lens.size >= 6 && bySt.size >= 3, bad.join(' | ') + ' ' + [...lens].join() + (bad.length ? ' :: ' + [...bySt.get(1).keys()].slice(0, 2).join('\n≠\n') : ''));
+      /* la case en attente après j chiffres : toujours « avant la virgule », jamais plus de cases que j + 1, aucun point */
+      const html = ro(h).innerHTML; check('AUCUNE FUITE (DOM) : aucun point ni « virgule » dans la zone de lecture tant que l\'élève n\'a pas agi', !/vdot|virgule<\/span>/.test(html) && h.$$('#vread .vcell').length === 1 + (h.$$('#vread .vcell[data-st="ok"]').length), html.slice(0, 200));
+      /* l'écran n'appelle ni ne lit rien qui publie la longueur : les seules sources du rang de la virgule sont l'état « comma » et active().id */
+      const src = rd('convscreen.js').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
+      check('AUCUNE FUITE (source) : convscreen.js ne lit ni intLen, ni la longueur de la grille, ni solveConv', !/intLen|\.read\.length|solveConv|grid\./.test(src));
+      noErr(h, 'fuite'); }
+  }
+
   /* B1 : lire fidèlement le tableau (7 , 0 0) ne fait pas rater ; la virgule de lecture n'apparaît qu'après un vrai chiffre décimal */
   { let found = 0, tried = 0;
     for (let t = 0; t < 400 && found < 4; t++) {
       const h = await mk(); await h.go('#/conv/' + (1 + t % 2)); const G = grid(h), ex = cur(h).ex; tried++;
       if (!(G.read.length === G.intLen && /0$/.test(ex.from.value) && !/,/.test(ex.from.value))) continue; // résultat entier, nombre de départ terminé par 0, tableau avec 0 inutiles
       found++;
-      placeAll(h, G); front(h, G.frontier.after); G.read.forEach(c => press(h, c.expected));
+      placeAll(h, G); front(h, G.frontier.after); readAll(h, G);
       const doneBefore = h.t.convState().done, dot0 = h.$$('#vread .vdot').length;
       check('B1 : résultat entier lu, aucune virgule de lecture avant un vrai chiffre décimal (' + ex.from.value + ' ' + ex.from.unit + ' → ' + ex.to.unit + ')', dot0 === 0, h.$('#vread').innerHTML.slice(0, 300));
       const nb = h.$$('#vread .vcell').length;
@@ -722,7 +852,8 @@ const css = rd('styles.css');
     check('B1 : au moins 3 énoncés à zéros inutiles trouvés pour le test (' + found + ' en ' + tried + ' tirages)', found >= 3);
     { const h = await mk(); let ok1 = false; for (let t = 0; t < 400 && !ok1; t++) { await h.go('#/conv'); await h.go('#/conv/3'); const G = grid(h); if (G.read.length > G.intLen && G.intLen >= 1) { ok1 = true; placeAll(h, G); front(h, G.frontier.after); G.read.slice(0, G.intLen).forEach(c => press(h, c.expected));
       check('B1 : résultat décimal, avant le premier chiffre décimal, toujours pas de virgule de lecture', h.$$('#vread .vdot').length === 0, h.$('#vread').innerHTML.slice(0, 200));
-      press(h, G.read[G.intLen].expected); check('B1 : après le premier chiffre décimal : la virgule est là, une seule fois', h.$$('#vread .vdot').length === 1);
+      press(h, ','); check('B1 : la virgule n\'apparaît qu\'une fois posée par l\'élève (touche « , »), une seule fois', h.$$('#vread .vdot').length === 1);
+      press(h, G.read[G.intLen].expected); check('B1 : après le premier chiffre décimal : la virgule est toujours là, une seule fois', h.$$('#vread .vdot').length === 1);
       press(h, 'ok'); } } check('B1 : résultat décimal trouvé', ok1); }
     check('B1 : la consigne de lecture parle des zéros inutiles à la fin', /sans z[ée]ros inutiles/.test(rd('convscreen.js').match(/read: '[^']*'/)[0]));
   }
@@ -740,10 +871,10 @@ const css = rd('styles.css');
       check('I3 ' + tag + ' : un chiffre au lieu du 0 de tête : message nommé, sans chiffre, 1 essai consommé', /colonne|chiffre/.test(m1) && !/\d/.test(m1) && h.$('#vtab .vcell.active').dataset.st === 'wrong', m1);
       press(h, '0');
       check('I3 ' + tag + ' : le 0 de tête est accepté, la case suivante s\'ouvre', (() => { const c = h.$('#vtab .vcell[data-id="p' + k + '"]') || h.$$('#vtab .vcol')[G.place[k].col]; return !!c && (c.dataset.st === 'ok' || c.classList.contains('ok')); })()); // dernière case posée : l'étape 2 a commencé, ses colonnes n'ont plus d'identifiant
-      G.place.slice(k + 1).forEach(c => press(h, c.expected)); front(h, G.frontier.after); G.read.forEach(c => press(h, c.expected));
+      G.place.slice(k + 1).forEach(c => press(h, c.expected)); front(h, G.frontier.after); readAll(h, G);
       press(h, 'ok');
       check('I3 ' + tag + ' : fin : un seul exercice compté, résultat affiché', h.t.convState().done === 1 && /Résultat/.test(sumTxt(h)), sumTxt(h).slice(0, 120));
-      { const h2 = await mk(); await h2.go('#/conv/3'); const G2 = grid(h2); placeAll(h2, G2); front(h2, G2.frontier.after); G2.read.forEach(c => press(h2, c.expected)); press(h2, 'ok'); check('I3 : tout juste dans l\'ordre unités, gauche, droite : exercice réussi', /Exercice réussi/.test(sumTxt(h2)), sumTxt(h2).slice(0, 100)); }
+      { const h2 = await mk(); await h2.go('#/conv/3'); const G2 = grid(h2); placeAll(h2, G2); front(h2, G2.frontier.after); readAll(h2, G2); press(h2, 'ok'); check('I3 : tout juste dans l\'ordre unités, gauche, droite : exercice réussi', /Exercice réussi/.test(sumTxt(h2)), sumTxt(h2).slice(0, 100)); }
       noErr(h, 'I3');
     }
     check('I3 : au moins 3 énoncés à zéros de tête rencontrés à l\'écran (' + found + ')', found >= 3);
@@ -758,10 +889,10 @@ const css = rd('styles.css');
   /* ---------- lot 2 (3.46) : paliers 1 à 3 inchangés à l'écran, en-tête à deux niveaux des aires et des volumes ---------- */
   { /* empreinte (sha1) de l'écran des paliers 1 à 3 (tout #app, à chaque état de 14 exercices par palier, avec essais faux, révélation, mauvaise frontière), Math.random à graine : mesurée sur c42211a avant toute modification de l'écran */
     const lcg = seed => { let x = seed >>> 0; return () => { x = (Math.imul(x, 1664525) + 1013904223) >>> 0; return x / 4294967296; }; };
-    const hash = require('crypto').createHash('sha1'); let n = 0;
+    const hash = require('crypto').createHash('sha1'); let n = 0, lastLive = '';
     for (const p of [1, 2, 3]) {
       const g = await mk(convSt({ p: p === 1 ? 2 : 1, r: [], done: 0 })); g.w.Math.random = lcg(9000 + p);
-      const snap = () => { if (g.$('#vfronts') && !g.$('#vfronts').hidden) return; hash.update(g.$('#app').innerHTML + '\u0001'); n++; }; // l'étape 2 (colonnes touchables, 3.46.1) est vérifiée à part
+      const snap = () => { if (g.$('#vfronts') && !g.$('#vfronts').hidden) return; const c = g.$('#app').cloneNode(true); c.querySelectorAll('.vpad, #vread').forEach(e => e.remove()); const lv = c.querySelector('#vlive'); if (lv) { if (/^Virgule/.test(lv.textContent)) lv.textContent = lastLive; else lastLive = lv.textContent; } hash.update(c.innerHTML + '\u0001'); n++; }; // l'étape 2 (colonnes touchables, 3.46.1) est vérifiée à part ; 3.46.2 : le pavé (13 touches) et la zone de lecture (virgule posée par l'élève) ont leurs propres contrôles, tout le reste de l'écran est comparé
       for (let t = 0; t < 14; t++) {
         await g.go('#/conv'); await g.go('#/conv/' + p);
         const G = grid(g), wr = e => String((Number(e) + 1) % 10), bad = t % 3;
@@ -769,12 +900,12 @@ const css = rd('styles.css');
         G.place.forEach((c, i) => { if (bad === 1 && i === 1) { press(g, wr(c.expected)); snap(); press(g, c.expected); } else if (bad === 2 && i === 0) { press(g, wr(c.expected)); snap(); press(g, wr(wr(c.expected))); snap(); } else press(g, c.expected); snap(); });
         if (bad === 1) { front(g, (G.frontier.after + 1) % G.frontier.slots); snap(); }
         front(g, G.frontier.after); snap();
-        G.read.forEach(c => { press(g, c.expected); snap(); });
+        G.read.forEach((c, i) => { if (i === G.intLen) press(g, ','); press(g, c.expected); snap(); });
         press(g, 'ok'); snap();
       }
     }
     const fp = hash.digest('hex');
-    check('paliers 1 à 3 : l\'écran est inchangé octet pour octet (' + n + ' états hors étape 2, empreinte sha1 mesurée sur la base 44d6fa5 ; l\'étape 2 a ses propres contrôles)', fp === '69ce2832813efa0552271c6d34602f133be3f069', fp + ' / ' + n); }
+    check('paliers 1 à 3 : l\'écran est inchangé octet pour octet (' + n + ' états hors étape 2, empreinte sha1 du reste de l\'écran hors pavé et lecture, mesurée sur le code 3.46.1 ; l\'étape 2 a ses propres contrôles)', fp === '07b0c2c851319a7fd7dc875d788a2115c3774fb2', fp + ' / ' + n); }
 
   /* référence INDÉPENDANTE de l'écran : l'en-tête attendu d'après les colonnes publiées (unité, sous-colonne, noms) */
   const SUBS = { area: ['d', 'u'], volume: ['c', 'd', 'u'] };

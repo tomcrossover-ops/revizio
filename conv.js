@@ -20,10 +20,18 @@
       unités porte 'units-first'. Les ids p0, p1, … suivent l'ordre de saisie, pas l'ordre des colonnes.
    2. FRONTIÈRE (toujours, même si le résultat est entier) : typeFrontier(i), i = 0..slots-1 parmi TOUTES les frontières du tableau (n colonnes → n+1 frontières,
       donc au moins 3 : hasard ≤ 1/3). La bonne est à droite de la colonne de l'unité d'arrivée. active() = { id:'frontier', kind:'frontier', slots }.
-   3. LIRE : type(chiffre), un chiffre à la fois, de gauche à droite : les chiffres à gauche de la virgule, puis ceux à droite ; le « 0 » de tête n'est jamais pré-saisi.
-      Le nombre de chiffres n'est publié nulle part : active() = { id:'r<k>', kind:'read', side:'left'|'right' } (side bascule quand les chiffres entiers sont tous posés).
+   3. LIRE (3.46.2 : la virgule est posée PAR L'ÉLÈVE) : ordre imposé « chiffres entiers, puis virgule (typeComma()), puis décimales ». type(chiffre), un chiffre à la fois, de gauche à droite ;
+      le « 0 » de tête n'est jamais pré-saisi. Un résultat entier n'a pas de virgule : l'élève passe directement à finish().
+      Le nombre de chiffres, la présence d'une virgule et son rang ne sont publiés nulle part : active() = { id:'r<k>', kind:'read', side:'left'|'right' } où side vaut 'right' SEULEMENT
+      après que l'élève a posé la virgule (jamais déduit du résultat) ; la case en attente est donc la même, tant que l'élève n'a rien fait, pour un résultat entier et pour un décimal.
+      typeComma() : à sa place (tous les chiffres entiers posés, résultat décimal, pas encore de virgule) → { status:'ok' }, state('comma') = ok. Ailleurs :
+        - AVANT la fin de la partie entière (ou résultat entier, chiffres restant à lire) : erreur COMPTÉE sur la case en attente r<k>, code 'comma-early' ; DOUBLON (virgule déjà posée, chiffres restant à lire) : code 'comma-twice' ;
+          mêmes essais qu'un chiffre faux : 1er échec { status:'wrong' } (la case montre la virgule fausse), 2e échec { status:'revealed' } : le bon chiffre est révélé et la lecture continue ;
+        - APRÈS le dernier chiffre (résultat entier, ou dernier décimal posé) : refus NON compté { status:'refused', code:'trailing-comma' }, rien d'enregistré (comme 'trailing-zero').
+      type(chiffre) quand la virgule est due (résultat décimal, partie entière lue, virgule pas posée) : erreur COMPTÉE sur la case virgule (id 'comma'), code 'comma-missing' (sinon taper un chiffre serait
+        un moyen gratuit de sonder la longueur) ; 1er échec { status:'wrong' }, 2e échec { status:'revealed' } : la virgule est posée pour l'élève (state('comma') = revealed), le chiffre n'est pas consommé.
       finish() (touche « Terminé ») clôt la lecture : refusée { status:'refused', code:'too-few' } si des chiffres manquent ; type() refusé { status:'refused', code:'too-many' } (sauf un 0 : refus { code:'trailing-zero' } non compté, zéro inutile à la fin, le tableau peut montrer 7,00)
-      quand il n'y a plus de chiffre à lire. Un refus ne consomme aucun essai de case mais est enregistré UNE fois par code dans result().errors (cellId 'finish').
+      quand il n'y a plus de chiffre à lire. Un refus de Terminé ou de too-many ne consomme aucun essai de case mais est enregistré UNE fois par code dans result().errors (cellId 'finish').
    done() n'est vrai qu'après un finish() accepté (status 'done'). */
 'use strict';
 
@@ -300,6 +308,10 @@ const CONV_MSG = {
   'too-few': 'Il manque encore des chiffres : relis le tableau jusqu’au bout avant de terminer.',
   'trailing-zero': 'Ce chiffre est à la fin, après la virgule : il ne change pas le nombre, on ne l’écrit pas. Appuie sur Terminé.',
   'too-many': 'Il n’y a plus de chiffre à lire : appuie sur Terminé.',
+  'comma-early': 'La virgule vient après les chiffres entiers : lis d’abord ces chiffres, de gauche à droite.',
+  'comma-twice': 'La virgule est déjà posée : continue avec les chiffres qui suivent.',
+  'comma-missing': 'Il manque la virgule : après les chiffres entiers, pose-la avec la touche « , » avant de lire la suite.',
+  'trailing-comma': 'Il n’y a pas de virgule à poser ici : tous les chiffres sont lus, appuie sur Terminé.',
   'generic': 'Revérifie ce chiffre en relisant le tableau.'
 };
 
@@ -314,8 +326,9 @@ function convDiagnose(cell, typed) {
    sont NEUTRES : ni `expected`, ni `alt`, ni nombre de chiffres du résultat. */
 function createConvRun(ex) {
   const grid = solveConv(ex), n = grid.read.length, errors = [], flagged = new Set(), tries = {}, st = {};
-  let phase = 'place', idx = 0, k = 0; // phase : place → frontier → read → done
-  const view = c => c.kind === 'frontier' ? { id: 'frontier', kind: 'frontier', slots: c.slots } : c.kind === 'place' ? { id: c.id, kind: 'place', col: c.col } : { id: c.id, kind: 'read', side: Number(c.id.slice(1)) < grid.intLen ? 'left' : 'right' };
+  let phase = 'place', idx = 0, k = 0, commaAt = -1; // phase : place → frontier → read → done ; commaAt : nombre de chiffres lus quand l'élève a posé la virgule (−1 : pas posée)
+  const hasComma = grid.intLen < n, sideOf = i => commaAt >= 0 && i >= commaAt ? 'right' : 'left'; // le côté ne vient QUE de la virgule posée par l'élève : jamais de la longueur du résultat
+  const view = c => c.kind === 'frontier' ? { id: 'frontier', kind: 'frontier', slots: c.slots } : c.kind === 'place' ? { id: c.id, kind: 'place', col: c.col } : { id: c.id, kind: 'read', side: sideOf(Number(c.id.slice(1))) };
   const mark = (c, status, value) => { st[c.id] = { status, value }; };
   const flag = (id, code) => { const key = id === 'finish' ? id + ':' + code : id; if (!flagged.has(key)) { flagged.add(key); errors.push({ cellId: id, code }); } }; // une erreur par case ; par code pour « Terminé »
   const refuse = code => { flag('finish', code); return { status: 'refused', code, msg: CONV_MSG[code] }; };
@@ -330,15 +343,27 @@ function createConvRun(ex) {
   };
   const run = {
     layout: { family: grid.family, cols: grid.cols.map(convView), fromCol: grid.fromCol, toCol: grid.toCol, place: grid.place.map(c => ({ id: c.id, col: c.col })) },
-    active: () => phase === 'place' ? view(grid.place[idx]) : phase === 'frontier' ? view(grid.frontier) : phase === 'read' ? (k < n ? view(grid.read[k]) : { id: 'r' + k, kind: 'read', side: k < grid.intLen ? 'left' : 'right' }) : null,
+    active: () => phase === 'place' ? view(grid.place[idx]) : phase === 'frontier' ? view(grid.frontier) : phase === 'read' ? (k < n ? view(grid.read[k]) : { id: 'r' + k, kind: 'read', side: sideOf(k) }) : null,
     done: () => phase === 'done',
     state: id => { const s = Object.prototype.hasOwnProperty.call(st, id) ? st[id] : null; return s ? { status: s.status, value: s.value } : { status: 'pending', value: '' }; },
     type(digit) {
       if (typeof digit !== 'string' || !/^\d$/.test(digit)) return { status: 'ignored' };
       if (phase === 'place') { const c = grid.place[idx]; return attempt(c, digit, convDiagnose(c, digit), () => { idx++; if (idx >= grid.place.length) phase = 'frontier'; }); }
       if (phase !== 'read') return { status: 'ignored' };
+      if (hasComma && commaAt < 0 && k === grid.intLen) { // la virgule est due : un chiffre ici est une erreur comptée sur la case virgule (essais comme un chiffre)
+        const c = { id: 'comma' }; flag('comma', 'comma-missing'); tries.comma = (tries.comma || 0) + 1;
+        const msg = CONV_MSG['comma-missing'];
+        if (tries.comma >= 2) { commaAt = k; mark(c, 'revealed', ','); return { status: 'revealed', code: 'comma-missing', msg, explain: grid.explain, cell: { id: 'comma', kind: 'comma' } }; }
+        mark(c, 'wrong', digit); return { status: 'wrong', code: 'comma-missing', msg, cell: { id: 'comma', kind: 'comma' } };
+      }
       if (k >= n) return digit === '0' ? { status: 'refused', code: 'trailing-zero', msg: CONV_MSG['trailing-zero'] } : refuse('too-many'); // un 0 tapé après le dernier chiffre est un zéro inutile (le tableau peut en montrer, 7,00) : refusé, jamais compté
       const c = grid.read[k]; return attempt(c, digit, convDiagnose(c, digit), () => { k++; });
+    },
+    typeComma() {
+      if (phase !== 'read') return { status: 'ignored' };
+      if (k >= n) return { status: 'refused', code: 'trailing-comma', msg: CONV_MSG['trailing-comma'] }; // virgule superflue (résultat entier lu, ou dernier décimal posé) : jamais comptée, rien d'enregistré
+      if (hasComma && commaAt < 0 && k === grid.intLen) { commaAt = k; mark({ id: 'comma' }, 'ok', ','); return { status: 'ok', cell: { id: 'comma', kind: 'comma' } }; }
+      const c = grid.read[k]; return attempt(c, ',', commaAt >= 0 ? 'comma-twice' : 'comma-early', () => { k++; }); // trop tôt ou doublon : un chiffre faux (la case en attente garde la virgule fausse, 2e échec : le chiffre est révélé)
     },
     typeFrontier(i) {
       if (phase !== 'frontier' || !Number.isInteger(i) || i < 0 || i >= grid.frontier.slots) return { status: 'ignored' };

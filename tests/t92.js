@@ -80,7 +80,7 @@ function fingerprint(api) {
     const r = lcg(seed * 7919 + p);
     for (let i = 0; i < 150; i++) {
       const ex = api.genConv(p, r), g = api.solveConv(ex), run = api.createConvRun(ex), out = [];
-      g.place.forEach(c => out.push(run.type(c.expected))); out.push(run.typeFrontier(Number(g.frontier.expected))); g.read.forEach(c => out.push(run.type(c.expected))); out.push(run.finish());
+      g.place.forEach(c => out.push(run.type(c.expected))); out.push(run.typeFrontier(Number(g.frontier.expected))); g.read.forEach((c, i) => { if (i === g.intLen) run.typeComma(); out.push(run.type(c.expected)); }); out.push(run.finish()); // 3.46.2 : la virgule posée à la main n'entre pas dans l'empreinte (mêmes résultats qu'avant)
       const r2 = api.createConvRun(ex), w = [r2.type(g.place[0].expected === '0' ? '1' : '0')];
       h.update(JSON.stringify([ex, g, run.layout, out, run.result(), w]));
     }
@@ -93,7 +93,7 @@ function suite(api, N, opts = {}) {
   const fails = new Map(), seen = [];
   const ok = (n, c, d = '') => { if (!seen.includes(n)) seen.push(n); if (!c && !fails.has(n)) fails.set(n, String(d).slice(0, 700)); };
   const { genConv, solveConv, createConvRun, CONV_MSG, convFallback, CONV_COLS, CONV_LIVEP } = api;
-  const CODES = ['units-first', 'shift-column', 'zero-forgot', 'wrong-digit', 'unit-confused', 'comma', 'reversed-direction', 'too-few', 'too-many', 'generic', 'trailing-zero', 'one-rank-per-unit', 'volume-capacity'];
+  const CODES = ['units-first', 'shift-column', 'zero-forgot', 'wrong-digit', 'unit-confused', 'comma', 'reversed-direction', 'too-few', 'too-many', 'generic', 'trailing-zero', 'one-rank-per-unit', 'volume-capacity', 'comma-early', 'comma-twice', 'comma-missing', 'trailing-comma'];
   const NUMW = /\b(z[eé]ro|un|une|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|onze|douze|cent|mille|premi[eè]re?|seconde?)\b/i;
 
   /* ---------- constantes, colonnes, messages ---------- */
@@ -233,9 +233,16 @@ function suite(api, N, opts = {}) {
       const af = run.active();
       ok('run : placement dans l’ordre, tout est neutre, puis la frontière (slots = colonnes + 1)', neutralOk && steps.every(s => s === 'ok') && af && af.kind === 'frontier' && af.slots === g.cols.length + 1 && neutral(af), JSON.stringify(af));
       ok('run : frontière juste → lecture', run.typeFrontier(g.frontier.after).status === 'ok' && run.active().kind === 'read' && run.active().id === 'r0', '');
-      for (const d of ref.D) { const a = run.active(); if (!neutral(a)) neutralOk = false; run.type(d); }
+      const iC = ref.R.includes(',') ? ref.R.indexOf(',') : -1;
+      [...ref.D].forEach((d, k) => { if (k === iC) { const a0 = run.active(); if (!same(a0, { id: 'r' + k, kind: 'read', side: 'left' })) neutralOk = false; if (run.typeComma().status !== 'ok') neutralOk = false; } const a = run.active(); if (!neutral(a)) neutralOk = false; run.type(d); }); // 3.46.2 : virgule posée par l'élève, côté « gauche » tant qu'elle n'est pas posée
       ok('run : lecture neutre, « Terminé » accepté, answer() = résultat, réussite sans erreur', neutralOk && run.finish().status === 'done' && run.done() && run.answer() === ref.R && same(run.result(), { ok: true, errors: [] }), JSON.stringify(run.result()));
       if (run.result().ok) fullOk++;
+      { const q = createConvRun(ex); g.place.forEach(c => q.type(c.expected)); q.typeFrontier(g.frontier.after);
+        const e1 = q.typeComma();
+        ok('virgule de lecture (3.46.2) : trop tôt = erreur comptée sur la case en attente', e1.status === 'wrong' && e1.code === 'comma-early' && e1.cell.id === 'r0' && q.state('comma').status === 'pending', JSON.stringify(e1)); }
+      { const q = createConvRun(ex); g.place.forEach(c => q.type(c.expected)); q.typeFrontier(g.frontier.after);
+        [...ref.D].forEach((d, k) => { if (k === iC) q.typeComma(); q.type(d); }); const t1 = q.typeComma();
+        ok('virgule de lecture (3.46.2) : virgule superflue après le dernier chiffre refusée sans être comptée, Terminé réussit', t1.status === 'refused' && t1.code === 'trailing-comma' && q.finish().status === 'done' && same(q.result(), { ok: true, errors: [] }), JSON.stringify(t1)); }
       /* faux chiffres : deux essais, révélation, codes cohérents avec la classification indépendante */
       const i = 1 + (fullOk % Math.max(1, nP - 1)), t = ref.place[i].d === '0' ? '1' : '0', rn = createConvRun(ex);
       for (let q = 0; q < i; q++) rn.type(ref.place[q].d);

@@ -13,7 +13,7 @@ const FAMS = Object.keys(UN);
 const EXP = { km: 3, hm: 2, dam: 1, m: 0, dm: -1, cm: -2, mm: -3, t: 6, q: 5, mag: 4, kg: 3, hg: 2, dag: 1, g: 0, dg: -1, cg: -2, mg: -3, hL: 2, daL: 1, L: 0, dL: -1, cL: -2, mL: -3 };
 const SKIPPED = ['q', 'mag'];
 const CANON = /^(0|[1-9]\d*)(,\d*[1-9])?$/;
-const CODES = ['units-first', 'shift-column', 'zero-forgot', 'wrong-digit', 'unit-confused', 'comma', 'reversed-direction', 'too-few', 'too-many', 'generic'];
+const CODES = ['units-first', 'shift-column', 'zero-forgot', 'wrong-digit', 'unit-confused', 'comma', 'reversed-direction', 'too-few', 'too-many', 'generic', 'comma-early', 'comma-twice', 'comma-missing', 'trailing-comma'];
 
 /* ---------- référence indépendante : décimaux exacts en BigInt, exposants absolus ---------- */
 const canon = (n, dec) => { let s = n.toString(); if (dec <= 0) return s; s = s.padStart(dec + 1, '0'); const i = s.slice(0, -dec), f = s.slice(-dec).replace(/0+$/, ''); return f ? i + ',' + f : i; };
@@ -74,7 +74,7 @@ function suite(api, N) {
   ok('CONV_LIVEP = 5 (paliers 4 et 5 : aires et volumes, voir t92) ; ce fichier couvre les paliers 1 à 3', CONV_LIVEP === 5, CONV_LIVEP);
   ok('CONV_MSG : tous les codes nommés, textes non vides', CODES.every(c => typeof CONV_MSG[c] === 'string' && CONV_MSG[c].length > 15), Object.keys(CONV_MSG).join());
   ok('CONV_MSG : aucun chiffre, aucun nombre en lettres, aucun nom d’unité', Object.values(CONV_MSG).every(m => !/\d/.test(m) && !NUMW.test(m) && !/\b(km|hm|dam|dm|cm|mm|kg|hg|dag|dg|cg|mg|daL|hL|dL|cL|mL)\b/.test(m)), JSON.stringify(Object.values(CONV_MSG).filter(m => /\d/.test(m) || NUMW.test(m))));
-  ok('CONV_MSG : seuls les messages de virgule, de zéro final et des unités parlent de virgule', Object.entries(CONV_MSG).every(([k, m]) => ['comma', 'trailing-zero', 'units-first'].includes(k) ? /virgule/.test(m) : !/virgule/.test(m)), '');
+  ok('CONV_MSG : seuls les messages de virgule, de zéro final et des unités parlent de virgule', Object.entries(CONV_MSG).every(([k, m]) => ['comma', 'trailing-zero', 'units-first', 'comma-early', 'comma-twice', 'comma-missing', 'trailing-comma'].includes(k) ? /virgule/.test(m) : !/virgule/.test(m)), '');
   ok('CONV_MSG : codes distincts, textes distincts', new Set(Object.values(CONV_MSG)).size === Object.keys(CONV_MSG).length, '');
 
   /* ---------- erreurs de domaine ---------- */
@@ -230,10 +230,12 @@ function suite(api, N) {
 
   /* ---------- run : parcours, unicité, diagnostics ---------- */
   const NEUTRAL = new Set(['id', 'kind', 'col', 'slots', 'side']);
-  const neutral = v => v && typeof v === 'object' && Object.keys(v).every(k => NEUTRAL.has(k)) && typeof v.id === 'string' && ['place', 'frontier', 'read'].includes(v.kind) && !/expected|alt|answer/.test(JSON.stringify(v));
+  const neutral = v => v && typeof v === 'object' && Object.keys(v).every(k => NEUTRAL.has(k)) && typeof v.id === 'string' && ['place', 'frontier', 'read', 'comma'].includes(v.kind) && !/expected|alt|answer/.test(JSON.stringify(v));
   /* séquence des cases : placement, frontière, lecture */
-  const seqOf = ref => ref.place.map(e => ({ kind: 'place', e })).concat([{ kind: 'frontier', e: ref.after }], [...ref.D].map(e => ({ kind: 'read', e })));
-  const step = (run, it) => it.kind === 'frontier' ? run.typeFrontier(it.e) : run.type(it.e);
+  /* 3.46.2 : la virgule de lecture est posée par l'élève (typeComma) entre les chiffres entiers et les décimales ; un résultat entier n'en a pas */
+  const seqOf = ref => ref.place.map(e => ({ kind: 'place', e })).concat([{ kind: 'frontier', e: ref.after }], [...ref.D].flatMap((e, k) => k === ref.intLen && ref.R.includes(',') ? [{ kind: 'comma', e: ',' }, { kind: 'read', e }] : [{ kind: 'read', e }]));
+  const step = (run, it) => it.kind === 'frontier' ? run.typeFrontier(it.e) : it.kind === 'comma' ? run.typeComma() : run.type(it.e);
+  const rIdx = (sq, i) => sq.slice(0, i).filter(x => x.kind === 'read').length; // rang du chiffre de lecture à l'indice i (la virgule n'a pas de rang)
   /* avance un run neuf jusqu'à la case d'indice i de la séquence (bonnes réponses) */
   const runTo = (ex, ref, i) => { const run = fresh(ex), sq = seqOf(ref); for (let q = 0; q < i; q++) step(run, sq[q]); return run; };
   const hit = {}; const markSeen = (kind, code) => { hit[kind + ':' + code] = 1; };
@@ -242,7 +244,7 @@ function suite(api, N) {
   for (let p = 1; p <= LIVE; p++) {
     let fullOk = 0;
     for (const { ex, r } of pool[p].slice(0, M)) {
-      const { g, ref } = r, sq = seqOf(ref), L = sq.length, nP = ref.place.length, iF = nP;
+      const { g, ref } = r, sq = seqOf(ref), L = sq.length, nP = ref.place.length, iF = nP, hasC = ref.R.includes(',');
       const run = fresh(ex);
       ok('run : pas de clé grid/expected/answer exposée ; layout neutre (ni lecture, ni frontière)', !('grid' in run) && !/expected|alt|answer|comma|read|frontier/.test(JSON.stringify(run.layout)) && same(Object.keys(run.layout).sort(), ['cols', 'family', 'fromCol', 'place', 'toCol']) && run.layout.place.length === nP && run.layout.cols.map(c => c.unit).join() === g.cols.map(c => c.unit).join(), JSON.stringify(run.layout));
       ok('run : answer() absent avant la fin', run.answer() === null && !run.done(), '');
@@ -256,14 +258,14 @@ function suite(api, N) {
       for (let q = 0; q < L; q++) {
         const a = run.active(); if (!neutral(a)) { activeOk = false; break; } order.push(a.kind);
         if (a.kind === 'frontier') { ok('frontière : slots = colonnes + 1 (≥ 3)', a.slots === ref.cols + 1 && a.slots >= 3, JSON.stringify(a)); if (run.type('3').status !== 'ignored') activeOk = false; }
-        if (a.kind === 'read') { const k = q - nP - 1; if (a.side !== (k < ref.intLen ? 'left' : 'right') || a.id !== 'r' + k) sideOk = false; }
+        if (a.kind === 'read') { const k = rIdx(sq, q); if (a.side !== (sq[q].kind === 'read' && k >= ref.intLen && hasC ? 'right' : 'left') || a.id !== 'r' + k) sideOk = false; }
         const x = step(run, sq[q]);
         ok('run : bonne réponse → ok (jamais done avant « Terminé »)', x.status === 'ok' && neutral(x.cell) && x.code === undefined && !run.done(), JSON.stringify(x));
       }
       const ph = run.active();
       ok('run : active() neutre à chaque étape (ni expected, ni alt)', activeOk && neutral(ph), '');
-      ok('run : côté gauche/droite de la virgule correct, ids r<k>', sideOk && ph.kind === 'read' && ph.side === 'right' && ph.id === 'r' + ref.D.length, JSON.stringify(ph));
-      ok('run : ordre place → frontière → lecture, sans fin automatique', order.join() === [...Array(nP).fill('place'), 'frontier', ...Array(ref.D.length).fill('read')].join() && !run.done(), order.join());
+      ok('run : côté gauche/droite de la virgule correct, ids r<k>', sideOk && ph.kind === 'read' && ph.side === (hasC ? 'right' : 'left') && ph.id === 'r' + ref.D.length, JSON.stringify(ph)); // côté « droite » seulement si l'élève a posé la virgule : un résultat entier reste « gauche »
+      ok('run : ordre place → frontière → lecture, sans fin automatique', order.join() === [...Array(nP).fill('place'), 'frontier', ...Array(L - nP - 1).fill('read')].join() && !run.done(), order.join());
       ok('run : tous les chiffres posés, la lecture reste ouverte : chiffre en trop refusé sans essai consommé', (() => { const y = run.type('4'), y2 = run.type('4'); return y.status === 'refused' && y.code === 'too-many' && y.msg === CONV_MSG['too-many'] && y2.status === 'refused' && !run.done() && run.state('r' + ref.D.length).status === 'pending'; })(), '');
       const fin = run.finish();
       ok('run : « Terminé » accepté quand tout est lu → done, answer() = résultat', fin.status === 'done' && run.done() && run.active() === null && run.answer() === ref.R && run.finish().status === 'ignored', JSON.stringify(fin));
@@ -277,8 +279,8 @@ function suite(api, N) {
       /* « Terminé » trop tôt : refusé, aucun essai consommé, une seule erreur enregistrée */
       const rf2 = runTo(ex, ref, iF + 1), a0 = rf2.active(), t1 = rf2.finish(), t2 = rf2.finish();
       ok('« Terminé » trop tôt : refusé (too-few), message, aucune case consommée, même case active', t1.status === 'refused' && t1.code === 'too-few' && t1.msg === CONV_MSG['too-few'] && t2.status === 'refused' && same(rf2.active(), a0) && rf2.state(a0.id).status === 'pending' && !rf2.done(), JSON.stringify([t1, t2]));
-      ok('« Terminé » trop tôt : erreur enregistrée une fois par code ; ok = false après la réussite', (() => { for (const it of sq.slice(iF + 1)) rf2.type(it.e); const f = rf2.finish(); return f.status === 'done' && same(rf2.result(), { ok: false, errors: [{ cellId: 'finish', code: 'too-few' }] }); })(), '');
-      if (ref.D.length > 1) ok('« Terminé » après quelques chiffres seulement : refusé tant qu’il en manque', (() => { const q = runTo(ex, ref, iF + 1 + ref.D.length - 1); return q.finish().status === 'refused' && q.type(ref.D[ref.D.length - 1]).status === 'ok' && q.finish().status === 'done'; })(), '');
+      ok('« Terminé » trop tôt : erreur enregistrée une fois par code ; ok = false après la réussite', (() => { for (const it of sq.slice(iF + 1)) step(rf2, it); const f = rf2.finish(); return f.status === 'done' && same(rf2.result(), { ok: false, errors: [{ cellId: 'finish', code: 'too-few' }] }); })(), '');
+      if (ref.D.length > 1) ok('« Terminé » après quelques chiffres seulement : refusé tant qu’il en manque', (() => { const q = runTo(ex, ref, L - 1); return q.finish().status === 'refused' && q.type(ref.D[ref.D.length - 1]).status === 'ok' && q.finish().status === 'done'; })(), '');
       /* entrées invalides : jamais d'essai consommé */
       const r2 = fresh(ex), junk = ['', 'a', '12', null, undefined, 5, ' ', '٣', '-1', {}, [], '1.5'];
       ok('run : entrées invalides ignorées (chiffre hors case, vide, nombre, objet)', junk.every(x => r2.type(x).status === 'ignored') && [0, 1, -1, 2.5, '1', NaN, null].every(x => r2.typeFrontier(x).status === 'ignored'), '');
@@ -301,7 +303,8 @@ function suite(api, N) {
           ok('frontière : position hors bornes ignorée, aucun essai consommé', q1.result().errors.length === 0 && q1.typeFrontier(ref.after).status === 'ok', '');
           continue;
         }
-        const j = kind === 'place' ? i : i - nP - 1, id = kind === 'place' ? g.place[j].id : g.read[j].id;
+        if (kind === 'comma') continue; // la virgule a ses propres tests (section « virgule de lecture »)
+        const j = kind === 'place' ? i : rIdx(sq, i), id = kind === 'place' ? g.place[j].id : g.read[j].id;
         const accepted = wrongDigits('x').filter(t => runTo(ex, ref, i).type(t).status === 'ok');
         ok('aucune réponse ambiguë : un seul chiffre accepté par case', accepted.length === 1 && accepted[0] === e, p + ' ' + i + ' ' + accepted);
         for (const t of wrongDigits(e)) {
@@ -334,15 +337,66 @@ function suite(api, N) {
       const G = solveConv(ex), r = createConvRun(ex); G.place.forEach(c => r.type(c.expected));
       const digits = G.read.map(c => c.expected);
       let fr = null; if (r.active() && r.active().kind === 'frontier') fr = r.typeFrontier(Number(G.frontier.expected));
-      digits.forEach(d => r.type(d));
+      digits.forEach((d, i) => { if (i === G.intLen) r.typeComma(); r.type(d); });
       const z1 = r.type('0'), z2 = r.type('0'), act = r.active();
       ok('B1 ' + tag + ' : un 0 inutile à la fin est refusé (code dédié), sans être compté', z1.status === 'refused' && z1.code === 'trailing-zero' && z2.status === 'refused' && z2.code === 'trailing-zero' && !!z1.msg && r.result().errors.length === 0, JSON.stringify([z1, r.result()]));
       ok('B1 ' + tag + ' : la case active reste la même (rien n’est consommé)', !!act && act.kind === 'read' && act.id === 'r' + digits.length, JSON.stringify(act));
       r.finish(); ok('B1 ' + tag + ' : Terminé après le refus : exercice réussi', r.done() && r.result().ok === true && r.answer() === res, JSON.stringify([r.result(), r.answer()]));
-      const r2 = createConvRun(ex); G.place.forEach(c => r2.type(c.expected)); r2.typeFrontier(Number(G.frontier.expected)); digits.forEach(d => r2.type(d));
+      const r2 = createConvRun(ex); G.place.forEach(c => r2.type(c.expected)); r2.typeFrontier(Number(G.frontier.expected)); digits.forEach((d, i) => { if (i === G.intLen) r2.typeComma(); r2.type(d); });
       const nz = r2.type('5'); ok('B1 ' + tag + ' : un chiffre non nul en trop reste compté (too-many)', nz.status === 'refused' && nz.code === 'too-many' && r2.result().errors.length === 1, JSON.stringify(nz));
     }
     ok('B1 : le message du refus explique la règle sans chiffre ni nom de nombre', /virgule/.test(CONV_MSG['trailing-zero'] || '') && /[ée]cri/.test(CONV_MSG['trailing-zero'] || '') && !/\d/.test(CONV_MSG['trailing-zero'] || ''), CONV_MSG['trailing-zero']);
+  }
+
+  /* ---- 3.46.2 : la virgule de lecture est posée par l'élève (typeComma), ordre imposé chiffres entiers → virgule → décimales ---- */
+  { let nDec = 0, nInt = 0;
+    for (let p = 1; p <= LIVE; p++) for (const { ex, r } of pool[p].slice(0, M)) {
+      const { ref } = r, hasC = ref.R.includes(','), iL = ref.intLen, D = ref.D, tag = 'P' + p + ' ' + ex.from.value + ' ' + ex.from.unit + ' → ' + ex.to.unit + ' (' + ref.R + ')';
+      if (hasC) nDec++; else nInt++;
+      const toRead = () => { const q = fresh(ex); ref.place.forEach(e => q.type(e)); q.typeFrontier(ref.after); return q; };
+      const upTo = n => { const q = toRead(); for (let i = 0; i < n; i++) q.type(D[i]); return q; };
+      const ro = toRead(), p0 = fresh(ex), fr0 = fresh(ex); ref.place.forEach(e => fr0.type(e));
+      ok('virgule : ignorée pendant le placement et pendant la frontière, rien d’enregistré', p0.typeComma().status === 'ignored' && fr0.typeComma().status === 'ignored' && p0.result().errors.length === 0 && fr0.result().errors.length === 0, tag);
+      /* trop tôt : erreur comptée sur la case en attente, 2 essais */
+      { const q = toRead(), a0 = q.active(), x = q.typeComma();
+        ok('virgule trop tôt : 1er échec wrong comma-early, message, cellule neutre, la case garde la virgule fausse, rien d’avancé', x.status === 'wrong' && x.code === 'comma-early' && x.msg === CONV_MSG['comma-early'] && x.cell.id === 'r0' && same(q.active(), a0) && q.state('r0').status === 'wrong' && q.state('r0').value === ',' && q.state('comma').status === 'pending', tag + JSON.stringify(x));
+        const y = q.typeComma();
+        ok('virgule trop tôt : 2e échec révèle le bon chiffre et la lecture continue (une seule erreur enregistrée)', y.status === 'revealed' && y.code === 'comma-early' && q.state('r0').status === 'revealed' && q.state('r0').value === D[0] && q.active().id === 'r1' && same(q.result().errors, [{ cellId: 'r0', code: 'comma-early' }]), tag + JSON.stringify([y, q.result()]));
+        const q2 = toRead(); q2.typeComma(); const z = q2.type(D[0]);
+        ok('virgule trop tôt puis bon chiffre : la case est validée, l’erreur reste comptée', z.status === 'ok' && q2.state('r0').status === 'ok' && q2.result().ok === false && q2.result().errors.length === 1, tag); }
+      /* active() avant toute action de l'élève : même forme pour un entier et un décimal */
+      { const q = upTo(iL), a1 = q.active();
+        ok('lecture : avant la virgule, la case en attente est toujours { id r<k>, kind read, side left } (aucune trace de la nature du résultat)', same(a1, { id: 'r' + iL, kind: 'read', side: 'left' }), tag + JSON.stringify(a1)); }
+      if (hasC) {
+        /* la virgule due : bonne place */
+        { const q = upTo(iL), x = q.typeComma();
+          ok('virgule à sa place : ok, côté droit ensuite, state(comma) ok, aucune erreur', x.status === 'ok' && same(q.active(), { id: 'r' + iL, kind: 'read', side: 'right' }) && q.state('comma').status === 'ok' && q.state('comma').value === ',' && q.result().errors.length === 0, tag + JSON.stringify(x));
+          const y = q.typeComma();
+          ok('virgule en double : wrong comma-twice sur la case en attente, comptée comme un chiffre faux', y.status === 'wrong' && y.code === 'comma-twice' && y.msg === CONV_MSG['comma-twice'] && q.state('r' + iL).value === ',' && q.state('comma').status === 'ok', tag + JSON.stringify(y));
+          const y2 = q.typeComma();
+          ok('virgule en double : 2e échec révèle le chiffre, la lecture continue', y2.status === 'revealed' && y2.code === 'comma-twice' && q.state('r' + iL).status === 'revealed' && q.state('r' + iL).value === D[iL] && same(q.result().errors, [{ cellId: 'r' + iL, code: 'comma-twice' }]), tag);
+          const q3 = upTo(iL); q3.typeComma(); [...D.slice(iL)].forEach(d => q3.type(d));
+          const t1 = q3.typeComma();
+          ok('virgule après le dernier décimal : refus non compté (trailing-comma), rien d’enregistré, Terminé réussit', t1.status === 'refused' && t1.code === 'trailing-comma' && t1.msg === CONV_MSG['trailing-comma'] && q3.result().errors.length === 0 && q3.finish().status === 'done' && q3.result().ok === true && q3.answer() === ref.R, tag + JSON.stringify(t1)); }
+        /* un chiffre quand la virgule est due : erreur comptée sur la case virgule */
+        { const q = upTo(iL), x = q.type(D[iL]);
+          ok('chiffre quand la virgule est due : wrong comma-missing sur la case virgule, rien de consommé, côté toujours gauche', x.status === 'wrong' && x.code === 'comma-missing' && x.msg === CONV_MSG['comma-missing'] && x.cell.id === 'comma' && q.state('comma').status === 'wrong' && q.state('r' + iL).status === 'pending' && q.active().side === 'left' && q.active().id === 'r' + iL, tag + JSON.stringify(x));
+          const y = q.type(D[iL]);
+          ok('chiffre quand la virgule est due : 2e échec pose la virgule pour l’élève, le chiffre reste à taper', y.status === 'revealed' && y.code === 'comma-missing' && q.state('comma').status === 'revealed' && q.active().side === 'right' && q.state('r' + iL).status === 'pending' && same(q.result().errors, [{ cellId: 'comma', code: 'comma-missing' }]) && q.type(D[iL]).status === 'ok', tag + JSON.stringify(y));
+          const q2 = upTo(iL); q2.type(D[iL]); const z = q2.typeComma();
+          ok('chiffre trop tôt puis bonne virgule : ok, l’erreur reste comptée', z.status === 'ok' && q2.state('comma').status === 'ok' && q2.result().errors.length === 1 && q2.result().ok === false, tag); }
+        { const q = upTo(iL), f = q.finish();
+          ok('Terminé sans la virgule ni les décimales : refusé (too-few)', f.status === 'refused' && f.code === 'too-few' && !q.done(), tag);
+          q.typeComma(); const f2 = q.finish(); ok('Terminé après la virgule mais sans les décimales : refusé', f2.status === 'refused' && f2.code === 'too-few', tag); }
+      } else {
+        /* résultat entier : jamais de virgule, Terminé directement */
+        { const q = upTo(D.length), x = q.typeComma();
+          ok('résultat entier : virgule superflue refusée sans être comptée (trailing-comma), côté toujours gauche, Terminé réussit', x.status === 'refused' && x.code === 'trailing-comma' && q.result().errors.length === 0 && q.active().side === 'left' && q.state('comma').status === 'pending' && q.finish().status === 'done' && q.result().ok === true, tag + JSON.stringify(x)); }
+        if (D.length > 1) { const q = upTo(D.length - 1), x = q.typeComma();
+          ok('résultat entier : virgule avant le dernier chiffre = erreur comptée (comma-early), pas de virgule publiée', x.status === 'wrong' && x.code === 'comma-early' && q.state('comma').status === 'pending' && q.active().side === 'left', tag + JSON.stringify(x)); }
+      }
+    }
+    ok('virgule de lecture : l’échantillon contient des résultats entiers ET décimaux', nDec > 0 && nInt > 0, nDec + ' / ' + nInt);
   }
 
   return { fails, seen };
@@ -433,7 +487,7 @@ function probe(api, n) {
   ['frontière : comparaison de décimaux inversée', "return x.I.length < y.I.length ? -1 : 1;", "return x.I.length < y.I.length ? 1 : -1;"],
   ['frontière : valeur composée mal décalée', 'convShift(v, lo + f - 1 - rf)', 'convShift(v, lo + f - rf)'],
   ['frontière : toute mauvaise frontière décalée dans alt', '.push(String(f));', '.push(String(f + 1));'],
-  ['fuite : active() de lecture porte expected', "{ id: c.id, kind: 'read', side: Number", "{ id: c.id, kind: 'read', expected: c.expected, side: Number"],
+  ['fuite : active() de lecture porte expected', "{ id: c.id, kind: 'read', side: sideOf(", "{ id: c.id, kind: 'read', expected: c.expected, side: sideOf("],
   ['fuite : active() de placement porte alt', 'col: c.col } : {', 'col: c.col, alt: c.alt } : {'],
   ['fuite : la frontière porte la bonne position', "kind: 'frontier', slots: c.slots }", "kind: 'frontier', slots: c.slots, after: c.expected }"],
   ['fuite : layout porte les chiffres attendus', 'place: grid.place.map(c => ({ id: c.id, col: c.col }))', 'place: grid.place.map(c => ({ id: c.id, col: c.col, expected: c.expected }))'],
@@ -443,13 +497,18 @@ function probe(api, n) {
   ['essais : la valeur est révélée au 1er échec', 'tries[c.id] >= 2', 'tries[c.id] >= 1'],
   ['essais : l’erreur est enregistrée à chaque tentative', 'if (!flagged.has(key)) {', 'if (true) {'],
   ['révélation : la valeur montrée est celle tapée', "mark(c, 'revealed', c.expected)", "mark(c, 'revealed', typed)"],
-  ['lecture : fin automatique après le dernier chiffre', '() => { k++; }', "() => { k++; if (k >= n) phase = 'done'; }"],
+  ['lecture : fin automatique après le dernier chiffre', "convDiagnose(c, digit), () => { k++; });", "convDiagnose(c, digit), () => { k++; if (k >= n) phase = 'done'; });"],
   ['« Terminé » accepté alors qu’il manque des chiffres', "if (k < n) return refuse('too-few');", ''],
   ['chiffre en trop ignoré au lieu d’être refusé', ": refuse('too-many'); // un 0 tapé", ": { status: 'ignored' }; // un 0 tapé"],
   ['zéro inutile compté comme erreur (too-many)', "digit === '0' ? { status: 'refused', code: 'trailing-zero', msg: CONV_MSG['trailing-zero'] } : refuse", "refuse"],
   ['zéro inutile : refus qui consomme un essai', "{ status: 'refused', code: 'trailing-zero', msg", "{ status: 'refused', code: (flag('finish', 'trailing-zero'), 'trailing-zero'), msg"],
   ['refus de « Terminé » non enregistré', "const refuse = code => { flag('finish', code); return", 'const refuse = code => { return'],
-  ['côté de la virgule : bascule un chiffre trop tard', "Number(c.id.slice(1)) < grid.intLen ? 'left' : 'right' }", "Number(c.id.slice(1)) <= grid.intLen ? 'left' : 'right' }"],
+  ['côté de la virgule : bascule un chiffre trop tard', "commaAt >= 0 && i >= commaAt ? 'right'", "commaAt >= 0 && i > commaAt ? 'right'"],
+  ['fuite : le côté vient de la longueur du résultat, pas de la virgule posée', "const hasComma = grid.intLen < n, sideOf = i => commaAt >= 0 && i >= commaAt ? 'right' : 'left';", "const hasComma = grid.intLen < n, sideOf = i => i >= grid.intLen ? 'right' : 'left';"],
+  ['virgule : une virgule superflue après le dernier chiffre est comptée', "if (k >= n) return { status: 'refused', code: 'trailing-comma', msg: CONV_MSG['trailing-comma'] };", "if (k >= n) return refuse('trailing-comma');"],
+  ['virgule : acceptée trop tôt', "if (hasComma && commaAt < 0 && k === grid.intLen) { commaAt = k;", "if (hasComma && commaAt < 0 && k >= grid.intLen - 1) { commaAt = k;"],
+  ['virgule : un chiffre à la place de la virgule due n’est plus une erreur', "if (hasComma && commaAt < 0 && k === grid.intLen) { // la virgule", "if (false) { // la virgule"],
+  ['virgule : le doublon n’est plus une erreur comptée', "commaAt >= 0 ? 'comma-twice' : 'comma-early'", "commaAt >= 0 ? 'trailing-comma' : 'comma-early'"],
   ['chiffres entiers du résultat décimal mal comptés', "res.includes(',') ? res.indexOf(',') : res.length", 'res.length'],
   ['étape de frontière sautée', "if (idx >= grid.place.length) phase = 'frontier';", "if (idx >= grid.place.length) phase = 'read';"],
   ['frontière : la lecture ne commence jamais', "() => { phase = 'read'; }", "() => { phase = 'frontier'; }"],

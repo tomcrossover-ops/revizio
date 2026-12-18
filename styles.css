@@ -723,6 +723,13 @@ html .vfront.two { gap: 3px; padding: 0 2px; font-size: .8rem; }
 @media (max-width: 340px) { html .vfront.two { font-size: .7rem; gap: 1px; padding: 0 1px; } .vfront.two .sb { font-size: .62rem; } }
 .vpad .key.ok { font-size: 1rem; }
 .vpad .key.ok:disabled { opacity: .55; }
+/* 3.46.2 : pavé à 4 colonnes (1 2 3 ⌫ / 4 5 6 , / 7 8 9 Terminé sur 2 rangées / 0 sur 3 colonnes) ; chaque touche reste ≥ 44 px à 320 px (≈ 70 px de large) */
+.conv-run .vpad { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.conv-run .vpad .key.ok { grid-row: span 2; height: auto; }
+.conv-run .vpad .key.zero { grid-column: span 3; }
+html .conv-run .vpad .key.ok { font-size: .9rem; letter-spacing: 0; text-transform: none; padding: 0 2px; } /* « Terminé » dans une touche de 64 px à 320 px : le thème Système (capitales espacées) débordait */
+.vpad .key.comma { font-size: 1.8rem; line-height: 1; }
+.vpad .key.comma:disabled { opacity: .55; }
 
 /* ---------- Atelier de calcul : hub, grille posée, pavé numérique (couleurs = variables du thème) ---------- */
 .atl-intro { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }

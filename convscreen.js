@@ -1,13 +1,15 @@
 /* Révizio — Atelier de conversions : écrans (hub des paliers, question au tableau, récapitulatif).
    Dépend de conv.js (genConv, createConvRun, CONV_MSG, convState, convShown, convFinish, CONV_SERIES, CONV_PASS, CONV_LIVEP) et de core.js.
    Règles d'écran :
-   - aucun champ éditable (le clavier du téléphone ne s'ouvre jamais) : tout est <button> ; les cases sont des boutons, le pavé a les chiffres 0 à 9, Effacer et Terminé
-     (pas de touche virgule : la virgule se place en choisissant la frontière entre deux colonnes) ;
+   - aucun champ éditable (le clavier du téléphone ne s'ouvre jamais) : tout est <button> ; les cases sont des boutons, le pavé a les chiffres 0 à 9, la virgule « , », Effacer et Terminé ;
+     à l'étape 2 la virgule du résultat se choisit sur une frontière ou une colonne ; à l'étape 3 (3.46.2) l'élève pose LUI-MÊME la virgule de lecture avec la touche « , » (active pendant « Lire » seulement) :
+     ordre imposé chiffres entiers, virgule, décimales ; un résultat entier n'a pas de virgule (Terminé directement) ; la virgule n'est dessinée qu'une fois posée, au rang où l'élève l'a posée ;
    - l'écran ne lit JAMAIS la grille attendue (ni solveConv, ni expected, ni alt) : il ne voit que ce que le run publie (layout, active(), state(), les résultats de type) ;
      la bonne valeur d'une case n'est écrite que si `run.state(id)` la donne (juste, ou révélée au second échec) ; l'explication n'est écrite qu'après un second échec ;
    - étape 2 (3.46.1) : la virgule se pose SOIT en choisissant une frontière, SOIT en touchant une colonne (en-tête ou case) : la virgule va à DROITE de la colonne touchée, donc la colonne c = la frontière c + 1 ;
      toutes les colonnes se rendent et se touchent de façon identique (même balise, mêmes attributs, nom accessible de même forme, jamais la mention de la réponse) ; hors de cette étape, toucher une colonne ne fait rien ;
-   - les cases de lecture sont créées une à une (une seule case en attente à la fois) : la longueur du résultat n'est jamais publiée ;
+   - les cases de lecture sont créées une à une (une seule case en attente à la fois) : la longueur du résultat, sa nature (entier ou décimal) et le rang de la virgule ne sont jamais publiés ni dessinés d'avance ;
+     le côté « avant / après la virgule » d'une case ne vient que de la virgule posée par l'élève (jamais de la longueur du résultat) ;
    - un exercice terminé = un seul appel à convFinish ; quitter en cours d'exercice ne compte pas ; l'écouteur clavier est retiré à la fin de l'exercice et à la sortie. */
 'use strict';
 
@@ -66,19 +68,21 @@ function convTableHtml(run, ui) {
   }).join('');
   return `${head}<div class="vrow vbody">${body}</div>`;
 }
-/* Cases de lecture (pure) : celles déjà posées + la case active (ou rien une fois l'exercice fini) ; ui.sides[i] = côté de la virgule noté quand la case i était active */
+/* Cases de lecture (pure) : celles déjà posées + la case active (ou rien une fois l'exercice fini) ; ui.sides[i] = côté de la virgule noté quand la case i était active ;
+   ui.commaAt = rang où l'élève a posé la virgule (3.46.2). La virgule n'est dessinée QU'une fois posée par l'élève, juste avant la case de ce rang : jamais d'avance, jamais d'après la longueur du résultat.
+   La case en attente a le même rendu pour un résultat entier et pour un décimal (côté « avant » tant que l'élève n'a pas posé la virgule). */
 function convReadHtml(run, ui) {
   ui = ui || {};
-  const hidden = ui.hidden || new Set(), sides = ui.sides || [], act = run.active(), live = !!act && act.kind === 'read';
+  const hidden = ui.hidden || new Set(), sides = ui.sides || [], act = run.active(), live = !!act && act.kind === 'read', cs = run.state('comma'), placed = cs.status === 'ok' || cs.status === 'revealed', at = placed && Number.isInteger(ui.commaAt) ? ui.commaAt : -1;
   let total = 0;
   if (live) total = Number(act.id.slice(1)) + 1; else while (run.state('r' + total).status !== 'pending') total++;
   let out = '';
   for (let i = 0; i < total; i++) {
     const id = 'r' + i, active = live && i === total - 1, side = sides[i] || (active ? act.side : 'left');
     const s = run.state(id), wasHidden = hidden.has(id) && s.status === 'wrong', status = wasHidden ? 'pending' : s.status, v = status === 'pending' ? '' : esc(s.value);
-    if (side === 'right' && (i === 0 || sides[i - 1] === 'left') && !(active && status === 'pending')) out += '<span class="vdot"><span aria-hidden="true">,</span><span class="sr">virgule</span></span>'; // la virgule de lecture n'est posée qu'avec un vrai chiffre décimal tapé : un résultat entier n'en montre jamais (la case en attente peut n'être qu'un zéro inutile du tableau)
-    const cls = status === 'ok' ? 'ok' : status === 'wrong' ? 'ko' : status === 'revealed' ? 'rev' : '';
-    const state = status === 'ok' ? ', juste : ' + s.value : status === 'wrong' ? ', faux : ' + s.value : status === 'revealed' ? ', corrigé : ' + s.value : wasHidden ? ', effacée' : active ? ', à remplir' : '';
+    if (i === at) out += `<span class="vdot"><span aria-hidden="true">,</span><span class="sr">virgule</span></span>`; // posée par l'élève (juste, ou révélée au second échec) : au rang où il l'a posée
+    const cls = status === 'ok' ? 'ok' : status === 'wrong' ? 'ko' : status === 'revealed' ? 'rev' : '', sv = s.value === ',' ? 'virgule' : s.value; // une virgule posée trop tôt reste visible dans la case (faux), lue « virgule »
+    const state = status === 'ok' ? ', juste : ' + sv : status === 'wrong' ? ', faux : ' + sv : status === 'revealed' ? ', corrigé : ' + sv : wasHidden ? ', effacée' : active ? ', à remplir' : '';
     const label = 'Chiffre du résultat, ' + (side === 'left' ? 'avant' : 'après') + ' la virgule' + state;
     out += `<button type="button" class="vcell vr${active ? ' active' : ''}${cls ? ' ' + cls : ''}" data-id="${id}" data-st="${status}"${active ? ' aria-current="true"' : ' disabled'} aria-label="${esc(label)}"><span class="v">${v}</span>${cls ? `<span class="mk" aria-hidden="true">${CONV_MARK[cls]}</span>` : ''}</button>`;
   }
@@ -159,10 +163,11 @@ function convStart(pinned, carry, focus) {
   convStop();
   const st0 = convState(), p = pinned, series = p === st0.p, free = p > st0.p; // série seulement au palier courant ; au-dessus : essai libre ; en dessous (ou sauvegarde plus récente) : rejeu
   const ex = convNextEx(p), run = createConvRun(ex), n = ex.cols;
-  const inst = { p, pinned, series, free, ex, run, finished: false, msg: '', hidden: new Set(), sides: [], explain: '', root: null, tg: Date.now(), focusCol: null, n: carry.n, good: carry.good, carry: null, isSeries: series, phase: 'place' };
+  const inst = { p, pinned, series, free, ex, run, finished: false, msg: '', hidden: new Set(), sides: [], commaAt: -1, explain: '', root: null, tg: Date.now(), focusCol: null, n: carry.n, good: carry.good, carry: null, isSeries: series, phase: 'place' };
   const chip = series ? 'Question ' + (st0.r.length + 1) + ' / ' + CONV_SERIES : free ? 'Essai libre · ' + ((st0.t && st0.t.p === p ? st0.t.r.length : 0) + 1) + ' / ' + CONV_SERIES : 'Rejeu · ' + (carry.n + 1) + ' / ' + CONV_SERIES;
-  const keys = '123456789'.split('').map(d => `<button type="button" class="key" data-k="${d}">${d}</button>`).join('')
-    + '<button type="button" class="key back ghost" data-k="back" aria-label="Effacer">⌫</button><button type="button" class="key" data-k="0">0</button><button type="button" class="key ok" data-k="ok" disabled>Terminé</button>';
+  const dk = d => `<button type="button" class="key" data-k="${d}">${d}</button>`; // pavé à 4 colonnes (3.46.2) : 1 2 3 ⌫ / 4 5 6 , / 7 8 9 Terminé (2 rangées) / 0 ; l'ordre du DOM suit l'ordre de lecture
+  const keys = dk(1) + dk(2) + dk(3) + '<button type="button" class="key back ghost" data-k="back" aria-label="Effacer">⌫</button>' + dk(4) + dk(5) + dk(6) + '<button type="button" class="key comma" data-k="," aria-label="Virgule" disabled>,</button>'
+    + dk(7) + dk(8) + dk(9) + '<button type="button" class="key ok" data-k="ok" disabled>Terminé</button>' + dk(0).replace('class="key"', 'class="key zero"');
   $app.innerHTML = `
     <div class="atelier-run conv-run" id="vrun">
       <div class="qtop"><button type="button" class="ghost quit" aria-label="Quitter" data-quit="#/conv" data-msg="Quitter ? Cet exercice ne sera pas compté.">✕</button><h1 class="atl-title">Conversions · palier ${p}</h1><span class="chip atl-series">${esc(chip)}</span></div>
@@ -186,10 +191,11 @@ function convStart(pinned, carry, focus) {
     if (convCur !== inst) return;
     const act = run.active(), ph = phaseOf();
     if (act && act.kind === 'read') inst.sides[Number(act.id.slice(1))] = act.side;
+    if (inst.commaAt < 0 && ['ok', 'revealed'].includes(run.state('comma').status)) inst.commaAt = act && act.kind === 'read' ? Number(act.id.slice(1)) : 0; // rang de la virgule posée : le nombre de chiffres lus à cet instant (la case en attente porte ce rang)
     $('#vtab').innerHTML = convTableHtml(run, inst);
     const rd = $('#vread'); rd.hidden = ph !== 'read' && ph !== 'done'; rd.innerHTML = ph === 'read' || ph === 'done' ? convReadHtml(run, inst) : '';
     const fr = $('#vfronts'); fr.hidden = ph !== 'frontier'; fr.innerHTML = ph === 'frontier' ? convFrontHtml(run) : ''; if (act && act.kind === 'frontier') fr.style.setProperty('--k', (run.layout.cols.some(c => !!c.sub) ? convFrontColsTwo : convFrontCols)(act.slots));
-    const pad = $('.vpad'); if (pad) { pad.hidden = ph === 'frontier'; const ok = pad.querySelector('.key.ok'); if (ok) ok.disabled = ph !== 'read'; }
+    const pad = $('.vpad'); if (pad) { pad.hidden = ph === 'frontier'; const ok = pad.querySelector('.key.ok'); if (ok) ok.disabled = ph !== 'read'; const cm = pad.querySelector('.key.comma'); if (cm) cm.disabled = ph !== 'read'; }
     const st = $('#vstep'); if (st) st.textContent = CONV_STEP[ph] || '';
     const mg = $('#vmsg'); if (mg) mg.textContent = inst.msg;
     if (ph !== inst.phase) { inst.phase = ph; inst.tg = Date.now(); const lv = $('#vlive'); if (lv && CONV_STEP[ph]) lv.textContent = CONV_STEP[ph]; } // nouveaux contrôles : garde anti double-tap, étape annoncée
@@ -233,7 +239,7 @@ function convStart(pinned, carry, focus) {
         note = '';
       } else title = 'Rejeu terminé : ' + localGood + ' sur ' + CONV_SERIES + ' réussies du premier coup.';
     }
-    const L = run.layout, where = id => id === 'frontier' ? 'la virgule du résultat' : id === 'finish' ? 'le bouton Terminé' : /^r\d+$/.test(id) ? 'chiffre ' + (Number(id.slice(1)) + 1) + ' du résultat' : (() => { const c = L.place.find(x => x.id === id); return c ? 'colonne ' + convColName(L.cols[c.col]) : ''; })();
+    const L = run.layout, where = id => id === 'frontier' ? 'la virgule du résultat' : id === 'comma' ? 'la virgule de la lecture' : id === 'finish' ? 'le bouton Terminé' : /^r\d+$/.test(id) ? 'chiffre ' + (Number(id.slice(1)) + 1) + ' du résultat' : (() => { const c = L.place.find(x => x.id === id); return c ? 'colonne ' + convColName(L.cols[c.col]) : ''; })();
     const groups = {}; res.errors.forEach(e => { (groups[e.code] || (groups[e.code] = [])).push(where(e.cellId)); });
     const errs = Object.keys(groups).map(code => `<li>${esc(CONV_MSG[code] || CONV_MSG.generic)} <span class="muted">${esc([...new Set(groups[code].filter(Boolean))].join(' ; '))}</span></li>`).join('');
     const answer = run.answer(), eq = convNum(ex.from.value) + ' ' + ex.from.unit + ' = ' + convNum(answer) + ' ' + ex.to.unit;
@@ -265,14 +271,30 @@ function convStart(pinned, carry, focus) {
     if (!live() || !/^\d$/.test(String(d))) return;
     d = String(d);
     const a = run.active(); if (!a || a.kind === 'frontier') return; // chiffre pendant le choix de la virgule : ignoré
-    const s = run.state(a.id);
+    const s = run.state(a.id), cs = run.state('comma');
     if (s.status === 'wrong' && s.value === d) { inst.msg = 'Tu as déjà essayé ce chiffre : change-le avant de continuer.'; paint(true); return; } // une touche répétée ne brûle pas l'essai
+    if (a.kind === 'read' && cs.status === 'wrong' && cs.value === d) { inst.msg = 'Tu as déjà essayé ce chiffre : pose d’abord la virgule.'; paint(true); return; } // même garde pour le chiffre tapé quand la virgule était due
     const r = run.type(d);
+    if (r.status === 'ignored') return;
+    inst.hidden.delete(a.id);
+    if (r.status === 'refused') { inst.msg = r.msg; paint(true); return; }
+    announce(r, 'Essaie encore.', r.cell && r.cell.id === 'comma' ? 'La virgule est posée pour toi, on continue.' : 'La bonne valeur est affichée, on continue.');
+    paint(true);
+    if (r.status === 'revealed' && r.cell && r.cell.id === 'comma') { const lv = $('#vlive'); if (lv) lv.textContent = 'Virgule posée pour toi.'; }
+  };
+  const pressComma = () => { // 3.46.2 : la virgule de lecture se pose à la main, pendant « Lire » seulement
+    if (!live()) return;
+    const a = run.active(); if (!a || a.kind !== 'read') return;
+    const s = run.state(a.id);
+    if (s.status === 'wrong' && s.value === ',') { inst.msg = 'Tu as déjà essayé la virgule ici : change-la avant de continuer.'; paint(true); return; } // une touche répétée ne brûle pas l'essai
+    const r = run.typeComma();
     if (r.status === 'ignored') return;
     inst.hidden.delete(a.id);
     if (r.status === 'refused') { inst.msg = r.msg; paint(true); return; }
     announce(r, 'Essaie encore.', 'La bonne valeur est affichée, on continue.');
     paint(true);
+    if (r.status === 'ok') { const lv = $('#vlive'); if (lv) lv.textContent = 'Virgule posée. Lis maintenant les chiffres après la virgule.'; }
+    else if (r.status === 'revealed') { const lv = $('#vlive'); if (lv) lv.textContent = 'Virgule corrigée.'; }
   };
   const chooseFront = (i, col) => {
     if (!live()) return;
@@ -326,7 +348,7 @@ function convStart(pinned, carry, focus) {
       return;
     }
     if (!live() || fresh()) return;
-    if (b.classList.contains('key')) { const k = b.dataset.k; if (k === 'back') erase(); else if (k === 'ok') finishRead(); else press(k); }
+    if (b.classList.contains('key')) { const k = b.dataset.k; if (k === 'back') erase(); else if (k === 'ok') finishRead(); else if (k === ',') pressComma(); else press(k); }
     else if (b.classList.contains('vfront')) chooseFront(Number(b.dataset.i));
     else if (b.classList.contains('vcol')) chooseCol(Number(b.dataset.col));
   });
@@ -336,6 +358,7 @@ function convStart(pinned, carry, focus) {
     const t = e.target; if (t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable)) return;
     const k = e.key;
     if (/^\d$/.test(k)) { e.preventDefault(); if (!e.repeat) press(k); return; }
+    if (k === ',' || k === '.') { e.preventDefault(); if (!e.repeat) pressComma(); return; }
     if (k === 'Backspace') { e.preventDefault(); if (!e.repeat) erase(); return; }
     const grp = t && t.classList ? (t.classList.contains('vfront') ? '.vfront' : t.classList.contains('vcol') ? '.vcol' : '') : '';
     if (grp && /^Arrow(Left|Right|Up|Down)$/.test(k)) { // flèches : d'une frontière à l'autre, ou d'une colonne à l'autre
