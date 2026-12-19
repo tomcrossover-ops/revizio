@@ -109,6 +109,7 @@ function migrate(d) {
   A.calc = normCalc(A.calc); // Atelier de calcul : paliers de maîtrise (voir calc.js, section « état »)
   A.geo = normGeo(A.geo); // Atelier de géométrie : idem (voir geo.js, section « état »)
   A.conv = normConv(A.conv); // Atelier de conversions : une seule progression (voir conv.js, section « état »)
+  A.gram = normGram(A.gram); // Atelier de grammaire : familles ana et acc (voir gram.js, section « état »)
   d.courses.forEach(c => {
     c.scores = c.scores || []; c.questions = c.questions || []; c.keyPoints = c.keyPoints || [];
     c.skills = c.skills || {}; c.mistakes = c.mistakes || [];
@@ -164,7 +165,7 @@ function icsReminder(hour) {
     'END:VEVENT', 'END:VCALENDAR',
   ].map(icsFold).join('\r\n') + '\r\n';
 }
-/* ---------- Séries de maîtrise : normalisation et fusion de db.activity.calc, db.activity.geo et db.activity.conv ----------
+/* ---------- Séries de maîtrise : normalisation et fusion de db.activity.calc, geo, conv et gram ----------
    série[clé] = { p: 1..maxP, r: (0|1)[] ≤ maxR, done: entier ≥ 0, m?: true } ; `m: true` mémorise « dernier palier validé » (p reste maxP) ; il n'existe que si p = maxP.
    calc : clés add|sub|mul|div, 5 paliers, r ≤ 4 ; geo : clés pts|dds|par|bis|pla (les 4 premières dès le lot 1 ; pla depuis 3.45 : une sauvegarde sans pla reste valide), 4 paliers, r ≤ 5 ;
    conv : une seule progression (clé conv), 5 paliers, r ≤ 4 (normConv/mergeConv).
@@ -232,6 +233,10 @@ function mergeGeo(a, b) { return mergeSeries(a, b, ['pts', 'dds', 'par', 'bis', 
 function convEmpty(c) { return !c || typeof c !== 'object' || Array.isArray(c) || !Object.keys(c).length; }
 function normConv(c) { return convEmpty(c) ? {} : normSeries({ conv: c }, ['conv'], 5, 4).conv || {}; }
 function mergeConv(a, b) { return mergeSeries({ conv: convEmpty(a) ? undefined : a }, { conv: convEmpty(b) ? undefined : b }, ['conv'], 5, 4).conv || {}; }
+/* Atelier de grammaire : familles ana et acc, 5 paliers dès la 3.47 (le lot 1 n'en joue que 3), au plus 4 résultats en cours (série de 5 = GRAM_SERIES - 1, vérifié par tests/t95.js).
+   Même forme que geo (une entrée par famille) ; une famille inconnue (sauvegarde d'une version future) n'est pas conservée, comme pour calc et geo. */
+function normGram(g) { return normSeries(g, ['ana', 'acc'], 5, 4); }
+function mergeGram(a, b) { return mergeSeries(a, b, ['ana', 'acc'], 5, 4); }
 /* ---------- Sauvegarde complète ---------- */
 const BACKUP_SETTINGS = ['name', 'avatar', 'theme', 'schedule', 'profileDone', 'level', 'bonus', 'micro', 'sons', 'packDone', 'reports', 'dailyGoal', 'reminderHour']; // jamais la clé API
 function backupData() {
@@ -272,6 +277,7 @@ function applyBackup(d, mode) {
     A.calc = mergeCalc(A.calc, B.calc); // jamais de régression d'un palier acquis
     A.geo = mergeGeo(A.geo, B.geo);
     A.conv = mergeConv(A.conv, B.conv);
+    A.gram = mergeGram(A.gram, B.gram);
     A.league.rank = Math.max(fin(A.league.rank), fin(B.league.rank)); A.league.celebrated = [A.league.celebrated, B.league.celebrated].sort().pop(); // la plus récente : une montée déjà fêtée ne l'est pas deux fois
     takeSettings(!db.settings.profileDone && !!inc && !!inc.profileDone);
   }

@@ -1,5 +1,5 @@
 /* Révizio — atelier de grammaire : le moteur. Fonctions pures (aucun accès à l'écran ni au stockage), `rng` injecté (défaut Math.random). Données : gramlex.js (lire son en-tête).
-   Partie 1 (lot 1, tâche 2) : assembleur et générateur de phrases annotées, famille Analyser (`ana`), paliers 1 à 3. Partie 2 (run, diagnostics, état) : en bas, réservée à la tâche 3.
+   Partie 1 (lot 1, tâche 2) : assembleur et générateur de phrases annotées, famille Analyser (`ana`), paliers 1 à 3. Partie 2 (run, diagnostics, état et séries) : en bas, avec son contrat (la seule partie qui lit `db`).
 
    CONTRAT
    genGram(fam, p, rng = Math.random, avoid = '') → Sentence. fam = 'ana' seulement, p ∈ {1, 2, 3} (entier) ; sinon RangeError.
@@ -304,6 +304,181 @@ function genGram(fam, p, rng = Math.random, avoid = '') {
 }
 
 /* =====================================================================================================================
-   PARTIE 2 — TÂCHE 3 (à écrire) : createGramRun(sentence), diagnostics (codes gram-*), GRAM_SERIES / GRAM_PASS / GRAM_LIVEP, gramState, gramFinish.
-   Le run ne publie jamais groups ni target au-delà de ce que dit son contrat (layout : { id, w, glue } seulement).
+   PARTIE 2 — run, diagnostics, état et séries (lot 1, tâche 3).
+
+   CONTRAT DU RUN
+   createGramRun(sentence) → { layout:{ tokens:[{ id, w, glue }], target }, toggle(id), validate(), active(), state(), done(), result() }
+   - layout.tokens : SEULEMENT id, w, glue (ni nature, ni groupe, ni clé) ; target ('verb'|'subj') n'y figure que pour que l'écran formule le bouton : il est déjà public dans la question.
+     Tous les mots sont des boutons, y compris ne, n’, pas et les adverbes de fréquence (« mots-outils », hors de tout groupe) : les toucher ne révèle rien, c'est une mauvaise sélection comme une autre.
+   - toggle(id) : sélectionne / désélectionne un mot ; renvoie true si le mot est maintenant sélectionné, false sinon (et pour un id inconnu ou une fois la question finie : rien ne change).
+     Un doublon ne s'ajoute pas. La sélection se COMPARE comme un ENSEMBLE d'ids (jamais par contiguïté ni par ordre de saisie) : « a souvent dormi » = [a, dormi] même si pas / un adverbe / un pronom s'intercale.
+   - validate() : { status:'ok' } | { status:'wrong', code, msg } (1ᵉʳ échec) | { status:'revealed', code, msg, explain, reveal:[ids] } (2ᵉ échec : la bonne sélection est publiée et la question se termine)
+     | { status:'refused', code:'empty', msg } (rien de sélectionné : refus NON compté, aucun essai consommé) | { status:'ignored' } (question déjà terminée). Après un 1ᵉʳ échec, la sélection reste en place.
+   - active() → { kind:'verb'|'subj', question } (null une fois terminée). La question ne dépend JAMAIS de la phrase : verbe « Touche le verbe (tous les mots qui le forment). » ;
+     sujet « Touche le sujet du verbe. Pose-toi la question : Qui est-ce qui … ? ». La question propre à la phrase (« Qui est-ce qui range ? ») n'apparaît qu'APRÈS une erreur (msg, explain).
+   - state() → { status:'pending'|'wrong'|'ok'|'revealed', selected:[ids dans l'ordre de la phrase], tries } ; une fois révélée, selected = la bonne sélection.
+   - result() → { ok, errors:[{ code }] } : une entrée par validation fausse (au plus 2) ; ok vrai ssi aucune erreur. Une question = une phrase = une cible = une étape.
+
+   DIAGNOSTICS (gramDiagnose(sentence, selection) → { ok:true } | { ok:false, code } ; messages : gramMsg)
+   Classés par CALCUL : ensembles d'ids de la sélection contre groups.subj / groups.verb / groups.cplts et natures des mots ; jamais de chaîne écrite par phrase. Mot-outil = mot dans AUCUN groupe.
+   Chaque liste est parcourue dans l'ordre, la 1ʳᵉ règle vraie gagne (GRAM_VRULES, GRAM_SRULES : c'est l'ordre de précédence, testé par mutation dans tests/t95.js).
+   verbe : verb-tool-word (un mot-outil est sélectionné) › verb-aux-only (seul l'auxiliaire) › verb-pp-only (seul le participe) › verb-is-subj (que des mots du sujet)
+           › verb-is-noun (aucun mot du verbe et au moins un nom) › verb-other.
+   sujet : subj-tool-word › subj-includes-verb-cplt (touche le sujet ET d'autres mots : verbe ou complément) › subj-is-verb (que le verbe) › subj-is-cplt (que des compléments)
+           › subj-other (aucun mot du sujet, autre cas) › subj-partial-coord (sujets coordonnés : un nom noyau ou « et » manque, au moins un noyau est pris) › subj-missing-head (aucun nom noyau)
+           › subj-is-noun-only (le seul nom noyau, groupe plus long) › subj-missing-cn (noyau pris mais un mot du complément du nom « de … » manque) › subj-other (reste : déterminant, adjectif…).
+   Noyau : le 1ᵉʳ nom du groupe sujet, ou chaque nom d'un sujet coordonné (présence d'un mot de nature conj). Les codes subj-is-verb, subj-is-cplt, subj-partial-coord et subj-missing-cn
+   s'ajoutent à la liste du plan (verb-tool-word et subj-tool-word : décision du contrôleur). Phrase mal formée (cible inconnue, groupe vide) : TypeError.
+
+   ÉTAT : GRAM_SERIES = 5 (série), GRAM_PASS = 4 (réussites pour passer), GRAM_LIVEP = 3 (paliers jouables au lot 1), GRAM_MAXP = 5, GRAM_MAXR = 4 ; db.activity.gram[fam] = { p, r, done, m?, t? } pour fam ∈ GRAM_FAMS
+   (même forme que geo et que conv, normalisée dans migrate et fusionnée dans applyBackup par core.js : normGram / mergeGram). Cette section est la seule de gram.js qui lit `db`.
+   Le palier débloqué plafonne à GRAM_LIVEP + 1 (= 4 : « Bientôt » à l'écran) ; la maîtrise `m` n'est atteignable qu'à p = GRAM_MAXP. Un p = 4 ou 5 lu dans une sauvegarde plus récente reste intact.
    ===================================================================================================================== */
+const GRAM_SERIES = 5, GRAM_PASS = 4, GRAM_LIVEP = 3, GRAM_MAXP = 5, GRAM_MAXR = GRAM_SERIES - 1, GRAM_FAMS = Object.freeze(['ana', 'acc']); // core.js (normGram) en garde des littéraux (5, 4, ['ana','acc']) : tests/t95.js
+const GRAM_Q = Object.freeze({ verb: 'Touche le verbe (tous les mots qui le forment).', subj: 'Touche le sujet du verbe. Pose-toi la question : Qui est-ce qui … ?' });
+
+/* contexte d'analyse : rôle de chaque mot (subj | verb | cplt | tool), noyaux, mots du complément du nom */
+function gramCtx(s, sel) {
+  if (!s || !Array.isArray(s.tokens) || !s.groups || !Array.isArray(s.groups.subj) || !Array.isArray(s.groups.verb) || !s.groups.subj.length || !s.groups.verb.length) throw new TypeError('Phrase mal formée');
+  if (s.target !== 'verb' && s.target !== 'subj') throw new TypeError('Cible inconnue : ' + String(s.target));
+  const role = Object.create(null); s.tokens.forEach(t => { role[t.id] = 'tool'; });
+  (s.groups.cplts || []).forEach(g => g.forEach(i => { role[i] = 'cplt'; })); s.groups.subj.forEach(i => { role[i] = 'subj'; }); s.groups.verb.forEach(i => { role[i] = 'verb'; });
+  const tok = Object.create(null); s.tokens.forEach(t => { tok[t.id] = t; });
+  const SU = s.groups.subj.slice().sort((a, b) => a - b), V = s.groups.verb.slice().sort((a, b) => a - b);
+  const nat = i => tok[i].nature, noms = SU.filter(i => nat(i) === 'nom'), coord = SU.some(i => nat(i) === 'conj');
+  const heads = coord ? noms : noms.slice(0, 1), cnAt = SU.findIndex(i => nat(i) === 'prep' || nat(i) === 'prep+det'), cn = cnAt < 0 ? [] : SU.slice(cnAt);
+  const S = new Set(sel), has = a => a.filter(i => S.has(i));
+  return { s, tok, role, SU, V, S, sel: [...sel], nat, heads, coord, cn, conj: SU.filter(i => nat(i) === 'conj'),
+    all: a => sel.length > 0 && sel.every(i => a.includes(i)), any: a => has(a).length > 0, ofRole: r => sel.every(i => role[i] === r), anyRole: r => sel.some(i => role[i] === r) };
+}
+/* deux sélections sont égales si elles ont les MÊMES ids (ensemble) : jamais par contiguïté ni par ordre */
+const gramSameSet = (a, b) => a.length === b.length && a.every(i => b.includes(i));
+/* précédence : la 1ʳᵉ règle vraie gagne (tableaux modifiables exprès : tests/t95.js les renverse pour vérifier que l'ordre compte) */
+const GRAM_VRULES = [
+  ['verb-tool-word', c => c.anyRole('tool')],
+  ['verb-aux-only', c => c.V.length === 2 && c.sel.length === 1 && c.S.has(c.V[0])],
+  ['verb-pp-only', c => c.V.length === 2 && c.sel.length === 1 && c.S.has(c.V[1])],
+  ['verb-is-subj', c => c.ofRole('subj')],
+  ['verb-is-noun', c => !c.any(c.V) && c.sel.some(i => c.nat(i) === 'nom')],
+  ['verb-other', () => true]
+];
+const GRAM_SRULES = [
+  ['subj-tool-word', c => c.anyRole('tool')],
+  ['subj-includes-verb-cplt', c => c.any(c.SU) && c.sel.some(i => !c.SU.includes(i))],
+  ['subj-is-verb', c => !c.any(c.SU) && c.all(c.V)],
+  ['subj-is-cplt', c => !c.any(c.SU) && c.ofRole('cplt')],
+  ['subj-other', c => !c.any(c.SU)],
+  ['subj-partial-coord', c => c.coord && c.any(c.heads) && (c.heads.some(i => !c.S.has(i)) || c.conj.some(i => !c.S.has(i)))],
+  ['subj-missing-head', c => !c.any(c.heads)],
+  ['subj-is-noun-only', c => c.sel.length === 1 && c.heads.length === 1 && c.S.has(c.heads[0])],
+  ['subj-missing-cn', c => c.cn.length > 0 && c.S.has(c.heads[0]) && c.cn.some(i => !c.S.has(i))],
+  ['subj-other', () => true]
+];
+function gramDiagnose(s, selection) {
+  const sel = [...new Set((Array.isArray(selection) ? selection : []).filter(Number.isInteger))].sort((a, b) => a - b), c = gramCtx(s, sel);
+  if (gramSameSet(sel, s.target === 'verb' ? c.V : c.SU)) return { ok: true };
+  return { ok: false, code: (s.target === 'verb' ? GRAM_VRULES : GRAM_SRULES).find(r => r[1](c))[0] };
+}
+/* texte d'un ensemble de mots (apostrophe collée) */
+function gramWords(s, ids) { return s.tokens.filter(t => ids.includes(t.id)).map((t, i) => (i && !t.glue ? ' ' : '') + t.w).join(''); }
+/* messages : ils portent la question à se poser ; la question propre à la phrase n'apparaît qu'ici (après une erreur) */
+function gramMsg(s, code, selection) {
+  const c = gramCtx(s, selection), w = '« ' + gramWords(s, c.sel) + ' »', Q = 'Qui est-ce qui ' + gramWords(s, c.V) + ' ?';
+  const M = {
+    'verb-tool-word': w + ' accompagne le verbe sans être le verbe : « ne … pas » et les adverbes (souvent, toujours…) encadrent ou accompagnent le verbe. Quel mot dit l’action ou l’état, celui qui se conjugue ?',
+    'verb-aux-only': w + ' est seulement l’auxiliaire : au passé composé, le verbe est formé de deux mots. Quel est l’autre mot du verbe (le participe passé) ?',
+    'verb-pp-only': w + ' est seulement le participe passé : au passé composé, le verbe est formé de deux mots. Quel est l’autre mot du verbe (l’auxiliaire avoir ou être) ?',
+    'verb-is-subj': w + ' dit de qui ou de quoi on parle : c’est le sujet, pas le verbe. Pose-toi la question : que fait (ou comment est) ce sujet ? Le mot qui répond est le verbe.',
+    'verb-is-noun': w + ' est un nom : il désigne une personne, un animal ou une chose. Le verbe dit l’action ou l’état et se conjugue. Change le temps (hier, demain) : quel mot change ?',
+    'verb-other': w + ' n’est pas (ou pas seulement) le verbe. Le verbe dit ce que fait le sujet ou comment il est. Mets la phrase à un autre temps (hier, demain) : quels mots changent ? Ils forment le verbe.',
+    'subj-tool-word': w + ' n’est pas le sujet : « ne … pas » et les adverbes accompagnent le verbe. Pose-toi la question : ' + Q,
+    'subj-includes-verb-cplt': 'Ta sélection contient des mots qui ne sont pas dans le sujet (le verbe ou un complément : où ? quand ? quoi ?). Le sujet répond à la question : ' + Q + ' Garde seulement le groupe qui répond.',
+    'subj-is-verb': w + ' est le verbe : il dit ce que fait le sujet, il n’est pas le sujet. Pose-toi la question : ' + Q,
+    'subj-is-cplt': w + ' complète le verbe (il dit où, quand ou quoi) : ce n’est pas le sujet. Pose-toi la question : ' + Q,
+    'subj-other': w + ' n’est pas le sujet. Pose-toi la question : ' + Q + ' Le sujet est le groupe qui répond.',
+    'subj-partial-coord': 'Il y a plusieurs sujets : le groupe sujet peut contenir « et ». Pose-toi la question : ' + Q + ' Prends tous les mots du groupe qui répond, jusqu’au bout.',
+    'subj-missing-head': 'Il manque le nom (ou le pronom) qui fait l’action : c’est le noyau du sujet. Pose-toi la question : ' + Q,
+    'subj-is-noun-only': 'Le nom tout seul ne suffit pas : le sujet est le groupe entier, avec son déterminant, ses adjectifs et son complément du nom. Pose-toi la question : ' + Q,
+    'subj-missing-cn': 'Il manque un mot du groupe sujet : un complément du nom (introduit par « de », « du »…) appartient au sujet. Pose-toi la question : ' + Q
+  };
+  return M[code];
+}
+/* explication après le 2ᵉ échec : la bonne réponse et la façon de la trouver (calculée depuis les groupes) */
+function gramExplain(s) {
+  const c = gramCtx(s, []), vw = gramWords(s, c.V), sw = gramWords(s, c.SU);
+  if (s.target === 'verb') return 'Le verbe est « ' + vw + ' ». ' + (c.V.length > 1 ? 'Au passé composé il est formé de deux mots (l’auxiliaire et le participe), même si « ne … pas » ou un adverbe s’y glisse : ceux-là ne font pas partie du verbe. '
+    : 'C’est le mot qui change quand on change le temps (hier, demain). « ne … pas » et les adverbes l’accompagnent mais ne sont pas le verbe. ') + 'Le verbe dit ce que fait le sujet ou comment il est.';
+  return 'Qui est-ce qui ' + vw + ' ? C’est « ' + sw + ' ». Le sujet est tout le groupe qui répond : il comprend son complément du nom et les sujets coordonnés (« … et … »), jamais un complément du verbe, et il peut se trouver après le verbe.';
+}
+
+function createGramRun(sentence) {
+  gramCtx(sentence, []); // refuse une phrase mal formée
+  const s = sentence, ids = s.tokens.map(t => t.id), want = (s.target === 'verb' ? s.groups.verb : s.groups.subj).slice().sort((a, b) => a - b), sel = [], errors = [];
+  let status = 'pending', tries = 0, over = false;
+  const ordered = () => ids.filter(i => sel.includes(i));
+  const run = {
+    layout: { tokens: s.tokens.map(t => ({ id: t.id, w: t.w, glue: !!t.glue })), target: s.target },
+    toggle(id) {
+      if (over || !ids.includes(id)) return false;
+      const k = sel.indexOf(id); if (k >= 0) { sel.splice(k, 1); return false; }
+      sel.push(id); return true;
+    },
+    validate() {
+      if (over) return { status: 'ignored' };
+      if (!sel.length) return { status: 'refused', code: 'empty', msg: 'Touche d’abord un ou plusieurs mots.' };
+      const d = gramDiagnose(s, sel);
+      if (d.ok) { status = 'ok'; over = true; return { status: 'ok' }; }
+      tries++; errors.push({ code: d.code });
+      const msg = gramMsg(s, d.code, sel);
+      if (tries >= 2) { over = true; status = 'revealed'; sel.length = 0; sel.push(...want); return { status: 'revealed', code: d.code, msg, explain: gramExplain(s), reveal: want.slice() }; }
+      status = 'wrong'; return { status: 'wrong', code: d.code, msg };
+    },
+    active: () => over ? null : { kind: s.target, question: GRAM_Q[s.target] },
+    state: () => ({ status, selected: ordered(), tries }),
+    done: () => over,
+    result: () => ({ ok: over && errors.length === 0, errors: errors.map(e => ({ code: e.code })) })
+  };
+  return run;
+}
+
+/* ---------- État : paliers et séries (seule section qui lit `db`) ---------- */
+function gramCheckFam(fam) { if (!GRAM_FAMS.includes(fam)) throw new RangeError('Famille inconnue : ' + String(fam)); }
+function gramState(fam) {
+  gramCheckFam(fam);
+  const c = db.activity && db.activity.gram && typeof db.activity.gram === 'object' && db.activity.gram[fam];
+  if (!c || typeof c !== 'object' || Array.isArray(c)) return { p: 1, r: [], done: 0, mastered: false };
+  const p = Number.isInteger(c.p) ? Math.min(GRAM_MAXP, Math.max(1, c.p)) : 1, t = normTrial(c, p, GRAM_MAXP, GRAM_MAXR);
+  const st = { p, r: Array.isArray(c.r) ? c.r.filter(x => x === 0 || x === 1).slice(0, GRAM_MAXR) : [], done: Number.isInteger(c.done) && c.done > 0 ? c.done : 0, mastered: p === GRAM_MAXP && c.m === true };
+  if (t) st.t = t; // essai libre en cours { p, r } (p > palier débloqué) ; absent sinon
+  return st;
+}
+/* Une question terminée au palier `p` (1..GRAM_LIVEP ; ok = aucune erreur). Retourne { series, p, r, t } (p, r après coup ; t = résultats de l'essai libre au palier joué, [] sinon).
+   Mêmes règles que convFinish / geoFinish (3.44.3) : série du palier débloqué = GRAM_SERIES questions, ≥ GRAM_PASS réussies → 'passed' et palier suivant, sinon 'failed' (r repart à []) ;
+   essai libre (p > palier débloqué) : résultats dans t ; série d'essai réussie → palier p validé (p + 1 débloqué), ratée → t supprimé, rien d'autre ne bouge ; rejeu d'un palier plus bas : seul `done` avance.
+   PLAFOND : le palier débloqué ne dépasse jamais GRAM_LIVEP + 1 (palier « Bientôt ») ; `m` seulement quand la série réussie est jouée à p = GRAM_MAXP (inatteignable au lot 1). */
+function gramFinish(fam, p, ok) {
+  gramCheckFam(fam);
+  if (!Number.isInteger(p) || p < 1 || p > GRAM_LIVEP) throw new RangeError('Palier hors 1..' + GRAM_LIVEP + ' : ' + String(p));
+  const cur = gramState(fam), top = Math.min(GRAM_MAXP, GRAM_LIVEP + 1); ok = !!ok;
+  onQuizAnswered(ok); markActivity(); // XP quizOk si réussi ; l'effort compte pour l'objectif du jour et la série (une seule fois par appel)
+  if (!db.activity.gram || typeof db.activity.gram !== 'object' || Array.isArray(db.activity.gram)) db.activity.gram = {};
+  const next = { p: cur.p, r: cur.r.slice(), done: cur.done + 1 };
+  if (cur.mastered) next.m = true;
+  if (cur.t) next.t = { p: cur.t.p, r: cur.t.r.slice() };
+  let series = 'continue';
+  if (p === cur.p) {
+    next.r.push(ok ? 1 : 0);
+    if (next.r.length >= GRAM_SERIES) {
+      const good = next.r.reduce((a, b) => a + b, 0);
+      next.r = [];
+      if (good >= GRAM_PASS) { series = 'passed'; if (cur.p >= GRAM_MAXP) next.m = true; else next.p = Math.min(top, cur.p + 1); } else series = 'failed';
+    }
+  } else if (p > cur.p) { // essai libre
+    series = trialStep(cur, next, p, ok, GRAM_SERIES, GRAM_PASS);
+    if (series === 'passed') { next.r = []; next.p = Math.min(top, p + 1); }
+  } // palier plus bas : rejeu, seul `done` avance
+  if (next.t && next.t.p <= next.p) delete next.t; // essai devenu sans objet
+  db.activity.gram[fam] = next;
+  save();
+  return { series, p: next.p, r: next.r.slice(), t: next.t && next.t.p === p ? next.t.r.slice() : [] };
+}
