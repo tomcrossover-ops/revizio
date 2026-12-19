@@ -23,13 +23,15 @@
    GABARITS (GRAM_GABS)
    P1 (verbe) et P2 (sujet), présent, une proposition : sv « Le chat dort. » ; svo « Le chat regarde la balle. » / « Le chat est content. » ; svcc « Le chat dort dans le jardin. » ;
      ccsv « Le soir le chat dort. ». Sujet : pronom (seulement si le verbe admet un sujet humain), ou GN avec 0, 1 ou 2 adjectifs (avant/après le nom).
-     Variété de forme : P1 « ne … pas » autour du verbe (15 %), pronom COD avant le verbe (« Il les range », 15 %), adverbe après le verbe (« rangent souvent leurs cahiers ») ;
-     P2 adverbe après le verbe seulement ; P2 tire ccsv 4 fois sur 10 (GRAM_P2CCSV). Refusés : un CC en tête suivi d'un sujet en des/de/du/d’ (« Dans la cour des écoliers… » :
+     Variété de forme (GRAM_MODS, tirée AVANT le rejet : fréquences réelles ≈ celles-ci) : P1 « ne … pas » autour du verbe 15 %, pronom COD avant le verbe 10 % (« Il les range »),
+     adverbe après le verbe ≈ 30 % (« rangent souvent leurs cahiers »), adverbe en tête 10 % (« Souvent le chat dort ») ; P2 adverbe après le verbe ou en tête ;
+     P1 et P2 tirent ccsv 4 fois sur 10 (GRAM_P2CCSV). Refusés : un CC en tête suivi d'un sujet en des/de/du/d’ (« Dans la cour des écoliers… » :
      complément du nom ?), une phrase qui commence par le déterminant « De ».
    P3 (verbe ou sujet) : long « Le petit chien de mon voisin dort. » (GN + adjectif + complément du nom ; l'adjectif et le verbe s'accordent avec le nom noyau, pas avec le complément) ;
      coord « Le chat et la poule dorment. » ; sep « Le chat ne dort pas. » / « Le chat la regarde. » / « Il ne la regarde pas. » (ne et/ou pronom COD entre sujet et verbe) ;
      pc « Les filles sont tombées. » / « Le chat a souvent joué. » / « Le chien n’a pas dormi. » (participe accordé avec le sujet si l'auxiliaire est être, invariable avec avoir ;
      jamais de COD avant le verbe au passé composé) ; inv « Dans la cour jouent les enfants. » (CC de lieu en tête, verbe intransitif de GRAM_INV, sujet = GN après le verbe, en fin de phrase).
+     Formes P3 : long/coord adverbe après le verbe 20 % ou en tête 10 % ; inv adverbe 30 % ; sep pronom COD 45 %, pronom + négation 20 %, négation 35 % ; pc adverbe 40 %, négation 20 %.
      inv varie : sujet avec complément du nom (« … jouaient les chiens de notre voisine »), adverbe entre verbe et sujet (« … travaillaient toujours les écoliers »).
      Temps P3 : pc pour pc, présent ou imparfait pour inv, présent, imparfait ou futur sinon. Un CC est ajouté 2 fois sur 5, placé en tête près d'une fois sur deux
      (obligatoire : CC de lieu pour aller, arriver, entrer, toujours après le verbe). long, coord : adverbe après le verbe 3 fois sur 10.
@@ -46,7 +48,7 @@
 
    ANTI-DEVINETTE : rejet d'échantillons. Une phrase que réussit une stratégie naïve n'est gardée qu'avec la probabilité GRAM_HITKEEP ^ (poids des stratégies réussies) :
    verbe : 2ᵉ mot, mot le plus long, mot après le 1ᵉʳ déterminant, dernier mot, avant-dernier mot, mot avant le dernier dét./prép. (sinon dernier), mot avant le 2ᵉ dét./prép.
-   (sinon dernier), dernier mot non précédé d'un déterminant (poids 1 chacune) ; sujet : 1ᵉʳ groupe jusqu'au premier nom ou pronom, dont le cas « 1ᵉʳ mot » (poids 1,5),
+   (sinon dernier), dernier mot non précédé d'un déterminant, cascade « avant pas > avant l'adverbe > dernier mot libre » (poids 1 chacune) ; sujet : 1ᵉʳ groupe jusqu'au premier nom ou pronom, dont le cas « 1ᵉʳ mot » (poids 1,5),
    et en P3 le plus long morceau entre déterminants/prépositions/pronoms/verbes/adverbes (poids 1). tests/t94.js : sondes du brief ≤ 45 % par palier × gabarit × cible ;
    sondes fortes ≤ 55 % sur le mélange réel (P1 verbe, P3 verbe, P3 sujet).
    REPLI : après GRAM_TRIES tirages sans phrase acceptée, la première phrase valide tirée (même devinable) ; s'il n'y en a aucune (rng dégénéré), tirage déterministe
@@ -56,13 +58,23 @@
 const GRAM_GABS = Object.freeze({ 1: Object.freeze(['sv', 'svo', 'svcc', 'ccsv']), 2: Object.freeze(['sv', 'svo', 'svcc', 'ccsv']), 3: Object.freeze(['long', 'coord', 'sep', 'pc', 'inv']) });
 const GRAM_ADV = Object.freeze(['souvent', 'toujours', 'déjà', 'encore']); // entre auxiliaire et participe (« ont souvent joué »)
 const GRAM_ADV1 = Object.freeze(['souvent', 'toujours', 'encore']); // juste après un verbe à un temps simple (« rangent souvent leurs cahiers ») ; jamais avec un CC de temps
+const GRAM_ADVI = Object.freeze(['souvent', 'parfois']); // en tête de phrase (« Souvent le chat dort dans le jardin »)
+const GRAM_FREQ = Object.freeze(['souvent', 'toujours', 'déjà', 'encore', 'parfois']);
+/* FORME de la phrase, tirée AVANT le rejet anti-devinette (sa fréquence réelle est donc celle-ci) : neg = ne…pas, pron = pronom COD avant le verbe, pronneg = les deux,
+   advA = adverbe après le verbe (entre auxiliaire et participe au pc, entre verbe et sujet en inversion), advI = adverbe en tête ; le reste : aucune. */
+const GRAM_MODS = Object.freeze({ 1: [['neg', 0.15], ['pron', 0.1], ['advA', 0.26], ['advI', 0.1]], 2: [['advA', 0.15], ['advI', 0.1]], long: [['advA', 0.2], ['advI', 0.1]],
+  coord: [['advA', 0.2], ['advI', 0.1]], inv: [['advA', 0.3]], sep: [['pron', 0.45], ['pronneg', 0.2], ['neg', 0.35]], pc: [['advA', 0.4], ['neg', 0.2]] });
+function gramMod(p, gab, rng) {
+  let r = gramR(rng), m = 'none'; for (const [k, q] of GRAM_MODS[p < 3 ? p : gab]) { if (r < q) { m = k; break; } r -= q; }
+  return gab === 'sv' && m === 'pron' ? 'none' : gab === 'ccsv' && m === 'advI' ? 'advA' : m; // pas de COD en sv ; ccsv a déjà un élément en tête
+}
 const GRAM_PERS1 = Object.freeze(['je', 'tu', 'nous', 'vous']); // possessif sans antécédent dans la phrase : seulement 1ʳᵉ/2ᵉ personne (« de mon voisin », jamais « de leurs grands-mères »)
 const GRAM_REL = Object.freeze(['ami', 'amie', 'voisin', 'voisine', 'frere', 'soeur', 'cousin', 'cousine', 'grand-pere', 'grand-mere', 'maitre', 'maitresse']); // humains « à soi » (mon voisin)
 const GRAM_INV = Object.freeze(['jouer', 'courir', 'sauter', 'dormir', 'chanter', 'pousser', 'briller', 'marcher', 'travailler']); // inversion naturelle après un lieu, sujet sans ambiguïté
 /* adjectifs du même genre de sens : jamais deux dans la même phrase (« le chat noir est blanc », « le petit chat est grand ») */
 const GRAM_ADJGRP = Object.freeze({ rouge: 'c', jaune: 'c', bleu: 'c', vert: 'c', noir: 'c', blanc: 'c', gris: 'c', grand: 't', petit: 't', gros: 't', rapide: 'v', lent: 'v',
   chaud: 'th', froid: 'th', calme: 'b', bruyant: 'b', content: 'h', heureux: 'h', joyeux: 'h', jeune: 'a', neuf: 'a' });
-const GRAM_TRIES = 400, GRAM_HITKEEP = 0.4, GRAM_P2CCSV = 0.4; // P2 : ccsv tiré 4 fois sur 10 (le sujet n'est pas « tout ce qui précède le verbe »)
+const GRAM_TRIES = 400, GRAM_HITKEEP = 0.4, GRAM_P2CCSV = 0.4; // P1 et P2 : ccsv tiré 4 fois sur 10 (P2 : le sujet n'est pas « tout ce qui précède le verbe » ; P1 : un mot plein suivi d'un déterminant n'est pas toujours le verbe)
 const GRAM_PERS = Object.freeze(['je', 'tu', 'il', 'nous', 'vous', 'ils']);
 const GRAM_CCNAT = Object.freeze({ 'à': 'prep', dans: 'prep', sur: 'prep', sous: 'prep', devant: 'prep', 'derrière': 'prep', pendant: 'prep', avant: 'prep', en: 'prep', au: 'prep+det', du: 'prep+det',
   le: 'det', la: 'det', les: 'det', 'l’': 'det', tous: 'det', ce: 'det', hier: 'adv', 'aujourd’hui': 'adv', maintenant: 'adv', demain: 'adv', 'bientôt': 'adv' });
@@ -178,20 +190,17 @@ function gramFits(v, gab) {
   }
 }
 /* une phrase du gabarit, ou null (tirage impossible : on recommence) */
-function gramBuild(p, gab, target, rng) {
-  const t = gramPick(rng, GRAM_THEMES), v = gramPick(rng, GRAM_IX.inTheme[t].filter(x => gramFits(x, gab))); if (!v) return null;
+function gramBuild(p, gab, target, rng, mod = 'none') {
+  const wantPron = mod === 'pron' || mod === 'pronneg', negm = mod === 'neg' || mod === 'pronneg';
+  const t = gramPick(rng, GRAM_THEMES), v = gramPick(rng, GRAM_IX.inTheme[t].filter(x => gramFits(x, gab) && (!wantPron || (x.transitif && x.id !== 'avoir')) && (!negm || x.id !== 'avoir'))); if (!v) return null;
   const tense = gab === 'pc' ? 'pc' : p < 3 ? 'present' : gramPick(rng, gab === 'inv' ? ['present', 'imparfait'] : ['present', 'imparfait', 'futur']);
   const ctx = { used: [], adj: [], neg: false, pers: 'il', own: null };
   const S = gab === 'long' ? gramSubjLong(rng, v, t, ctx, gramCoin(rng) ? 'av' : 'ap') : gab === 'coord' ? gramSubjCoord(rng, v, t, ctx)
     : gab === 'inv' && gramCoin(rng, 0.35) ? gramSubjLong(rng, v, t, ctx, '') : gramSubjSimple(rng, v, t, ctx, gab === 'inv' ? 0 : p === 3 ? 0.2 : 0.3);
   if (!S) return null;
   ctx.pers = S.pers; ctx.own = null;
-  /* variété de forme (la place du verbe ne se devine pas) : négation, pronom COD avant le verbe, adverbe après le verbe ; P3 sep/pc : leur propre règle */
-  let pron = false, adv = null; const r = gramR(rng), canPron = v.transitif && v.id !== 'avoir';
-  if (gab === 'sep') { if (canPron && r < 0.35) pron = true; else if (canPron && r < 0.6) pron = ctx.neg = true; else ctx.neg = true; }
-  else if (gab === 'pc') { if (r < 0.4) adv = gramPick(rng, GRAM_ADV); else if (r < 0.65) ctx.neg = true; }
-  else if (p === 1) { if (r < 0.15 && v.id !== 'avoir') ctx.neg = true; else if (canPron && r < 0.3) pron = true; if (!ctx.neg && gramCoin(rng, 0.3)) adv = gramPick(rng, GRAM_ADV1); }
-  else if (gramCoin(rng, p === 2 ? 0.25 : 0.3)) adv = gramPick(rng, GRAM_ADV1); // P2, long, coord, inv
+  /* variété de forme (tirée par gramMod) : négation, pronom COD avant le verbe, adverbe après le verbe ou en tête */
+  const pron = wantPron, advI = mod === 'advI' ? gramPick(rng, GRAM_ADVI) : null, adv = mod === 'advA' ? gramPick(rng, tense === 'pc' ? GRAM_ADV : GRAM_ADV1) : null; ctx.neg = negm;
   /* COD, pronom COD ou attribut */
   let O = null;
   if (v.transitif) {
@@ -207,16 +216,16 @@ function gramBuild(p, gab, target, rng) {
   /* compléments circonstanciels */
   const lieux = () => v.id === 'avoir' ? [] : GRAM_CC.filter(c => c.kind === 'lieu' && c.themes.includes(t) && v.lieux.includes(c.prep) && (c.eau ? v.eau === 'seul' || v.eau === 'ok' : v.eau !== 'seul') &&
     !(v.ccNon || []).includes(c.id) && !GRAM_IX.ccNoun[c.id].some(id => ctx.used.includes(id)));
-  const temps = () => GRAM_CC.filter(c => c.kind === 'temps' && c.themes.includes(t) && c.tps.includes(tense) && !(v.ccNon || []).includes(c.id));
+  const temps = () => adv || advI ? [] : GRAM_CC.filter(c => c.kind === 'temps' && c.themes.includes(t) && c.tps.includes(tense) && !(v.ccNon || []).includes(c.id));
   const anyCC = () => { const l = lieux(), m = temps(); return gramPick(rng, v.attr || !l.length ? m : !m.length || gramCoin(rng, 0.55) ? l : m); };
   let lead = null, tail = null;
   if (gab === 'inv') { lead = gramPick(rng, lieux()); if (!lead) return null; }
   else if (gab === 'ccsv') { lead = v.cc ? gramPick(rng, temps()) : anyCC(); if (!lead) return null; }
   if (v.cc) { tail = gramPick(rng, lieux()); if (!tail) return null; }
   else if (gab === 'svcc' || (p === 3 && gab !== 'inv' && gramCoin(rng, 0.4))) { tail = anyCC(); if (!tail && gab === 'svcc') return null;
-    if (p === 3 && tail && gramCoin(rng, 0.45)) { lead = tail; tail = null; } } // P3 : le CC passe en tête près d'une fois sur deux (le sujet n'est pas « tout ce qui précède le verbe »)
+    if (p === 3 && tail && !advI && gramCoin(rng, 0.45)) { lead = tail; tail = null; } } // P3 : le CC passe en tête près d'une fois sur deux (le sujet n'est pas « tout ce qui précède le verbe »)
   if (lead && tail && lead.kind === tail.kind) return null;
-  if ([lead, tail].some(c => c && c.kind === 'temps')) adv = null; // « il a souvent dormi hier soir » : jamais d'adverbe avec un CC de temps
+  if (advI && lead) return null;
   /* verbe */
   const segs = [], seg = (k, parts) => { if (parts) segs.push({ k, parts }); };
   const ccp = c => c && gramCcParts(c.w);
@@ -224,7 +233,7 @@ function gramBuild(p, gab, target, rng) {
   if (tense === 'pc' && v.aux === 'etre' && !S.g) return null; // participe accordé : genre du sujet connu
   const ppw = tense === 'pc' ? v.pp[v.aux === 'etre' ? S.g + S.num : 'ms'] : null;
   const neg = ctx.neg ? [{ w: 'ne', nature: 'adv' }] : null, pas = ctx.neg ? [{ w: 'pas', nature: 'adv' }] : null;
-  seg('c', ccp(lead));
+  seg('n', advI && [{ w: advI, nature: 'adv' }]); seg('c', ccp(lead));
   if (gab === 'inv') { seg('v', [{ w: finite, nature: 'verbe' }]); seg('n', adv && [{ w: adv, nature: 'adv' }]); seg('s', S.parts); }
   else {
     seg('s', S.parts); seg('n', neg); if (pron) seg('c', O);
@@ -253,11 +262,14 @@ function gramHits(s) {
   const W = T.map(t => t.w.toLowerCase()), n = T.length, D = i => GRAM_DETX.includes(W[i]), DP = i => D(i) || GRAM_PREPX.includes(W[i]);
   if (s.target === 'verb') {
     if (s.groups.verb.length !== 1) return 0;
-    const at = i => T[i] && T[i].id === s.groups.verb[0], long = T.reduce((b, t, i) => len(t) > len(T[b]) ? i : b, 0), i1 = W.findIndex((w, i) => D(i));
+    const pas = W.indexOf('pas'), adv = W.findIndex((w, i) => i > 0 && GRAM_FREQ.includes(w));
+    const at = i => i >= 0 && !!T[i] && T[i].id === s.groups.verb[0], long = T.reduce((b, t, i) => len(t) > len(T[b]) ? i : b, 0), i1 = W.findIndex((w, i) => D(i));
     let last = -1; for (let i = n - 1; i >= 1; i--) if (DP(i)) { last = i; break; }
     let k = -1; for (let i = 2; i < n; i++) if (DP(i)) { k = i; break; }
     const free = []; for (let i = 1; i < n; i++) if (!DP(i) && !D(i - 1)) free.push(i);
-    return at(1) + at(long) + (i1 >= 0 && at(i1 + 1)) + at(n - 1) + at(n - 2) + at(last > 0 ? last - 1 : n - 1) + at(k > 0 ? k - 1 : n - 1) + (free.length > 0 && at(free[free.length - 1]));
+    const casc = pas > 0 ? pas - 1 : adv > 0 ? adv - 1 : free.length ? free[free.length - 1] : -1; // cascade « avant pas, sinon avant l'adverbe, sinon dernier mot libre »
+    const fd = W.findIndex((w, i) => i > 0 && !DP(i) && !GRAM_FREQ.includes(w) && !['ne', 'n’', 'pas', 'et'].includes(w) && D(i + 1)); // 1ᵉʳ mot plein suivi d'un déterminant
+    return at(1) + at(long) + (i1 >= 0 && at(i1 + 1)) + at(n - 1) + at(n - 2) + at(last > 0 ? last - 1 : n - 1) + at(k > 0 ? k - 1 : n - 1) + (free.length > 0 && at(free[free.length - 1])) + at(casc) + at(fd);
   }
   const S = s.groups.subj, same = a => a.length === S.length && a.every(id => S.includes(id)), i = T.findIndex(t => t.nature === 'nom' || t.nature === 'pron');
   let h = 1.5 * (i >= 0 && same(T.slice(0, i + 1).map(t => t.id))); // sonde du brief (seuil 45 %) : poids 1,5 ; « 1ᵉʳ mot » en est un cas particulier, pas recompté
@@ -272,22 +284,22 @@ function gramGenerate(p, gab, target, rng = Math.random, avoid = '') {
     throw new RangeError('Gabarit ou cible inconnus : P' + p + ' ' + gab + ' ' + target);
   const av = String(avoid || '').split('|');
   const clash = s => s.key === avoid || s.text === av[5] || (av[2] === gab && av[4] === s.key.split('|')[4]);
-  let spare = null;
+  let spare = null; const mod = gramMod(p, gab, rng);
   for (let i = 0; i < GRAM_TRIES; i++) {
-    const s = gramBuild(p, gab, target, rng); if (!s || clash(s)) continue;
+    const s = gramBuild(p, gab, target, rng, mod); if (!s || clash(s)) continue;
     spare = spare || s;
     const h = gramHits(s); if (!h || gramR(rng) < Math.pow(GRAM_HITKEEP, h)) return s;
   }
   if (spare) return spare;
   const fixed = gramLcg(p * 7919 + gab.length * 104729 + (target === 'verb' ? 1 : 2));
-  for (let i = 0; i < 5000; i++) { const s = gramBuild(p, gab, target, fixed); if (s && !clash(s)) return s; }
+  for (let i = 0; i < 5000; i++) { const s = gramBuild(p, gab, target, fixed, i < 2500 ? mod : 'none'); if (s && !clash(s)) return s; }
   throw new Error('Aucune phrase pour P' + p + ' ' + gab + ' ' + target);
 }
 
 function genGram(fam, p, rng = Math.random, avoid = '') {
   if (fam !== 'ana') throw new RangeError('Famille non jouable : ' + String(fam));
   if (!Number.isInteger(p) || p < 1 || p > 3) throw new RangeError('Palier hors 1..3 : ' + String(p));
-  const gab = p === 2 && gramCoin(rng, GRAM_P2CCSV) ? 'ccsv' : gramPick(rng, p === 2 ? GRAM_GABS[2].filter(g => g !== 'ccsv') : GRAM_GABS[p]), target = p === 1 ? 'verb' : p === 2 ? 'subj' : gramCoin(rng) ? 'verb' : 'subj';
+  const gab = p < 3 && gramCoin(rng, GRAM_P2CCSV) ? 'ccsv' : gramPick(rng, p < 3 ? GRAM_GABS[p].filter(g => g !== 'ccsv') : GRAM_GABS[p]), target = p === 1 ? 'verb' : p === 2 ? 'subj' : gramCoin(rng) ? 'verb' : 'subj';
   return gramGenerate(p, gab, target, rng, avoid);
 }
 

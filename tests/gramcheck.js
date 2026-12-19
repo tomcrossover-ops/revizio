@@ -9,7 +9,7 @@ exports.makeChecker = function makeChecker(L) {
   const AP = '’';
   /* --- tables écrites ici --- */
   const PRON = { je: [0, null], 'j’': [0, null], tu: [1, null], il: [2, 'm'], elle: [2, 'f'], nous: [3, null], vous: [4, null], ils: [5, 'm'], elles: [5, 'f'] };
-  const ADVS = ['ne', 'n’', 'pas', 'souvent', 'toujours', 'déjà', 'encore'];
+  const ADVS = ['ne', 'n’', 'pas', 'souvent', 'toujours', 'déjà', 'encore', 'parfois'];
   const COD_PRON = { le: 'ms', la: 'fs', 'l’': 's', les: 'p' };
   /* déterminants : formes admises (ms, fs, mp, fp) ; 'v' = seulement devant voyelle */
   const DET = { le: ['ms'], la: ['fs'], 'l’': ['ms', 'fs'], les: ['mp', 'fp'], un: ['ms'], une: ['fs'], des: ['mp', 'fp'], de: ['mp', 'fp'],
@@ -24,7 +24,8 @@ exports.makeChecker = function makeChecker(L) {
   const PARENTS = ['ami', 'amie', 'voisin', 'voisine', 'frere', 'soeur', 'cousin', 'cousine', 'grand-pere', 'grand-mere', 'maitre', 'maitresse'];
   const POSS12 = ['mon', 'ma', 'mes', 'ton', 'ta', 'tes', 'notre', 'nos', 'votre', 'vos'], POSS3 = ['son', 'sa', 'ses', 'leur', 'leurs'];
   const INVERSIBLES = ['jouer', 'courir', 'sauter', 'dormir', 'chanter', 'pousser', 'briller', 'marcher', 'travailler']; // inversion naturelle après un lieu
-  const FREQ = ['souvent', 'toujours', 'déjà', 'encore'];
+  const FREQ = ['souvent', 'toujours', 'déjà', 'encore', 'parfois'], INITIAL = ['souvent', 'parfois'];
+  const PERSON = { mon: 1, ma: 1, mes: 1, ton: 2, ta: 2, tes: 2, son: 3, sa: 3, ses: 3, notre: 4, nos: 4, votre: 5, vos: 5, leur: 6, leurs: 6 };
   const CCWORD = { 'à': 'prep', dans: 'prep', sur: 'prep', sous: 'prep', devant: 'prep', 'derrière': 'prep', pendant: 'prep', avant: 'prep', en: 'prep', au: 'prep+det', du: 'prep+det',
     le: 'det', la: 'det', les: 'det', 'l’': 'det', tous: 'det', ce: 'det', hier: 'adv', 'aujourd’hui': 'adv', maintenant: 'adv', demain: 'adv', 'bientôt': 'adv' };
   const avoirV = V.find(v => v.id === 'avoir');
@@ -114,6 +115,7 @@ exports.makeChecker = function makeChecker(L) {
     else {
       const conj = []; let cur = []; sw.forEach(w => { if (w === 'et') { conj.push(cur); cur = []; } else cur.push(w); }); conj.push(cur);
       if (conj.some(c => !c.length)) err('coordination vide');
+      const pers = conj.map(c => PERSON[c[0]]).filter(Boolean); if (new Set(pers).size > 1) err('possesseurs différents dans la coordination : ' + sw.join(' '));
       const r = conj.map((c, ci) => {
         const hk = c.findIndex(x => nounForm.has(x)), d = hk < 0 ? -1 : c.findIndex((w, i) => i > hk && ['de', 'du', 'des'].includes(w));
         const main = d < 0 ? c : c.slice(0, d), cdn = d < 0 ? null : c.slice(d);
@@ -156,6 +158,15 @@ exports.makeChecker = function makeChecker(L) {
     lieux.forEach(c => { if (!vb.lieux.includes(c.prep)) err('lieu impossible pour ' + vb.id + ' : ' + c.w); if (c.eau ? !['seul', 'ok'].includes(vb.eau) : vb.eau === 'seul') err('eau : ' + vb.id + ' ' + c.w); });
     if (vb.cc === 'lieu' && !lieux.length) err(vb.id + ' sans lieu');
     if (temps.length && W.some(w => FREQ.includes(w))) err('adverbe de fréquence avec un CC de temps');
+    /* ordre de ne / pas / adverbes (règles écrites ici) */
+    const iNe = W.findIndex(w => w === 'ne' || w === 'n’'), iPas = W.indexOf('pas');
+    if (iNe >= 0 && iPas < 0) err('ne sans pas'); if (iPas >= 0 && iNe < 0) err('pas sans ne');
+    if (iNe >= 0) { const nx = iNe + 1; const codBefore = COD_PRON[W[nx]] && cpl.some(g => g.length === 1 && g[0] === T[nx].id); if (!(nx === vp[0] || (codBefore && nx + 1 === vp[0]))) err('place de ne : juste avant le verbe (ou son pronom COD)'); }
+    if (iPas >= 0 && iPas !== vp[0] + 1) err('place de pas : juste après le verbe ou l’auxiliaire');
+    W.forEach((w, i) => { if (!FREQ.includes(w)) return;
+      if (!((i === 0 && INITIAL.includes(w)) || i === vp[0] + 1)) err('place de l’adverbe « ' + w + ' » : après le verbe, entre auxiliaire et participe, ou en tête (souvent, parfois)');
+      if (w === 'déjà' && s.tense !== 'pc') err('déjà hors passé composé'); });
+    if (vb.id === 'avoir' && vp.length === 1) { if (lieux.length) err('avoir : pas de CC de lieu'); if (iNe >= 0) err('avoir : pas de négation'); if (cpl.some(g => g.length === 1 && COD_PRON[W[pos.get(g[0])]] && pos.get(g[0]) < vp[0])) err('avoir : pas de pronom COD'); }
     /* nature de chaque mot, redéduite ici */
     const inGrp = id => cpl.find(g => g.includes(id)), ccIds = new Set(cpl.filter(g => ccByText.has(ws(g).join(' '))).flat());
     T.forEach((t, i) => {

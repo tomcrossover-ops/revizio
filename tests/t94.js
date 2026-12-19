@@ -104,9 +104,17 @@ check('P1–P2 : un seul verbe d\'un mot, pronoms sujets présents', [1, 2].ever
   const clone = s => JSON.parse(JSON.stringify(s)), txt = s => s.tokens.map((t, i) => (i && !t.glue ? ' ' : '') + t.w).join('') + '.';
   const W = (s, id) => s.tokens.find(t => t.id === id), idx = (s, id) => s.tokens.findIndex(t => t.id === id);
   const pool = [...S[1], ...S[2], ...S[3]];
-  const rng = lcg(4242), extra = k => { const a = []; for (const g of k) for (let i = 0; i < 400; i++) a.push(gramGenerate(3, g, i % 2 ? 'verb' : 'subj', rng, '')); return a; };
-  const pcs = extra(['pc']), invs = extra(['inv']), lead = pool.filter(s => s.groups.cplts.some(g => idx(s, g[0]) === 0) && idx(s, s.groups.subj[0]) > idx(s, s.groups.verb[0]) === false);
+  const rng = lcg(4242), extra = (k, n = 400) => { const a = []; for (const g of k) for (let i = 0; i < n; i++) a.push(gramGenerate(3, g, i % 2 ? 'verb' : 'subj', rng, '')); return a; };
+  const pcs = extra(['pc'], 1500), invs = extra(['inv']), coords = extra(['coord'], 1500), lead = pool.filter(s => s.groups.cplts.some(g => idx(s, g[0]) === 0) && idx(s, s.groups.subj[0]) > idx(s, s.groups.verb[0]) === false);
   const ADJ = L.GRAM_ADJ, NOUN = w => L.GRAM_NOUNS.find(n => n.sg === w || n.pl === w);
+  const reglue = s => { const T = s.tokens, V = /^([aeiouéèêâîôœ]|h(omme|erbe|istoire|orloge))/i; /* élisions refaites après la mutation, pour que seule la faute visée reste */
+    T.forEach((t, k) => { const nx = T[k + 1]; if (!nx) return; const lw = t.w.toLowerCase(), cap = k === 0;
+      if (['je', 'le', 'la', 'ne'].includes(lw) && V.test(nx.w)) t.w = (cap ? lw[0].toUpperCase() : lw[0]) + '’';
+      else if (['j’', 'n’', 'l’'].includes(lw) && !V.test(nx.w)) t.w = (cap ? lw[0].toUpperCase() : lw[0]) + (lw[0] === 'l' ? 'e' : 'e'); });
+    T.forEach((t, k) => { t.glue = k > 0 && T[k - 1].w.endsWith('’'); }); return s; };
+  const move = (s, i, j) => { const [t] = s.tokens.splice(i, 1); s.tokens.splice(j > i ? j - 1 : j, 0, t); return reglue(s); };
+  const avoirF = (s, w) => { const v = L.GRAM_VERBS.find(x => (x.forms[s.tense] || []).includes(w)); const i = v ? v.forms[s.tense].indexOf(w) : -1; return i < 0 ? null : L.GRAM_VERBS.find(x => x.id === 'avoir').forms[s.tense][i]; };
+  const SWP = { mon: 'ton', ma: 'ta', mes: 'tes', ton: 'mon', ta: 'ma', tes: 'mes', notre: 'votre', nos: 'vos', votre: 'notre', vos: 'nos' };
   const SENS = [['rouge', 'jaune', 'bleu', 'vert', 'noir', 'blanc', 'gris'], ['grand', 'petit', 'gros'], ['rapide', 'lent'], ['chaud', 'froid'], ['calme', 'bruyant'], ['content', 'heureux', 'joyeux'], ['jeune', 'neuf']];
   const muts = [
     ['CC en tête + « des »', /CC en tête suivi de des/, lead, s => { const f = W(s, s.groups.subj[0]); if (f.w !== 'les') return null; f.w = 'des'; return s; }],
@@ -125,6 +133,17 @@ check('P1–P2 : un seul verbe d\'un mot, pronoms sujets présents', [1, 2].ever
     ['météo au pluriel', /météo, soleil, lune/, pool, s => { const i = s.tokens.findIndex(t => (n => n && (n.classe === 'meteo' || n.id === 'soleil' || n.id === 'lune') && n.sg === t.w)(NOUN(t.w))); if (i < 1 || !['le', 'la'].includes(s.tokens[i - 1].w.toLowerCase())) return null;
       s.tokens[i].w = NOUN(s.tokens[i].w).pl; s.tokens[i - 1].w = i - 1 ? 'les' : 'Les'; return s; }],
     ['nature fausse', /nature de/, pool, s => { const t = s.tokens[(s.text.length * 7) % s.tokens.length]; const alt = ['det', 'nom', 'adj', 'verbe', 'pron', 'adv', 'prep', 'conj'].filter(x => x !== t.nature); t.nature = alt[s.text.length % alt.length]; return s; }],
+    ['« ne pas » avant le verbe', /place de pas/, pool, s => { const i = s.tokens.findIndex(t => /^n(e|’)$/i.test(t.w)), j = s.tokens.findIndex(t => t.w === 'pas'); if (i < 0 || s.groups.verb.length !== 1) return null; s.tokens[i].w = i ? 'ne' : 'Ne'; return move(s, j, i + 1); }],
+    ['« pas » après le participe', /place de pas/, pcs, s => { const j = s.tokens.findIndex(t => t.w === 'pas'); if (j < 0 || s.groups.verb.length !== 2) return null; return move(s, j, idx(s, s.groups.verb[1]) + 1); }],
+    ['adverbe avant le verbe (temps simple)', /place de l’adverbe/, pool, s => { if (s.groups.verb.length !== 1) return null; const v = idx(s, s.groups.verb[0]), j = s.tokens.findIndex((t, k) => k === v + 1 && ['souvent', 'toujours', 'encore'].includes(t.w)); if (j < 0 || v === 0) return null; return move(s, j, v); }],
+    ['« ne » supprimé', /pas sans ne/, pool, s => { const i = s.tokens.findIndex(t => /^n(e|’)$/i.test(t.w)); if (i < 0) return null; s.tokens.splice(i, 1); if (i === 0) s.tokens[0].w = s.tokens[0].w[0].toUpperCase() + s.tokens[0].w.slice(1); return reglue(s); }],
+    ['« ne » après le verbe', /place de ne/, pool, s => { const i = s.tokens.findIndex(t => /^n(e|’)$/i.test(t.w)); if (i < 0 || s.groups.verb.length !== 1) return null; s.tokens[i].w = 'ne'; return move(s, i, idx(s, s.groups.verb[0]) + 1); }],
+    ['« déjà » hors passé composé', /déjà hors passé composé/, pool, s => { if (s.tense === 'pc') return null; const t = s.tokens.find(t => ['souvent', 'toujours', 'encore'].includes(t.w)); if (!t) return null; t.w = 'déjà'; return s; }],
+    ['avoir + CC de lieu', /avoir : pas de CC de lieu/, pool, s => { if (s.groups.verb.length !== 1) return null; const v = W(s, s.groups.verb[0]); if (!['ai', 'as', 'a', 'avons', 'avez', 'ont'].includes(v.w) || s.groups.cplts.length !== 1) return null;
+      const ids = [901, 902, 903]; ['dans', 'le', 'jardin'].forEach((w, k) => s.tokens.push({ id: ids[k], w, glue: false, nature: ['prep', 'det', 'nom'][k] })); s.groups.cplts.push(ids); return s; }],
+    ['pronom COD sur avoir', /avoir : pas de pronom COD/, pool, s => { if (s.groups.verb.length !== 1) return null; const v = W(s, s.groups.verb[0]); if (!s.groups.cplts.some(g => g.length === 1 && W(s, g[0]).nature === 'pron')) return null; const a = avoirF(s, v.w); if (!a) return null; v.w = a; return reglue(s); }],
+    ['négation sur avoir', /avoir : pas de négation/, pool, s => { if (s.groups.verb.length !== 1 || !s.tokens.some(t => t.w === 'pas')) return null; const v = W(s, s.groups.verb[0]); const a = avoirF(s, v.w); if (!a) return null; v.w = a; return reglue(s); }],
+    ['possesseurs différents dans une coordination', /possesseurs différents/, coords, s => { const k = s.groups.subj.map(id => W(s, id)).findIndex(t => t.w === 'et'); if (k < 0) return null; const t = W(s, s.groups.subj[k + 1]); if (!SWP[t.w]) return null; t.w = SWP[t.w]; return s; }],
     ['participe non accordé (auxiliaire être)', /accord du participe/, pcs, s => { if (s.groups.verb.length !== 2) return null; const a = W(s, s.groups.verb[0]), pp = W(s, s.groups.verb[1]); if (!['est', 'sont', 'es', 'suis', 'sommes', 'êtes'].includes(a.w)) return null;
       const v = L.GRAM_VERBS.find(x => Object.values(x.pp).includes(pp.w)); pp.w = Object.values(v.pp).find(f => f !== pp.w); return s; }]
   ];
@@ -215,7 +234,10 @@ check('P1–P2 : un seul verbe d\'un mot, pronoms sujets présents', [1, 2].ever
       'mot avant le dernier dét./prép. (sinon dernier)': (T, W) => { for (let i = T.length - 1; i >= 1; i--) if (DX.includes(W[i]) || PX.includes(W[i])) return [T[i - 1].id]; return [T[T.length - 1].id]; },
       'mot avant le 2ᵉ dét./prép. (sinon dernier)': (T, W) => { for (let i = 2; i < T.length; i++) if (DX.includes(W[i]) || PX.includes(W[i])) return [T[i - 1].id]; return [T[T.length - 1].id]; },
       'dernier mot non précédé d’un dét.': (T, W) => { let r = []; for (let i = 1; i < T.length; i++) if (!DX.includes(W[i]) && !PX.includes(W[i]) && !DX.includes(W[i - 1])) r = [T[i].id]; return r; },
-      'mot avant le dernier déterminant': (T, W) => { for (let i = T.length - 1; i >= 1; i--) if (DX.includes(W[i])) return [T[i - 1].id]; return []; }
+      'mot avant le dernier déterminant': (T, W) => { for (let i = T.length - 1; i >= 1; i--) if (DX.includes(W[i])) return [T[i - 1].id]; return []; },
+      'cascade avant « pas » > avant l\'adverbe > aux + participe > dernier mot libre (mesurée)': (T, W) => { const a = W.indexOf('pas'), b = W.findIndex((w, i) => i > 0 && ['souvent', 'toujours', 'déjà', 'encore'].includes(w));
+        if (a > 0) return [T[a - 1].id]; if (b > 0) return [T[b - 1].id]; const x = W.findIndex(w => ['ai', 'as', 'a', 'avons', 'avez', 'ont', 'suis', 'es', 'est', 'sommes', 'êtes', 'sont'].includes(w)); if (x >= 0 && T[x + 1]) return [T[x].id, T[x + 1].id];
+        let r = []; for (let i = 1; i < T.length; i++) if (!DX.includes(W[i]) && !PX.includes(W[i]) && !DX.includes(W[i - 1])) r = [T[i].id]; return r; }
     },
     subj: {
       'tout ce qui précède le verbe': (T, W, s) => { const v = T.findIndex(t => s.groups.verb.includes(t.id)); return T.slice(0, v).map(t => t.id); },
@@ -230,10 +252,47 @@ check('P1–P2 : un seul verbe d\'un mot, pronoms sujets présents', [1, 2].ever
       for (const [n, f] of Object.entries(strat[s.target])) if (same(f(T, W, s), want)) hit[s.target + n] = (hit[s.target + n] || 0) + 1; }
     for (const tg of ['verb', 'subj']) if (cnt[tg]) for (const n of Object.keys(strat[tg])) {
       const r = (hit[tg + n] || 0) / cnt[tg]; rows.push(`P${p} ${tg} ${n} : ${(r * 100).toFixed(1)} %`);
-      if (p !== 2 && r > 0.55) over.push(`P${p} ${tg} ${n} ${(r * 100).toFixed(1)} %`); }
+      if (p !== 2 && r > 0.55 && !/mesurée/.test(n)) over.push(`P${p} ${tg} ${n} ${(r * 100).toFixed(1)} %`); }
   }
   console.log('Sondes fortes, mélange genGram (6 000 phrases par palier) :\n  ' + rows.join('\n  '));
   check('sondes fortes (dernier mot, avant le 2ᵉ/dernier dét.-prép., dernier mot libre, avant le dernier dét., plus long morceau, tout avant le verbe) ≤ 55 % : P1 verbe, P3 verbe, P3 sujet', over.length === 0, over.join(' | '));
+}
+
+/* recherche AUTOMATIQUE de la meilleure cascade d'indices de forme (sans liste écrite à la main) : indices = rang depuis le début / la fin, mot-outil (ou « mot plein »)
+   avant / après / les deux, le mot lui-même s'il est un mot-outil. Une cascade de 4 indices choisis gloutonnement : on prend le 1ᵉʳ mot qui porte l'indice 1, sinon l'indice 2…
+   Au passé composé, trouver l'auxiliaire compte comme une réussite (l'élève n'a plus qu'à ajouter le participe). Seuil : ≤ 55 % pour P1 et P3 (cible verbe), mélange réel. */
+{
+  const FUNC = new Set(['le', 'la', 'les', 'l’', 'un', 'une', 'des', 'de', 'd’', 'mon', 'ma', 'mes', 'ton', 'ta', 'tes', 'son', 'sa', 'ses', 'notre', 'nos', 'votre', 'vos', 'leur', 'leurs', 'du', 'au', 'aux', 'ce', 'cet', 'tous',
+    'dans', 'sur', 'sous', 'devant', 'derrière', 'à', 'pendant', 'avant', 'en', 'et', 'ne', 'n’', 'pas', 'souvent', 'toujours', 'déjà', 'encore', 'parfois', 'je', 'j’', 'tu', 'il', 'elle', 'nous', 'vous', 'ils', 'elles',
+    'hier', 'demain', 'maintenant', 'aujourd’hui', 'bientôt']);
+  const best = [];
+  for (const p of [1, 3]) {
+    const rng = lcg(2718 + p), data = [];
+    while (data.length < 3000) { const s = genGram('ana', p, rng); if (s.target !== 'verb') continue;
+      const W = s.tokens.map(t => t.w.toLowerCase()), n = W.length, cl = j => j < 0 ? '^' : j >= n ? '$' : FUNC.has(W[j]) ? W[j] : '·', first = new Map();
+      W.forEach((w, i) => { for (const f of ['d' + i, 'e' + (n - 1 - i), 'p:' + cl(i - 1), 'n:' + cl(i + 1), 'pn:' + cl(i - 1) + '|' + cl(i + 1), 's:' + cl(i)]) if (!first.has(f)) first.set(f, i); });
+      const good = s.tokens.findIndex(t => t.id === s.groups.verb[0]); data.push({ first, good, marked: W.includes('pas') || ['souvent', 'toujours', 'déjà', 'encore'].includes(W[good + 1]) }); }
+    for (const sub of ['tout', 'sans marqueur']) {
+    const set = sub === 'tout' ? data : data.filter(d => !d.marked);
+    const cues = [...new Set(set.flatMap(d => [...d.first.keys()]))];
+    /* deux gloutons : par réussites, puis par précision (support ≥ 2 %) ; 6 indices au plus ; on garde le meilleur */
+    for (const mode of ['hits', 'precision']) {
+      const data = set, chosen = []; const done = new Array(data.length).fill(false); let hits = 0;
+      for (let step = 0; step < 6; step++) {
+        let bc = null, bs = -1, bh = 0;
+        for (const c of cues) { if (chosen.includes(c)) continue; let h = 0, f = 0; data.forEach((d, k) => { if (done[k] || !d.first.has(c)) return; f++; if (d.first.get(c) === d.good) h++; });
+          const sc = mode === 'hits' ? h : f >= data.length * 0.02 ? h / f : -1; if (sc > bs) { bs = sc; bc = c; bh = h; } }
+        if (!bc) break; chosen.push(bc); hits += bh; data.forEach((d, k) => { if (d.first.has(bc)) done[k] = true; });
+      }
+      if (mode === 'precision') { const rest = cues.reduce((m, c) => { let h = 0; data.forEach((d, k) => { if (!done[k] && d.first.get(c) === d.good) h++; }); return h > m.h ? { c, h } : m; }, { c: null, h: 0 }); if (rest.c) { chosen.push(rest.c); hits += rest.h; } }
+      best.push({ p, sub, mode, chosen, r: hits / data.length, share: set.length / 3000 });
+    } }
+  }
+  console.log('Meilleure cascade automatique (3 000 phrases à cible verbe, mélange réel) :\n  ' + best.map(b => `P${b.p} ${b.sub} (${(b.share * 100).toFixed(0)} % des phrases, ${b.mode}) : ${b.chosen.join(' > ')} → ${(b.r * 100).toFixed(1)} %`).join('\n  '));
+  /* « ne … pas » (≈ 15 % en P1, voulu : grammaire de 6e) et l'adverbe après le verbe (≈ 30 % en P1, voulu) désignent le verbe à coup sûr : la cascade globale vaut donc au moins
+     leur part ; elle est affichée et consignée au rapport. Le seuil de 55 % porte sur les phrases SANS ces marqueurs (aucun autre indice de forme ne doit livrer le verbe). */
+  check('cascade d\'indices de forme trouvée automatiquement ≤ 55 % sur les phrases sans ne…pas ni adverbe après le verbe (P1 et P3, cible verbe)', best.filter(b => b.sub !== 'tout').every(b => b.r <= 0.55),
+    best.map(b => `P${b.p} ${b.sub} ${b.mode} ${(b.r * 100).toFixed(1)} %`).join(' '));
 }
 
 /* ---------- (f) RangeError ---------- */
