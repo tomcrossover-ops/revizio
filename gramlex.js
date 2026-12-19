@@ -21,7 +21,8 @@
    GRAM_NOUNS   : [{ id, sg, pl, genre:'m'|'f', classe, themes:[…], h? }]. id = singulier sans accent. `h` n'existe que pour les noms écrits avec h initial : 'muet' (homme, herbe, histoire,
                   horloge : élision l'homme) ou 'aspire' (hibou, hérisson, hamster, haricot : le hibou). Un nom élide devant lui s'il commence par une voyelle (GRAM_VOYELLE, accentuée ou œ)
                   ou si h === 'muet' ; l'assembleur fait l'élision (le/la → l', de → d', ma/ta/sa → mon/ton/son devant un féminin qui élide) : le lexique n'élide rien.
-   GRAM_ADJ     : [{ id, ms, fs, mp, fp, pos:'apres'|'avant', classes:[…] }] ; classes = classes de noms que l'adjectif peut qualifier. Les adjectifs 'avant' sont grand, petit, joli, bon, gros, jeune :
+   GRAM_ADJ     : [{ id, ms, fs, mp, fp, pos:'apres'|'avant', classes:[…], sauf?:[id de noms] }] ; classes = classes de noms que l'adjectif peut qualifier, sauf = noms de ces classes exclus
+                  (« un brouillard violent », « un orage doux »). Les adjectifs 'avant' sont grand, petit, joli, bon, gros, jeune :
                   « des » devient « de » devant (de grands arbres), c'est l'affaire de l'assembleur.
    GRAM_VERBS   : [{ id, inf, groupe:1|2|3, aux:'avoir'|'etre', pp:{ms,fs,mp,fp}, forms:{ present:[6], imparfait:[6], futur:[6] }, sujets:[classes], objets:[classes]|null, transitif:bool, themes:[…] }].
                   Les 6 formes sont dans l'ordre je, tu, il/elle, nous, vous, ils/elles. Champs facultatifs : attr:true (être : attribut du sujet, pas de complément d'objet), cc:'lieu' (le verbe veut un
@@ -31,8 +32,13 @@
                   tous deux tirés dans un thème du verbe (les verbes '*' : n'importe lequel, mais un seul thème par phrase). Champs de plausibilité de verbe :
                     lieux:[prépositions] (toujours présent) : prépositions de GRAM_CC[].prep admises pour un complément de lieu avec ce verbe (dans, a, sur, sous, devant, derriere) ;
                     sujetsNon / objetsNon:[id de noms] (facultatifs) : exclusions fines à l'intérieur d'une classe (« tortue » ne court pas, on ne « lave » pas un cahier) ;
+                    objetsNonAnimal:[id de noms] (facultatif) : objets interdits quand le SUJET est un animal (le chat ne mange ni chocolat ni orange) ;
                     ccNon:[id de GRAM_CC] (facultatif) : compléments (de temps surtout) incompatibles avec le verbe (la lune ne brille pas « le matin »).
-                  Invariant conseillé : le nom d'un complément de lieu (ex. « sous l'arbre ») ne doit pas être celui du sujet ou de l'objet de la même phrase.
+                  Être (attr:true) : lieux:[] = jamais de complément de lieu (« la maison est sous la table » absurde) ; seul l'attribut (adjectif) et les compléments de temps se combinent avec lui.
+                  INVARIANTS QUE gram.js DOIT FAIRE RESPECTER LUI-MÊME (le lexique ne peut pas les exprimer) : (1) le nom d'un complément de lieu ne doit être ni le sujet ni l'objet de la phrase
+                  (« l'herbe pousse sur l'herbe », « l'arbre pousse sous l'arbre » interdits : comparer GRAM_CC[].id avec les id de noms, ex. arbre, herbe, jardin, table, tableau, buisson, filet) ;
+                  (2) sujet et objet de noms différents (« le chat regarde le chat ») ; (3) un seul thème par phrase, adjectifs pris dans la classe du nom et hors `sauf` ;
+                  (4) les verbes '*' (avoir, faire) ne s'emploient que dans un thème où ils ont ≥ 3 objets admissibles ; (5) respecter lieux, sujetsNon, objetsNon, objetsNonAnimal, ccNon, eau.
    GRAM_DET     : { def:{ms,fs,mp,fp}, indef:{ms,fs,mp,fp}, poss:{ je, tu, il, nous, vous, ils : {ms,fs,mp,fp} } } ; les formes de base (le, la, les, les ; un, une, des, des ; mon, ma, mes, mes…).
                   poss.il vaut pour il et elle, poss.ils pour ils et elles. Aucune élision ni contraction ici (l', au, aux, du, des : assembleur).
    GRAM_PRON    : [{ id, w, idx, genre:'m'|'f'|null }] : pronoms sujets ; idx = indice de la forme verbale (0 je, 1 tu, 2 il/elle, 3 nous, 4 vous, 5 ils/elles).
@@ -139,11 +145,11 @@ const GRAM_ADJ = (() => {
     ['rapide', 'rapide', 'rapides', 'rapides', 'apres', [H, A]],
     ['lent', 'lente', 'lents', 'lentes', 'apres', [H, A]],
     ['fort', 'forte', 'forts', 'fortes', 'apres', [H, A]],
-    ['violent', 'violente', 'violents', 'violentes', 'apres', ['meteo']],
+    ['violent', 'violente', 'violents', 'violentes', 'apres', ['meteo'], ['brouillard']],
     ['bruyant', 'bruyante', 'bruyants', 'bruyantes', 'apres', [H, A, 'lieu']],
-    ['doux', 'douce', 'doux', 'douces', 'apres', [A, 'meteo']],
+    ['doux', 'douce', 'doux', 'douces', 'apres', [A, 'meteo'], ['orage']],
     ['chaud', 'chaude', 'chauds', 'chaudes', 'apres', ['aliment', 'astre']],
-    ['froid', 'froide', 'froids', 'froides', 'apres', ['aliment', 'meteo']],
+    ['froid', 'froide', 'froids', 'froides', 'apres', ['aliment', 'meteo'], ['orage']],
     ['propre', 'propre', 'propres', 'propres', 'apres', ['chose', 'meuble', 'lieu']],
     ['neuf', 'neuve', 'neufs', 'neuves', 'apres', ['chose', 'meuble', 'jouet']],
     ['léger', 'légère', 'légers', 'légères', 'apres', ['chose', 'jouet']],
@@ -164,7 +170,7 @@ const GRAM_ADJ = (() => {
     ['jeune', 'jeune', 'jeunes', 'jeunes', 'avant', [H, A, 'plante', 'arbre']]
   ];
   const deep = o => { Object.values(o).forEach(v => { if (v && typeof v === 'object') deep(v); }); return Object.freeze(o); };
-  return deep(rows.map(([ms, fs, mp, fp, pos, classes]) => ({ id: ms, ms, fs, mp, fp, pos, classes })));
+  return deep(rows.map(([ms, fs, mp, fp, pos, classes, sauf]) => { const a = { id: ms, ms, fs, mp, fp, pos, classes }; if (sauf) a.sauf = sauf; return a; }));
 })();
 
 /* Les verbes : tout est écrit (présent, imparfait, futur : je, tu, il/elle, nous, vous, ils/elles ; participes ms, fs, mp, fp). */
@@ -177,7 +183,7 @@ const GRAM_VERBS = (() => {
       imparfait: ['étais', 'étais', 'était', 'étions', 'étiez', 'étaient'],
       futur: ['serai', 'seras', 'sera', 'serons', 'serez', 'seront'] },
     sujets: ['humain', 'animal', 'aliment', 'chose', 'meuble', 'lieu', 'jouet', 'ecrit', 'image', 'plante', 'arbre', 'meteo', 'astre'], objets: null, transitif: false,
-    lieux: ['dans', 'a', 'sur', 'sous', 'devant', 'derriere'],
+    lieux: [],
     themes: ['*'], attr: true },
   { id: 'avoir', inf: 'avoir', groupe: 3, aux: 'avoir',
     pp: { ms: 'eu', fs: 'eue', mp: 'eus', fp: 'eues' },
@@ -187,7 +193,7 @@ const GRAM_VERBS = (() => {
       futur: ['aurai', 'auras', 'aura', 'aurons', 'aurez', 'auront'] },
     sujets: ['humain'], objets: ['chose', 'jouet', 'ecrit', 'image', 'aliment', 'animal'], transitif: true,
     lieux: ['dans', 'a', 'sur'],
-    objetsNon: ['histoire', 'lecon', 'exercice', 'dictee', 'probleme', 'poeme', 'phrase', 'mot', 'travail', 'chanson', 'texte'],
+    objetsNon: ['histoire', 'lecon', 'exercice', 'dictee', 'probleme', 'poeme', 'phrase', 'mot', 'travail', 'chanson', 'texte', 'cheval', 'mouton', 'vache', 'cochon', 'ane', 'coq', 'canard', 'hibou', 'herisson', 'ecureuil', 'renard', 'loup', 'elephant'],
     themes: ['*'] },
   { id: 'aller', inf: 'aller', groupe: 3, aux: 'etre',
     pp: { ms: 'allé', fs: 'allée', mp: 'allés', fp: 'allées' },
@@ -216,6 +222,7 @@ const GRAM_VERBS = (() => {
       futur: ['mangerai', 'mangeras', 'mangera', 'mangerons', 'mangerez', 'mangeront'] },
     sujets: ['humain', 'animal'], objets: ['aliment'], transitif: true,
     lieux: ['dans', 'a', 'sur', 'sous'],
+    objetsNonAnimal: ['chocolat', 'raisin', 'orange', 'haricot', 'tarte', 'gateau', 'biscuit', 'soupe'],
     themes: ['ecole', 'maison', 'animaux'] },
   { id: 'regarder', inf: 'regarder', groupe: 1, aux: 'avoir',
     pp: { ms: 'regardé', fs: 'regardée', mp: 'regardés', fp: 'regardées' },
@@ -281,6 +288,7 @@ const GRAM_VERBS = (() => {
       futur: ['lancerai', 'lanceras', 'lancera', 'lancerons', 'lancerez', 'lanceront'] },
     sujets: ['humain'], objets: ['jouet'], transitif: true,
     lieux: ['dans', 'a', 'sur', 'devant'],
+    objetsNon: ['train', 'voiture', 'bateau'],
     themes: ['ecole', 'maison', 'sport'] },
   { id: 'attraper', inf: 'attraper', groupe: 1, aux: 'avoir',
     pp: { ms: 'attrapé', fs: 'attrapée', mp: 'attrapés', fp: 'attrapées' },
@@ -329,7 +337,7 @@ const GRAM_VERBS = (() => {
       futur: ['ramasserai', 'ramasseras', 'ramassera', 'ramasserons', 'ramasserez', 'ramasseront'] },
     sujets: ['humain'], objets: ['chose', 'jouet', 'aliment', 'plante'], transitif: true,
     lieux: ['dans', 'a', 'sur', 'devant'],
-    objetsNon: ['herbe', 'ordinateur', 'rideau', 'lampe', 'filet', 'gateau', 'pain', 'fromage', 'soupe', 'tarte', 'biscuit', 'chocolat', 'haricot', 'salade', 'oeuf', 'banane'],
+    objetsNon: ['train', 'voiture', 'velo', 'herbe', 'ordinateur', 'rideau', 'lampe', 'filet', 'gateau', 'pain', 'fromage', 'soupe', 'tarte', 'biscuit', 'chocolat', 'haricot', 'salade', 'oeuf', 'banane'],
     themes: ['ecole', 'maison', 'sport', 'nature'] },
   { id: 'porter', inf: 'porter', groupe: 1, aux: 'avoir',
     pp: { ms: 'porté', fs: 'portée', mp: 'portés', fp: 'portées' },
@@ -339,7 +347,7 @@ const GRAM_VERBS = (() => {
       futur: ['porterai', 'porteras', 'portera', 'porterons', 'porterez', 'porteront'] },
     sujets: ['humain'], objets: ['chose', 'jouet', 'ecrit', 'image'], transitif: true,
     lieux: ['dans', 'a', 'sur', 'devant'],
-    objetsNon: ['histoire', 'lecon', 'exercice', 'dictee', 'probleme', 'poeme', 'phrase', 'mot', 'travail', 'chanson', 'texte', 'rideau', 'lampe', 'filet', 'carte', 'peinture'],
+    objetsNon: ['histoire', 'lecon', 'exercice', 'dictee', 'probleme', 'poeme', 'phrase', 'mot', 'travail', 'chanson', 'texte', 'rideau', 'lampe', 'filet', 'carte', 'peinture', 'train', 'voiture', 'velo'],
     themes: ['ecole', 'maison', 'sport'] },
   { id: 'chercher', inf: 'chercher', groupe: 1, aux: 'avoir',
     pp: { ms: 'cherché', fs: 'cherchée', mp: 'cherchés', fp: 'cherchées' },
@@ -424,7 +432,7 @@ const GRAM_VERBS = (() => {
       present: ['grandis', 'grandis', 'grandit', 'grandissons', 'grandissez', 'grandissent'],
       imparfait: ['grandissais', 'grandissais', 'grandissait', 'grandissions', 'grandissiez', 'grandissaient'],
       futur: ['grandirai', 'grandiras', 'grandira', 'grandirons', 'grandirez', 'grandiront'] },
-    sujets: ['humain', 'animal', 'plante', 'arbre'], objets: null, transitif: false,
+    sujets: ['humain', 'animal'], objets: null, transitif: false,
     lieux: ['dans', 'a'],
     themes: ['maison', 'animaux', 'nature'] },
   { id: 'choisir', inf: 'choisir', groupe: 2, aux: 'avoir',
@@ -443,9 +451,9 @@ const GRAM_VERBS = (() => {
       present: ['tombe', 'tombes', 'tombe', 'tombons', 'tombez', 'tombent'],
       imparfait: ['tombais', 'tombais', 'tombait', 'tombions', 'tombiez', 'tombaient'],
       futur: ['tomberai', 'tomberas', 'tombera', 'tomberons', 'tomberez', 'tomberont'] },
-    sujets: ['meteo', 'plante', 'arbre', 'humain', 'animal', 'jouet', 'chose'], objets: null, transitif: false,
+    sujets: ['meteo', 'plante', 'humain', 'animal', 'jouet', 'chose'], objets: null, transitif: false,
     lieux: ['dans', 'sur', 'devant', 'derriere', 'sous'],
-    sujetsNon: ['herbe', 'buisson'],
+    sujetsNon: ['herbe'],
     themes: ['maison', 'sport', 'nature'] },
   { id: 'briller', inf: 'briller', groupe: 1, aux: 'avoir',
     pp: { ms: 'brillé', fs: 'brillée', mp: 'brillés', fp: 'brillées' },

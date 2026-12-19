@@ -57,7 +57,7 @@ check('noms : genre m|f, classe connue, thèmes connus et non vides', N.every(n 
 check('noms : chaque classe de nom est représentée (≥ 3 noms par classe)', CL.every(c => N.filter(n => n.classe === c).length >= 3), CL.map(c => c + N.filter(n => n.classe === c).length).join(' '));
 
 /* ---------- adjectifs ---------- */
-check('adjectifs : champs exacts {id, ms, fs, mp, fp, pos, classes}', A.every(a => Object.keys(a).sort().join() === 'classes,fp,fs,id,mp,ms,pos'));
+check('adjectifs : champs {id, ms, fs, mp, fp, pos, classes} (+ sauf : id de noms existants des classes de l\'adjectif)', A.every(a => { const k = Object.keys(a).sort().join(); return (k === 'classes,fp,fs,id,mp,ms,pos' || k === 'classes,fp,fs,id,mp,ms,pos,sauf') && (!a.sauf || a.sauf.every(id => N.some(n => n.id === id && a.classes.includes(n.classe)))); }));
 check('adjectifs : quatre formes écrites, id uniques, formes ms uniques', A.every(a => ['ms', 'fs', 'mp', 'fp'].every(k => str(a[k]))) && uniq(A.map(a => a.id)) && uniq(A.map(a => a.ms)));
 check('adjectifs : pos apres|avant, classes connues et non vides', A.every(a => (a.pos === 'apres' || a.pos === 'avant') && a.classes.length > 0 && uniq(a.classes) && a.classes.every(c => CL.includes(c))));
 { const bad = A.filter(a => !(/e$/.test(a.fs) && a.fp === a.fs + 's' && (a.mp === a.ms + 's' || (/[sx]$/.test(a.ms) && a.mp === a.ms)))).map(a => a.id);
@@ -66,10 +66,10 @@ check('adjectifs : pas de « beau », « nouveau », « vieux » (formes bel/nou
 check('adjectifs : couleurs et accords irréguliers présents (heureux/heureuse, gentil/gentille, blanc/blanche, neuf/neuve, léger/légère, doux/douce)', [['heureux', 'heureuse'], ['gentil', 'gentille'], ['blanc', 'blanche'], ['neuf', 'neuve'], ['léger', 'légère'], ['doux', 'douce'], ['sportif', 'sportive'], ['long', 'longue']].every(([m, f]) => A.some(a => a.ms === m && a.fs === f)));
 
 /* ---------- verbes : forme ---------- */
-check('verbes : champs {id, inf, groupe, aux, pp, forms, sujets, objets, transitif, themes, lieux} (+ attr, cc, eau, sujetsNon, objetsNon, ccNon en option)', V.every(v => { const ks = Object.keys(v); const base = 'aux,forms,groupe,id,inf,objets,pp,sujets,themes,transitif,lieux'.split(','); return base.every(k => ks.includes(k)) && ks.every(k => base.concat(['attr', 'cc', 'eau', 'sujetsNon', 'objetsNon', 'ccNon']).includes(k)); }));
+check('verbes : champs {id, inf, groupe, aux, pp, forms, sujets, objets, transitif, themes, lieux} (+ attr, cc, eau, sujetsNon, objetsNon, objetsNonAnimal, ccNon en option)', V.every(v => { const ks = Object.keys(v); const base = 'aux,forms,groupe,id,inf,objets,pp,sujets,themes,transitif,lieux'.split(','); return base.every(k => ks.includes(k)) && ks.every(k => base.concat(['attr', 'cc', 'eau', 'sujetsNon', 'objetsNon', 'objetsNonAnimal', 'ccNon']).includes(k)); }));
 const PREPS = ['dans', 'a', 'sur', 'sous', 'devant', 'derriere'];
-check('verbes : lieux = prépositions connues non vides ; sujetsNon/objetsNon = id de noms existants de classe admise par le verbe ; ccNon = id de compléments existants', V.every(v => v.lieux.length > 0 && uniq(v.lieux) && v.lieux.every(p => PREPS.includes(p)) &&
-  (!v.sujetsNon || v.sujetsNon.every(id => N.some(n => n.id === id && v.sujets.includes(n.classe)))) && (!v.objetsNon || (v.objets && v.objetsNon.every(id => N.some(n => n.id === id && v.objets.includes(n.classe))))) && (!v.ccNon || v.ccNon.every(id => CC.some(c => c.id === id)))));
+check('verbes : lieux = prépositions connues non vides ; sujetsNon/objetsNon = id de noms existants de classe admise par le verbe ; ccNon = id de compléments existants', V.every(v => (v.lieux.length > 0 || v.attr === true) && uniq(v.lieux) && v.lieux.every(p => PREPS.includes(p)) &&
+  (!v.sujetsNon || v.sujetsNon.every(id => N.some(n => n.id === id && v.sujets.includes(n.classe)))) && (!v.objetsNon || (v.objets && v.objetsNon.every(id => N.some(n => n.id === id && v.objets.includes(n.classe))))) && (!v.objetsNonAnimal || (v.objets && v.objetsNonAnimal.every(id => N.some(n => n.id === id && v.objets.includes(n.classe))))) && (!v.ccNon || v.ccNon.every(id => CC.some(c => c.id === id)))));
 check('verbes : id et infinitif uniques ; groupe 1|2|3 ; aux avoir|etre', uniq(V.map(v => v.id)) && uniq(V.map(v => v.inf)) && V.every(v => [1, 2, 3].includes(v.groupe) && (v.aux === 'avoir' || v.aux === 'etre') && str(v.inf)));
 check('verbes : 3 temps × 6 formes non vides (je, tu, il, nous, vous, ils), pp ms/fs/mp/fp', V.every(v => ['present', 'imparfait', 'futur'].every(t => Array.isArray(v.forms[t]) && v.forms[t].length === 6 && v.forms[t].every(str)) && Object.keys(v.forms).length === 3 && ['ms', 'fs', 'mp', 'fp'].every(k => str(v.pp[k]))));
 check('verbes : être, avoir, aller, faire présents, thèmes [\'*\']', ['etre', 'avoir', 'aller', 'faire'].every(id => { const v = V.find(x => x.id === id); return v && v.themes.length === 1 && v.themes[0] === '*'; }) && V.filter(v => v.themes.includes('*')).length === 4);
@@ -181,6 +181,12 @@ check('adjectifs : chaque adjectif a au moins un nom de sa classe, et il y en a 
   const PAS_PORT = ['histoire', 'lecon', 'dictee', 'poeme', 'phrase', 'mot', 'travail', 'chanson', 'texte', 'exercice', 'probleme'];
   /* table indépendante des combinaisons interdites : [nom, (verbe, thème, sujet, objet, complément) → vrai si la phrase est absurde] */
   const FORBID = [
+    ['être + un complément de lieu (« la maison est sous la table »)', (v, t, s, o, c) => v.id === 'etre' && c && c.kind === 'lieu'],
+    ['grandir : arbre, buisson, fleur, plante (ils poussent)', (v, t, s) => v.id === 'grandir' && ['arbre', 'plante', 'meteo', 'astre'].includes(s.classe)],
+    ['tomber : un arbre ou un buisson (« l\'arbre tombe sur le canapé »)', (v, t, s) => v.id === 'tomber' && s.classe === 'arbre'],
+    ['manger : un animal avec chocolat, raisin, orange, haricot, tarte, gâteau, biscuit, soupe', (v, t, s, o) => v.id === 'manger' && s.classe === 'animal' && o && ['chocolat', 'raisin', 'orange', 'haricot', 'tarte', 'gateau', 'biscuit', 'soupe'].includes(o.id)],
+    ['avoir : un éléphant, une vache, un loup, un cheval, un cochon, un renard, un hibou… (animaux non domestiques ou de ferme)', (v, t, s, o) => v.id === 'avoir' && o && o.classe === 'animal' && ['elephant', 'vache', 'loup', 'cheval', 'cochon', 'renard', 'hibou', 'herisson', 'ecureuil', 'ane', 'mouton', 'coq', 'canard'].includes(o.id)],
+    ['lancer, porter ou ramasser : un train, une voiture (jouets trop gros) ; lancer un bateau ; porter/ramasser un vélo', (v, t, s, o) => ['lancer', 'porter', 'ramasser'].includes(v.id) && o && (['train', 'voiture'].includes(o.id) || v.id === 'lancer' && o.id === 'bateau' || v.id !== 'lancer' && o.id === 'velo')],
     ['entrer + autre chose que dans/à/au', (v, t, s, o, c) => v.id === 'entrer' && c && c.kind === 'lieu' && !['dans', 'a'].includes(c.prep)],
     ['entrer/arriver dans un lieu d\'eau', (v, t, s, o, c) => ['entrer', 'arriver'].includes(v.id) && c && c.eau],
     ['pousser hors du thème nature', (v, t) => v.id === 'pousser' && t !== 'nature'],
@@ -205,9 +211,9 @@ check('adjectifs : chaque adjectif a au moins un nom de sa classe, et il y en a 
     ['ranger : écrit non rangeable (mot, leçon, phrase…)', (v, t, s, o) => v.id === 'ranger' && o && PAS_PORT.includes(o.id)],
     ['lancer autre chose qu\'un jouet', (v, t, s, o) => v.id === 'lancer' && o && o.classe !== 'jouet'],
     ['manger autre chose qu\'un aliment', (v, t, s, o) => v.id === 'manger' && o && o.classe !== 'aliment'],
-    ['tomber : herbe, buisson', (v, t, s) => v.id === 'tomber' && ['herbe', 'buisson'].includes(s.id)],
-    ['avoir/faire/préparer : écrit non possédable (phrase, mot, leçon…) ou plat avec « avoir »/« faire » absurde', (v, t, s, o) => ['avoir'].includes(v.id) && o && PAS_PORT.includes(o.id)],
-    ['dormir/entrer/arriver/aller/travailler/pousser/grandir avec « sous »/« derrière » inattendu', (v, t, s, o, c) => ['entrer', 'arriver', 'travailler', 'grandir', 'nager', 'chanter'].includes(v.id) && c && c.kind === 'lieu' && ['sous', 'derriere'].includes(c.prep)],
+    ['tomber : herbe', (v, t, s) => v.id === 'tomber' && ['herbe', 'buisson'].includes(s.id)],
+    ['avoir : écrit non possédable (phrase, mot, leçon…)', (v, t, s, o) => ['avoir'].includes(v.id) && o && PAS_PORT.includes(o.id)],
+    ['entrer/arriver/travailler/grandir/nager/chanter avec « sous » ou « derrière »', (v, t, s, o, c) => ['entrer', 'arriver', 'travailler', 'grandir', 'nager', 'chanter'].includes(v.id) && c && c.kind === 'lieu' && ['sous', 'derriere'].includes(c.prep)],
     ['lieu dans la salle/école avec un animal de ferme (vache, cochon, âne, mouton, éléphant, cheval) pour entrer/arriver', (v, t, s, o, c) => ['entrer', 'arriver'].includes(v.id) && c && c.kind === 'lieu' && ['vache', 'cochon', 'ane', 'mouton', 'elephant', 'cheval'].includes(s.id) && ['salle', 'biblio', 'cantine', 'ecole', 'gymnase', 'chambre', 'salon'].includes(c.id)]
   ];
   let combos = 0; const hits = {}, noAdm = [], starLow = [];
@@ -221,10 +227,10 @@ check('adjectifs : chaque adjectif a au moins un nom de sa classe, et il y en a 
       if (v.transitif && O.length < 3) { if (v.themes[0] === '*') starLow.push(`${v.id}/${t}`); else noAdm.push(`${v.id}/${t}: ${O.length} objets`); }
       if (v.cc === 'lieu' && cs.filter(c => c.kind === 'lieu').length < 2) noAdm.push(`${v.id}/${t}: lieux`);
       if (v.eau === 'seul' && !cs.some(c => c.eau)) noAdm.push(`${v.id}/${t}: eau`);
-      for (const s of S) for (const o of O) for (const c of [null, ...cs]) {
+      for (const s of S) for (const o of O) { if (o && s.classe === 'animal' && (v.objetsNonAnimal || []).includes(o.id)) continue; for (const c of [null, ...cs]) {
         combos++;
         for (const [nom, f] of FORBID) if (f(v, t, s, o, c)) (hits[nom] = hits[nom] || []).push(`${s.id} ${v.id} ${o ? o.id : ''} ${c ? c.id : ''} [${t}]`);
-      }
+      } }
     }
   }
   check(`plausibilité : ${combos} combinaisons (sujet × verbe × objet × complément) énumérées ; aucune ne tombe dans la table indépendante des phrases absurdes (${FORBID.length} règles)`, Object.keys(hits).length === 0, Object.entries(hits).map(([k, a]) => k + ' → ' + a.slice(0, 3).join(' ; ')).join(' || '));
@@ -233,9 +239,10 @@ check('adjectifs : chaque adjectif a au moins un nom de sa classe, et il y en a 
   check('plausibilité : la table interdite détecte vraiment (contrôle : elle rejette « entre sur le canapé », « la lune brille le matin », « écrit un dessin », « lave le cahier », « le chat attrape l\'éléphant »)', (() => {
     const hit = (vid, sid, oid, cid, t) => FORBID.some(([, f]) => f(V.find(v => v.id === vid), t, byId(sid), oid ? byId(oid) : null, cid ? ccById(cid) : null));
     return hit('entrer', 'garcon', null, 'canape', 'maison') && hit('briller', 'lune', null, 'matin', 'nature') && hit('ecrire', 'fille', 'dessin', null, 'ecole') && hit('laver', 'fille', 'cahier', null, 'maison') && hit('attraper', 'chat', 'elephant', null, 'animaux') && !hit('entrer', 'garcon', null, 'salon', 'maison'); })());
-  const adjBadComb = [];
-  for (const a of A) for (const c of a.classes) if (a.ms === 'fort' && c === 'meteo') adjBadComb.push(a.ms + '+' + c);
-  check('adjectifs : « fort » ne qualifie pas la météo (« un orage fort ») ; « violent » ne qualifie que la météo', adjBadComb.length === 0 && A.find(a => a.ms === 'violent').classes.join() === 'meteo');
+  const ADJNO = [['fort', n => n.classe === 'meteo'], ['violent', n => n.id === 'brouillard' || n.classe !== 'meteo'], ['doux', n => n.id === 'orage'], ['froid', n => n.id === 'orage']];
+  const adjBadComb = []; let adjCombos = 0;
+  for (const a of A) for (const n of N) if (a.classes.includes(n.classe) && !(a.sauf || []).includes(n.id)) { adjCombos++; for (const [ms, f] of ADJNO) if (a.ms === ms && f(n)) adjBadComb.push(ms + '+' + n.id); }
+  check(`adjectifs : ${adjCombos} combinaisons adjectif × nom ; ni « orage fort », « brouillard violent », « orage doux/froid » ; « violent » ne qualifie que la météo`, adjBadComb.length === 0, adjBadComb.join(' '));
 }
 
 /* ---------- branchement ---------- */
