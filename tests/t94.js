@@ -88,7 +88,6 @@ check('P1–P2 : un seul verbe d\'un mot, pronoms sujets présents', [1, 2].ever
     'sujet qui englobe un complément': s => { const c = s.groups.cplts.find(g => g.length); if (!c) return null; s.groups.subj = [...s.groups.subj, ...c]; s.groups.cplts = s.groups.cplts.filter(g => g !== c); return s; },
     'sujet sans son premier mot': s => { if (s.groups.subj.length < 2) return null; s.groups.subj = s.groups.subj.slice(1); return s; },
     'déterminant au mauvais genre': s => { const t = s.tokens.find(x => x.nature === 'det' && ['le', 'la', 'un', 'une'].includes(x.w.toLowerCase())); if (!t) return null; const sw = { le: 'la', la: 'le', un: 'une', une: 'un' }; const lw = t.w.toLowerCase(); t.w = t.w === lw ? sw[lw] : sw[lw][0].toUpperCase() + sw[lw].slice(1); return s; },
-    'participe non accordé': s => { if (s.groups.verb.length !== 2) return null; const a = W(s, s.groups.verb[0]), pp = W(s, s.groups.verb[1]); if (!['est', 'sont'].includes(a.w)) return null; const v = L.GRAM_VERBS.find(x => Object.values(x.pp).includes(pp.w)); const o = Object.values(v.pp).find(f => f !== pp.w); pp.w = o; return s; },
     'verbe hors groupe': s => { s.groups.verb = []; return s; },
     'COD d\'une classe impossible': s => { const t = s.tokens.find(x => x.nature === 'nom' && !s.groups.subj.includes(x.id) && s.groups.cplts.some(g => g.includes(x.id) && !g.some(id => ['prep', 'prep+det', 'adv'].includes(W(s, id).nature)))); if (!t) return null; const n = L.GRAM_NOUNS.find(x => x.sg === t.w || x.pl === t.w); if (!n) return null; const m = L.GRAM_NOUNS.find(x => x.classe === 'meteo' && x.genre === n.genre && !x.h && /^[^aeiouéèêâîôœ]/.test(x.sg) === /^[^aeiouéèêâîôœ]/.test(n.sg)); if (!m) return null; t.w = t.w === n.sg ? m.sg : m.pl; return s; }
   };
@@ -98,6 +97,39 @@ check('P1–P2 : un seul verbe d\'un mot, pronoms sujets présents', [1, 2].ever
     if (!gcheck(s).length) miss.push(name + ' : ' + s.text);
   }
   check('second vérificateur : chaque faute injectée est rejetée (' + Object.entries(tried).map(([k, n]) => k + ' ×' + n).join(', ') + ')', miss.length === 0 && Object.keys(tried).length === Object.keys(muts).length, miss.slice(0, 4).join(' | '));
+}
+
+/* règles propres au générateur : chaque faute injectée est rejetée PAR LA BONNE RÈGLE du second vérificateur (message attendu), avec assez d'essais */
+{
+  const clone = s => JSON.parse(JSON.stringify(s)), txt = s => s.tokens.map((t, i) => (i && !t.glue ? ' ' : '') + t.w).join('') + '.';
+  const W = (s, id) => s.tokens.find(t => t.id === id), idx = (s, id) => s.tokens.findIndex(t => t.id === id);
+  const pool = [...S[1], ...S[2], ...S[3]];
+  const rng = lcg(4242), extra = k => { const a = []; for (const g of k) for (let i = 0; i < 400; i++) a.push(gramGenerate(3, g, i % 2 ? 'verb' : 'subj', rng, '')); return a; };
+  const pcs = extra(['pc']), invs = extra(['inv']), lead = pool.filter(s => s.groups.cplts.some(g => idx(s, g[0]) === 0) && idx(s, s.groups.subj[0]) > idx(s, s.groups.verb[0]) === false);
+  const ADJ = L.GRAM_ADJ, NOUN = w => L.GRAM_NOUNS.find(n => n.sg === w || n.pl === w);
+  const SENS = [['rouge', 'jaune', 'bleu', 'vert', 'noir', 'blanc', 'gris'], ['grand', 'petit', 'gros'], ['rapide', 'lent'], ['chaud', 'froid'], ['calme', 'bruyant'], ['content', 'heureux', 'joyeux'], ['jeune', 'neuf']];
+  const muts = [
+    ['CC en tête + « des »', /CC en tête suivi de des/, lead, s => { const f = W(s, s.groups.subj[0]); if (f.w !== 'les') return null; f.w = 'des'; return s; }],
+    ['« De » en tête', /De en tête/, pool, s => { if (s.tokens[0].w !== 'Les' || s.tokens[1].nature !== 'adj') return null; s.tokens[0].w = 'De'; return s; }],
+    ['adverbe + CC de temps', /adverbe de fréquence/, pcs, s => { const c = s.groups.cplts.find(g => g.length && ['hier', 'aujourd’hui', 'ce', 'Hier', 'Aujourd’hui', 'Ce'].includes(W(s, g[0]).w)); if (!c || s.groups.verb.length !== 2 || s.tokens.some(t => ['souvent', 'toujours', 'déjà', 'encore', 'pas'].includes(t.w))) return null;
+      s.tokens.splice(idx(s, s.groups.verb[1]), 0, { id: 999, w: 'souvent', glue: false, nature: 'adv' }); return s; }],
+    ['deux adjectifs du même champ', /même champ de sens/, pool, s => { if (s.groups.cplts.length < 1 || s.groups.subj.some(id => W(s, id).w === 'et')) return null; const at = s.groups.cplts.find(g => g.length === 1 && W(s, g[0]).nature === 'adj'); if (!at) return null;
+      const ep = s.groups.subj.map(id => W(s, id)).find(t => t.nature === 'adj'), head = s.groups.subj.map(id => W(s, id)).find(t => t.nature === 'nom'); if (!ep || !head) return null;
+      const a1 = ADJ.find(a => [a.ms, a.fs, a.mp, a.fp].includes(ep.w.toLowerCase())), grp = SENS.find(g => g.includes(a1.id)) || [a1.id], n = NOUN(head.w.toLowerCase()), k = n.genre + (head.w.toLowerCase() === n.sg ? 's' : 'p');
+      const a2 = ADJ.find(a => grp.includes(a.id) && a.classes.includes(n.classe) && !(a.sauf || []).includes(n.id) && a[k] !== W(s, at[0]).w); if (!a2) return null; W(s, at[0]).w = a2[k]; return s; }],
+    ['possessif devant un lieu, la météo, un astre, un arbre, un animal sauvage', /possessif impossible/, pool, s => { const gn = new Set([...s.groups.subj, ...s.groups.cplts.filter(g => W(s, g[0]).nature === 'det' && !g.some(id => /prep/.test(W(s, id).nature))).flat()]);
+      const t = s.tokens.find((t, i) => gn.has(t.id) && ['le', 'la', 'les', 'Le', 'La', 'Les'].includes(t.w) && t.nature === 'det' && s.tokens[i + 1] && (n => n && (['lieu', 'meteo', 'astre', 'arbre'].includes(n.classe) || ['loup', 'renard', 'elephant'].includes(n.id)))(NOUN(s.tokens[i + 1].w)));
+      if (!t) return null; const m = { le: 'mon', la: 'ma', les: 'mes' }[t.w.toLowerCase()]; t.w = t === s.tokens[0] ? m[0].toUpperCase() + m.slice(1) : m; return s; }],
+    ['inversion avec un verbe qui ne s\'inverse pas', /inversion peu naturelle/, invs, s => { if (s.groups.verb.length !== 1) return null; const t = W(s, s.groups.verb[0]); const v = L.GRAM_VERBS.find(x => x.forms[s.tense].includes(t.w)); const i = v.forms[s.tense].indexOf(t.w);
+      const o = L.GRAM_VERBS.find(x => ['grandir', 'tomber'].includes(x.id)); t.w = o.forms[s.tense][i] || t.w; return s; }],
+    ['météo au pluriel', /météo, soleil, lune/, pool, s => { const i = s.tokens.findIndex(t => (n => n && (n.classe === 'meteo' || n.id === 'soleil' || n.id === 'lune') && n.sg === t.w)(NOUN(t.w))); if (i < 1 || !['le', 'la'].includes(s.tokens[i - 1].w.toLowerCase())) return null;
+      s.tokens[i].w = NOUN(s.tokens[i].w).pl; s.tokens[i - 1].w = i - 1 ? 'les' : 'Les'; return s; }],
+    ['nature fausse', /nature de/, pool, s => { const t = s.tokens[(s.text.length * 7) % s.tokens.length]; const alt = ['det', 'nom', 'adj', 'verbe', 'pron', 'adv', 'prep', 'conj'].filter(x => x !== t.nature); t.nature = alt[s.text.length % alt.length]; return s; }],
+    ['participe non accordé (auxiliaire être)', /accord du participe/, pcs, s => { if (s.groups.verb.length !== 2) return null; const a = W(s, s.groups.verb[0]), pp = W(s, s.groups.verb[1]); if (!['est', 'sont', 'es', 'suis', 'sommes', 'êtes'].includes(a.w)) return null;
+      const v = L.GRAM_VERBS.find(x => Object.values(x.pp).includes(pp.w)); pp.w = Object.values(v.pp).find(f => f !== pp.w); return s; }]
+  ];
+  const res = muts.map(([name, re, src, f]) => { let n = 0; const miss = []; for (const s0 of src) { const s = f(clone(s0)); if (!s) continue; s.text = txt(s); n++; const e = gcheck(s); if (!e.some(m => re.test(m))) miss.push(s.text + ' → ' + (e.join(';') || 'accepté')); } return { name, n, miss }; });
+  check('second vérificateur, règles du générateur : faute rejetée par la règle attendue, ≥ 30 essais chacune (' + res.map(r => r.name + ' ×' + r.n).join(', ') + ')', res.every(r => r.n >= 30 && !r.miss.length), res.filter(r => r.n < 30 || r.miss.length).map(r => r.name + ' ×' + r.n + ' ' + r.miss.slice(0, 2).join(' | ')).join(' || '));
 }
 
 /* ---------- (g) texte et colle ---------- */
@@ -168,6 +200,40 @@ check('P1–P2 : un seul verbe d\'un mot, pronoms sujets présents', [1, 2].ever
   }
   console.log('Sondes anti-devinette (2 000 tirages par ligne) :\n  ' + rows.join('\n  '));
   check('sondes anti-devinette : chaque stratégie naïve ≤ 45 % par palier × gabarit × cible', over.length === 0, over.join(' | '));
+}
+
+/* sondes plus fortes (revue de la tâche 2) sur le MÉLANGE réel de genGram : ≤ 55 % pour P1 verbe, P3 verbe, P3 sujet ; P2 mesuré seulement
+   (décision : en P2, « le sujet = tout ce qui précède le verbe » reste la méthode enseignée ; ccsv ≈ 40 % la met en défaut) */
+{
+  const DX = ['le', 'la', 'les', 'l’', 'un', 'une', 'des', 'de', 'mon', 'ma', 'mes', 'ton', 'ta', 'tes', 'son', 'sa', 'ses', 'notre', 'nos', 'votre', 'vos', 'leur', 'leurs', 'du', 'au', 'aux', 'ce', 'cet', 'tous'];
+  const PX = ['dans', 'sur', 'sous', 'devant', 'derrière', 'à', 'au', 'aux', 'pendant', 'avant', 'en', 'de', 'du', 'des'];
+  const same = (a, b) => a.length === b.length && a.every(x => b.includes(x));
+  const strat = {
+    verb: {
+      'dernier mot': (T, W) => [T[T.length - 1].id],
+      'avant-dernier mot': (T, W) => [T[T.length - 2].id],
+      'mot avant le dernier dét./prép. (sinon dernier)': (T, W) => { for (let i = T.length - 1; i >= 1; i--) if (DX.includes(W[i]) || PX.includes(W[i])) return [T[i - 1].id]; return [T[T.length - 1].id]; },
+      'mot avant le 2ᵉ dét./prép. (sinon dernier)': (T, W) => { for (let i = 2; i < T.length; i++) if (DX.includes(W[i]) || PX.includes(W[i])) return [T[i - 1].id]; return [T[T.length - 1].id]; },
+      'dernier mot non précédé d’un dét.': (T, W) => { let r = []; for (let i = 1; i < T.length; i++) if (!DX.includes(W[i]) && !PX.includes(W[i]) && !DX.includes(W[i - 1])) r = [T[i].id]; return r; },
+      'mot avant le dernier déterminant': (T, W) => { for (let i = T.length - 1; i >= 1; i--) if (DX.includes(W[i])) return [T[i - 1].id]; return []; }
+    },
+    subj: {
+      'tout ce qui précède le verbe': (T, W, s) => { const v = T.findIndex(t => s.groups.verb.includes(t.id)); return T.slice(0, v).map(t => t.id); },
+      'plus long morceau': (T, W) => { const ch = []; let cur = []; T.forEach((t, j) => { const d = DX.includes(W[j]) || PX.includes(W[j]); if ((d || ['pron', 'verbe', 'adv'].includes(t.nature)) && cur.length && !(DX.includes(W[j]) && DX.includes(W[j - 1]))) { ch.push(cur); cur = []; } cur.push(t.id); }); ch.push(cur); return ch.reduce((a, b) => b.length > a.length ? b : a, ch[0]); }
+    }
+  };
+  const rows = [], over = [];
+  for (const p of [1, 2, 3]) {
+    const rng = lcg(31337 + p), hit = {}, cnt = { verb: 0, subj: 0 };
+    for (let i = 0; i < 6000; i++) { const s = genGram('ana', p, rng), T = s.tokens, W = T.map(t => t.w.toLowerCase()); cnt[s.target]++;
+      const want = s.target === 'verb' ? s.groups.verb : s.groups.subj;
+      for (const [n, f] of Object.entries(strat[s.target])) if (same(f(T, W, s), want)) hit[s.target + n] = (hit[s.target + n] || 0) + 1; }
+    for (const tg of ['verb', 'subj']) if (cnt[tg]) for (const n of Object.keys(strat[tg])) {
+      const r = (hit[tg + n] || 0) / cnt[tg]; rows.push(`P${p} ${tg} ${n} : ${(r * 100).toFixed(1)} %`);
+      if (p !== 2 && r > 0.55) over.push(`P${p} ${tg} ${n} ${(r * 100).toFixed(1)} %`); }
+  }
+  console.log('Sondes fortes, mélange genGram (6 000 phrases par palier) :\n  ' + rows.join('\n  '));
+  check('sondes fortes (dernier mot, avant le 2ᵉ/dernier dét.-prép., dernier mot libre, avant le dernier dét., plus long morceau, tout avant le verbe) ≤ 55 % : P1 verbe, P3 verbe, P3 sujet', over.length === 0, over.join(' | '));
 }
 
 /* ---------- (f) RangeError ---------- */

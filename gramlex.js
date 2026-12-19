@@ -162,12 +162,12 @@ const GRAM_ADJ = (() => {
     ['blanc', 'blanche', 'blancs', 'blanches', 'apres', [A, 'chose', 'jouet', 'meuble', 'aliment']],
     ['gris', 'grise', 'gris', 'grises', 'apres', [A, 'chose', 'jouet', 'meuble']],
     /* avant le nom */
-    ['grand', 'grande', 'grands', 'grandes', 'avant', [H, A, 'plante', 'arbre', 'chose', 'meuble', 'lieu', 'jouet', 'aliment', 'ecrit', 'meteo', 'image']],
-    ['petit', 'petite', 'petits', 'petites', 'avant', [H, A, 'plante', 'arbre', 'chose', 'meuble', 'lieu', 'jouet', 'aliment', 'ecrit', 'meteo', 'image']],
+    ['grand', 'grande', 'grands', 'grandes', 'avant', [H, A, 'plante', 'arbre', 'chose', 'meuble', 'lieu', 'jouet', 'aliment', 'ecrit', 'meteo', 'image'], ['grand-pere', 'grand-mere']],
+    ['petit', 'petite', 'petits', 'petites', 'avant', [H, A, 'plante', 'arbre', 'chose', 'meuble', 'lieu', 'jouet', 'aliment', 'ecrit', 'meteo', 'image'], ['grand-pere', 'grand-mere']],
     ['joli', 'jolie', 'jolis', 'jolies', 'avant', [H, A, 'plante', 'arbre', 'chose', 'meuble', 'lieu', 'jouet', 'ecrit', 'astre', 'image']],
     ['bon', 'bonne', 'bons', 'bonnes', 'avant', [H, A, 'aliment', 'ecrit']],
     ['gros', 'grosse', 'gros', 'grosses', 'avant', [A, 'plante', 'arbre', 'chose', 'meuble', 'jouet', 'aliment']],
-    ['jeune', 'jeune', 'jeunes', 'jeunes', 'avant', [H, A, 'plante', 'arbre']]
+    ['jeune', 'jeune', 'jeunes', 'jeunes', 'avant', [H, A, 'plante', 'arbre'], ['grand-pere', 'grand-mere']]
   ];
   const deep = o => { Object.values(o).forEach(v => { if (v && typeof v === 'object') deep(v); }); return Object.freeze(o); };
   return deep(rows.map(([ms, fs, mp, fp, pos, classes, sauf]) => { const a = { id: ms, ms, fs, mp, fp, pos, classes }; if (sauf) a.sauf = sauf; return a; }));

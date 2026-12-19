@@ -239,10 +239,10 @@ check('adjectifs : chaque adjectif a au moins un nom de sa classe, et il y en a 
   check('plausibilité : la table interdite détecte vraiment (contrôle : elle rejette « entre sur le canapé », « la lune brille le matin », « écrit un dessin », « lave le cahier », « le chat attrape l\'éléphant »)', (() => {
     const hit = (vid, sid, oid, cid, t) => FORBID.some(([, f]) => f(V.find(v => v.id === vid), t, byId(sid), oid ? byId(oid) : null, cid ? ccById(cid) : null));
     return hit('entrer', 'garcon', null, 'canape', 'maison') && hit('briller', 'lune', null, 'matin', 'nature') && hit('ecrire', 'fille', 'dessin', null, 'ecole') && hit('laver', 'fille', 'cahier', null, 'maison') && hit('attraper', 'chat', 'elephant', null, 'animaux') && !hit('entrer', 'garcon', null, 'salon', 'maison'); })());
-  const ADJNO = [['fort', n => n.classe === 'meteo'], ['violent', n => n.id === 'brouillard' || n.classe !== 'meteo'], ['doux', n => n.id === 'orage'], ['froid', n => n.id === 'orage']];
+  const ADJNO = [['fort', n => n.classe === 'meteo'], ['violent', n => n.id === 'brouillard' || n.classe !== 'meteo'], ['doux', n => n.id === 'orage'], ['froid', n => n.id === 'orage'], ...['grand', 'petit', 'jeune'].map(a => [a, n => /^grand-/.test(n.sg)])];
   const adjBadComb = []; let adjCombos = 0;
   for (const a of A) for (const n of N) if (a.classes.includes(n.classe) && !(a.sauf || []).includes(n.id)) { adjCombos++; for (const [ms, f] of ADJNO) if (a.ms === ms && f(n)) adjBadComb.push(ms + '+' + n.id); }
-  check(`adjectifs : ${adjCombos} combinaisons adjectif × nom ; ni « orage fort », « brouillard violent », « orage doux/froid » ; « violent » ne qualifie que la météo`, adjBadComb.length === 0, adjBadComb.join(' '));
+  check(`adjectifs : ${adjCombos} combinaisons adjectif × nom ; ni « orage fort », « brouillard violent », « orage doux/froid », « grand/petit/jeune grand-père » ; « violent » ne qualifie que la météo`, adjBadComb.length === 0, adjBadComb.join(' '));
 }
 
 /* ---------- branchement ---------- */

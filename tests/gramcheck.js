@@ -17,6 +17,18 @@ exports.makeChecker = function makeChecker(L) {
     notre: ['ms', 'fs'], votre: ['ms', 'fs'], leur: ['ms', 'fs'], nos: ['mp', 'fp'], vos: ['mp', 'fp'], leurs: ['mp', 'fp'], du: ['ms'], au: ['ms'], aux: ['mp', 'fp'] };
   const ETRE = ['suis', 'es', 'est', 'sommes', 'êtes', 'sont'], AVOIR = ['ai', 'as', 'a', 'avons', 'avez', 'ont'];
   const LIEU_PREP = ['dans', 'sur', 'sous', 'devant', 'derrière', 'à', 'au', 'aux'];
+  /* règles de style écrites ici (indépendamment du générateur) */
+  const SENS = { couleur: ['rouge', 'jaune', 'bleu', 'vert', 'noir', 'blanc', 'gris'], taille: ['grand', 'petit', 'gros'], vitesse: ['rapide', 'lent'], chaleur: ['chaud', 'froid'],
+    bruit: ['calme', 'bruyant'], humeur: ['content', 'heureux', 'joyeux'], age: ['jeune', 'neuf'] };
+  const sensOf = id => Object.keys(SENS).find(k => SENS[k].includes(id)) || id;
+  const PARENTS = ['ami', 'amie', 'voisin', 'voisine', 'frere', 'soeur', 'cousin', 'cousine', 'grand-pere', 'grand-mere', 'maitre', 'maitresse'];
+  const POSS12 = ['mon', 'ma', 'mes', 'ton', 'ta', 'tes', 'notre', 'nos', 'votre', 'vos'], POSS3 = ['son', 'sa', 'ses', 'leur', 'leurs'];
+  const INVERSIBLES = ['jouer', 'courir', 'sauter', 'dormir', 'chanter', 'pousser', 'briller', 'marcher', 'travailler']; // inversion naturelle après un lieu
+  const FREQ = ['souvent', 'toujours', 'déjà', 'encore'];
+  const CCWORD = { 'à': 'prep', dans: 'prep', sur: 'prep', sous: 'prep', devant: 'prep', 'derrière': 'prep', pendant: 'prep', avant: 'prep', en: 'prep', au: 'prep+det', du: 'prep+det',
+    le: 'det', la: 'det', les: 'det', 'l’': 'det', tous: 'det', ce: 'det', hier: 'adv', 'aujourd’hui': 'adv', maintenant: 'adv', demain: 'adv', 'bientôt': 'adv' };
+  const avoirV = V.find(v => v.id === 'avoir');
+  const ownable = n => n.classe === 'humain' ? PARENTS.includes(n.id) : n.classe === 'animal' ? !avoirV.objetsNon.includes(n.id) : !['lieu', 'arbre', 'meteo', 'astre'].includes(n.classe);
   /* --- index des données --- */
   const nounForm = new Map(); N.forEach(n => { nounForm.set(n.sg, { n, num: 's' }); nounForm.set(n.pl, { n, num: 'p' }); });
   const adjForm = new Map(); A.forEach(a => ['ms', 'fs', 'mp', 'fp'].forEach(k => { if (!adjForm.has(a[k])) adjForm.set(a[k], []); adjForm.get(a[k]).push(a); }));
@@ -81,16 +93,19 @@ exports.makeChecker = function makeChecker(L) {
     if (!vb) return E;
     /* sujet : analyse par règles simples */
     const sw = ws(subj); let sIdx, sG, sNum, heads = [];
+    const adjUsed = [];
     const gnCheck = (toks, where) => { /* toks : mots d'un GN (det adj* nom adj*) ; renvoie { n, num, g } ou null */
       const k = toks.findIndex(w => nounForm.has(w)); if (k < 0) { err('GN sans nom (' + where + ') : ' + toks.join(' ')); return null; }
       const { n, num } = nounForm.get(toks[k]), key = n.genre + num;
       const det = toks[0]; const dk = DET[det];
+      if ([...POSS12, ...POSS3].includes(det)) { if (!ownable(n)) err('possessif impossible : ' + toks.join(' ')); if (where !== 'COD' && POSS3.includes(det)) err('possessif sans antécédent : ' + toks.join(' ')); }
+      if ((n.classe === 'meteo' || n.id === 'soleil' || n.id === 'lune') && (num !== 's' || !['le', 'la', 'l’'].includes(det))) err('météo, soleil, lune : singulier défini seulement : ' + toks.join(' '));
       if (!dk) err('GN sans déterminant (' + where + ') : ' + toks.join(' '));
       else if (!(dk.includes(key) || (dk.includes(key + ':v') && vowelStart(toks[1])))) err('accord du déterminant (' + where + ') : ' + toks.join(' '));
       if (det === 'des' && toks[1] && adjForm.has(toks[1]) && !nounForm.has(toks[1])) err('des devant adjectif : ' + toks.join(' '));
       if (det === 'de' && !(toks[1] && adjForm.has(toks[1]))) err('de sans adjectif : ' + toks.join(' '));
       toks.forEach((w, i) => { if (i === 0 || i === k) return; const as = adjForm.get(w); if (!as) { err('mot inattendu dans le GN : ' + w); return; }
-        const a = as.find(x => x[key] === w); if (!a) err('accord de l\'adjectif : ' + toks.join(' ')); else { if (!a.classes.includes(n.classe) || (a.sauf || []).includes(n.id)) err('adjectif impossible : ' + w + ' ' + n.sg); if (i < k && a.pos !== 'avant') err('adjectif mal placé : ' + w); if (i > k && a.pos !== 'apres') err('adjectif mal placé : ' + w); } });
+        const a = as.find(x => x[key] === w); if (!a) err('accord de l\'adjectif : ' + toks.join(' ')); else { adjUsed.push(a.id); if (!a.classes.includes(n.classe) || (a.sauf || []).includes(n.id)) err('adjectif impossible : ' + w + ' ' + n.sg); if (i < k && a.pos !== 'avant') err('adjectif mal placé : ' + w); if (i > k && a.pos !== 'apres') err('adjectif mal placé : ' + w); } });
       if (toks.filter(w => nounForm.has(w)).length !== 1) err('GN à plusieurs noms : ' + toks.join(' '));
       return { n, num, g: n.genre };
     };
@@ -122,8 +137,8 @@ exports.makeChecker = function makeChecker(L) {
       if (c) { ccs.push(c); return; }
       if (w.length === 1 && COD_PRON[w[0]] && P(g)[0] < vp[0]) { cods++; if (!vb.transitif) err('pronom COD avec verbe intransitif'); if (w[0] === 'l’' && !vowelStart(W[P(g)[0] + 1])) err('l’ COD'); return; }
       if (w.length === 1 && adjForm.has(w[0]) && !nounForm.has(w[0])) { attrs++; if (!vb.attr) err('attribut sans être');
-        const as = adjForm.get(w[0]); const ok = as.some(a => (sG ? a[sG + sNum] === w[0] : a['m' + sNum] === w[0] && a['f' + sNum] === w[0]) && heads.every(h => a.classes.includes(h.classe) && !(a.sauf || []).includes(h.id)));
-        if (!ok) err('attribut : accord ou classe : ' + w[0]); return; }
+        const as = adjForm.get(w[0]); const ok = as.find(a => (sG ? a[sG + sNum] === w[0] : a['m' + sNum] === w[0] && a['f' + sNum] === w[0]) && heads.every(h => a.classes.includes(h.classe) && !(a.sauf || []).includes(h.id)));
+        if (!ok) err('attribut : accord ou classe : ' + w[0]); else adjUsed.push(ok.id); return; }
       const o = gnCheck(w, 'COD'); if (!o) return; cods++; nounsUsed.push(o.n.id);
       if (!vb.transitif || !(vb.objets || []).includes(o.n.classe) || (vb.objetsNon || []).includes(o.n.id) || (heads.some(h => h.classe === 'animal') && (vb.objetsNonAnimal || []).includes(o.n.id))) err('COD impossible : ' + vb.id + ' ' + w.join(' '));
       if (P(g)[0] < vp[0]) err('COD nominal avant le verbe');
@@ -131,11 +146,33 @@ exports.makeChecker = function makeChecker(L) {
     if (vb.transitif && cods !== 1) err('verbe transitif sans COD unique');
     if (!vb.transitif && cods) err('COD avec intransitif');
     if (vb.attr && attrs !== 1) err('être sans attribut');
+    if (new Set(adjUsed.map(sensOf)).size !== adjUsed.length) err('deux adjectifs du même champ de sens : ' + adjUsed.join(', '));
+    if (inverted && !INVERSIBLES.includes(vb.id)) err('inversion peu naturelle avec ' + vb.id);
+    { const lead = cpl.find(g => P(g)[0] === 0); if (lead && !inverted && ['des', 'de', 'du', 'd’'].includes(W[P(lead).length])) err('CC en tête suivi de des/de/du : analyse ambiguë'); }
+    if (W[0] === 'de') err('De en tête de phrase');
     if (W.includes('ne') || W.includes('n’')) { if (!W.includes('pas')) err('ne sans pas'); cpl.forEach(g => { if (ws(g)[0] === 'un' || ws(g)[0] === 'une' || ws(g)[0] === 'des') err('négation + article indéfini'); }); }
     const lieux = ccs.filter(c => c.kind === 'lieu'), temps = ccs.filter(c => c.kind === 'temps');
     if (lieux.length > 1 || temps.length > 1) err('compléments en double');
     lieux.forEach(c => { if (!vb.lieux.includes(c.prep)) err('lieu impossible pour ' + vb.id + ' : ' + c.w); if (c.eau ? !['seul', 'ok'].includes(vb.eau) : vb.eau === 'seul') err('eau : ' + vb.id + ' ' + c.w); });
     if (vb.cc === 'lieu' && !lieux.length) err(vb.id + ' sans lieu');
+    if (temps.length && W.some(w => FREQ.includes(w))) err('adverbe de fréquence avec un CC de temps');
+    /* nature de chaque mot, redéduite ici */
+    const inGrp = id => cpl.find(g => g.includes(id)), ccIds = new Set(cpl.filter(g => ccByText.has(ws(g).join(' '))).flat());
+    T.forEach((t, i) => {
+      const w = W[i], g = inGrp(t.id); let want;
+      if (ccIds.has(t.id)) want = CCWORD[w] || 'nom';
+      else if (verb.includes(t.id)) want = 'verbe';
+      else if (ADVS.includes(w)) want = 'adv';
+      else if (w === 'et') want = 'conj';
+      else if (PRON[w] && subj.length === 1 && subj[0] === t.id) want = 'pron';
+      else if (COD_PRON[w] && g && g.length === 1 && i < vp[0]) want = 'pron';
+      else if (nounForm.has(w)) want = 'nom';
+      else if (adjForm.has(w)) want = 'adj';
+      else if ((w === 'du' || w === 'des') && i > 0 && ['nom', 'adj'].includes(nounForm.has(W[i - 1]) ? 'nom' : adjForm.has(W[i - 1]) ? 'adj' : '')) want = 'prep+det';
+      else if (w === 'de') want = adjForm.has(W[i + 1]) ? 'det' : 'prep';
+      else if (DET[w] || w === 'l’') want = 'det';
+      if (t.nature !== want) err('nature de « ' + t.w + ' » : ' + t.nature + ' au lieu de ' + want);
+    });
     temps.forEach(c => { if (!c.tps.includes(s.tense)) err('temps incompatible : ' + c.w + ' / ' + s.tense); });
     const ccN = []; ccs.forEach(c => { if ((vb.ccNon || []).includes(c.id)) err('complément exclu : ' + vb.id + ' ' + c.id); ccN.push(...ccNouns(c)); });
     lieux.forEach(c => { if (!LIEU_PREP.includes(ccSplit(c.w)[0])) err('lieu mal formé'); });
