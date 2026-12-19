@@ -22,7 +22,7 @@ const PERS = ['je', 'tu', 'il', 'nous', 'vous', 'ils'];
 /* ---------- forme générale ---------- */
 check('globaux gelés en profondeur', [N, A, V, D, P, CC, TH, CL, TS].every(deepFrozen));
 check('thèmes : liste de 5 identifiants distincts (ecole, maison, animaux, sport, nature)', Array.isArray(TH) && TH.join() === 'ecole,maison,animaux,sport,nature');
-check('classes : humain, animal, aliment, chose, meuble, lieu, jouet, ecrit, plante, meteo, astre', CL.join() === 'humain,animal,aliment,chose,meuble,lieu,jouet,ecrit,plante,meteo,astre');
+check('classes : humain, animal, aliment, chose, meuble, lieu, jouet, ecrit, image, plante, arbre, meteo, astre', CL.join() === 'humain,animal,aliment,chose,meuble,lieu,jouet,ecrit,image,plante,arbre,meteo,astre');
 check('temps : present, imparfait, futur, pc', TS.join() === 'present,imparfait,futur,pc');
 check('taille : ≥ 120 noms, ≥ 25 adjectifs, ≥ 25 verbes', N.length >= 120 && A.length >= 25 && V.length >= 25, `${N.length}/${A.length}/${V.length}`);
 
@@ -40,8 +40,8 @@ check('noms : genre m|f, classe connue, thèmes connus et non vides', N.every(n 
   check('noms : les pluriels irréguliers exigés sont présents (chevaux, travaux, journaux, hiboux, bureaux, tableaux, œufs)', ['chevaux', 'travaux', 'journaux', 'hiboux', 'bureaux', 'tableaux', 'oiseaux'].every(p => N.some(n => n.pl === p)) && N.some(n => n.sg === 'œuf' && n.pl === 'œufs')); }
 { /* genre recoupé : liste des féminins écrite ici, tout le reste est masculin */
   const FEM = new Set(('maitresse ecoliere directrice fille amie voisine soeur cousine grand-mere femme joueuse nageuse coureuse championne spectatrice promeneuse fermiere bergere ' +
-    'vache poule tortue fleur herbe feuille pluie lune etoile pomme soupe banane orange tarte salade carotte graine poire balle poupee voiture peluche ' +
-    'lettre histoire lecon dictee phrase chanson trousse gomme assiette lampe couverture raquette medaille table chaise armoire fenetre etagere horloge ' +
+    'vache poule tortue fleur herbe feuille tulipe photo carte image peinture pluie lune etoile pomme soupe banane orange tarte salade carotte poire balle poupee voiture peluche ' +
+    'lettre histoire lecon dictee phrase chanson trousse assiette lampe couverture raquette medaille table chaise armoire fenetre etagere horloge ' +
     'ecole cantine bibliotheque salle chambre piscine foret riviere montagne etable maison').split(' '));
   const wrong = N.filter(n => (n.genre === 'f') !== FEM.has(n.id)).map(n => n.id + ':' + n.genre);
   const unknown = [...FEM].filter(id => !N.some(n => n.id === id));
@@ -66,7 +66,10 @@ check('adjectifs : pas de « beau », « nouveau », « vieux » (formes bel/nou
 check('adjectifs : couleurs et accords irréguliers présents (heureux/heureuse, gentil/gentille, blanc/blanche, neuf/neuve, léger/légère, doux/douce)', [['heureux', 'heureuse'], ['gentil', 'gentille'], ['blanc', 'blanche'], ['neuf', 'neuve'], ['léger', 'légère'], ['doux', 'douce'], ['sportif', 'sportive'], ['long', 'longue']].every(([m, f]) => A.some(a => a.ms === m && a.fs === f)));
 
 /* ---------- verbes : forme ---------- */
-check('verbes : champs exacts {id, inf, groupe, aux, pp, forms, sujets, objets, transitif, themes} (+ attr, cc, eau en option)', V.every(v => { const ks = Object.keys(v); const base = 'aux,forms,groupe,id,inf,objets,pp,sujets,themes,transitif'.split(','); return base.every(k => ks.includes(k)) && ks.every(k => base.concat(['attr', 'cc', 'eau']).includes(k)); }));
+check('verbes : champs {id, inf, groupe, aux, pp, forms, sujets, objets, transitif, themes, lieux} (+ attr, cc, eau, sujetsNon, objetsNon, ccNon en option)', V.every(v => { const ks = Object.keys(v); const base = 'aux,forms,groupe,id,inf,objets,pp,sujets,themes,transitif,lieux'.split(','); return base.every(k => ks.includes(k)) && ks.every(k => base.concat(['attr', 'cc', 'eau', 'sujetsNon', 'objetsNon', 'ccNon']).includes(k)); }));
+const PREPS = ['dans', 'a', 'sur', 'sous', 'devant', 'derriere'];
+check('verbes : lieux = prépositions connues non vides ; sujetsNon/objetsNon = id de noms existants de classe admise par le verbe ; ccNon = id de compléments existants', V.every(v => v.lieux.length > 0 && uniq(v.lieux) && v.lieux.every(p => PREPS.includes(p)) &&
+  (!v.sujetsNon || v.sujetsNon.every(id => N.some(n => n.id === id && v.sujets.includes(n.classe)))) && (!v.objetsNon || (v.objets && v.objetsNon.every(id => N.some(n => n.id === id && v.objets.includes(n.classe))))) && (!v.ccNon || v.ccNon.every(id => CC.some(c => c.id === id)))));
 check('verbes : id et infinitif uniques ; groupe 1|2|3 ; aux avoir|etre', uniq(V.map(v => v.id)) && uniq(V.map(v => v.inf)) && V.every(v => [1, 2, 3].includes(v.groupe) && (v.aux === 'avoir' || v.aux === 'etre') && str(v.inf)));
 check('verbes : 3 temps × 6 formes non vides (je, tu, il, nous, vous, ils), pp ms/fs/mp/fp', V.every(v => ['present', 'imparfait', 'futur'].every(t => Array.isArray(v.forms[t]) && v.forms[t].length === 6 && v.forms[t].every(str)) && Object.keys(v.forms).length === 3 && ['ms', 'fs', 'mp', 'fp'].every(k => str(v.pp[k]))));
 check('verbes : être, avoir, aller, faire présents, thèmes [\'*\']', ['etre', 'avoir', 'aller', 'faire'].every(id => { const v = V.find(x => x.id === id); return v && v.themes.length === 1 && v.themes[0] === '*'; }) && V.filter(v => v.themes.includes('*')).length === 4);
@@ -122,7 +125,8 @@ check('pronoms sujets : je tu il elle nous vous ils elles, avec indice de forme 
   P.map(p => p.idx).join() === '0,1,2,2,3,4,5,5' && P.map(p => String(p.genre)).join() === 'null,null,m,f,null,null,m,f');
 
 /* ---------- compléments circonstanciels ---------- */
-check('compléments : champs {id, w, kind, themes, tps?, eau?}, id uniques, kind lieu|temps', CC.every(c => ['id', 'w', 'kind', 'themes'].every(k => k in c) && Object.keys(c).every(k => ['id', 'w', 'kind', 'themes', 'tps', 'eau'].includes(k)) && typeof c.id === 'string' && typeof c.w === 'string' && c.w.trim() === c.w && !/\s{2}/.test(c.w) && (c.kind === 'lieu' || c.kind === 'temps')) && uniq(CC.map(c => c.id)) && uniq(CC.map(c => c.w)));
+check('compléments : champs {id, w, kind, themes, prep (lieu) | tps (temps), eau?}, id uniques, kind lieu|temps', CC.every(c => ['id', 'w', 'kind', 'themes'].every(k => k in c) && Object.keys(c).every(k => ['id', 'w', 'kind', 'themes', 'prep', 'tps', 'eau'].includes(k)) && typeof c.id === 'string' && typeof c.w === 'string' && c.w.trim() === c.w && !/\s{2}/.test(c.w) && (c.kind === 'lieu' || c.kind === 'temps') && (c.kind === 'lieu' ? PREPS.includes(c.prep) : !('prep' in c))) && uniq(CC.map(c => c.id)) && uniq(CC.map(c => c.w)));
+check('compléments : la préposition de chaque lieu correspond à son premier mot (dans, à/au→a, sur, sous, devant, derrière)', CC.filter(c => c.kind === 'lieu').every(c => ({ dans: /^dans /, a: /^(à|au) /, sur: /^sur /, sous: /^sous /, devant: /^devant /, derriere: /^derrière /})[c.prep].test(c.w)));
 check('compléments : thèmes connus ; les temps ont tps (sous-ensemble de present/imparfait/futur/pc), pas les lieux', CC.every(c => c.themes.length > 0 && c.themes.every(t => TH.includes(t)) && (c.kind === 'temps' ? Array.isArray(c.tps) && c.tps.length > 0 && c.tps.every(t => TS.includes(t)) : !('tps' in c))));
 check('compléments : chaque temps verbal (present, imparfait, futur) a au moins un complément de temps par thème', TH.every(t => ['present', 'imparfait', 'futur'].every(tp => CC.some(c => c.kind === 'temps' && c.themes.includes(t) && c.tps.includes(tp)))));
 check('compléments : blocs de mots complets (« dans la cour », « le matin »), élisions écrites (à l\'école), apostrophe droite \'', CC.every(c => /^[a-zàâäçéèêëîïôöùûüÿœæ' -]+$/.test(c.w) && !/ '|' /.test(c.w)) && CC.some(c => c.w === 'à l\'école') && CC.some(c => c.w === 'dans la cour') && CC.some(c => c.w === 'le matin') && CC.some(c => c.w === 'au stade'));
@@ -158,8 +162,82 @@ check('adjectifs : chaque adjectif a au moins un nom de sa classe, et il y en a 
   const small = new Set([...Object.values(D.def), ...Object.values(D.indef), ...Object.values(D.poss).flatMap(o => Object.values(o)), ...P.map(p => p.w)]);
   const sclash = nounForms.concat(adjForms).filter(w => small.has(w)), vclash = [...verbForms].filter(w => small.has(w));
   check('homographes : aucun nom/adjectif/verbe ne s\'écrit comme un déterminant ou un pronom sujet du lexique', sclash.length === 0 && vclash.length === 0, sclash.concat(vclash).join(' '));
+  /* dérogations nommées : homographes d'un verbe courant HORS lexique, acceptés (voir l'en-tête de gramlex.js) ; toute autre forme de la liste est refusée, noms, adjectifs et mots des compléments compris */
+  const EXC = { noms: ['livre', 'livres', 'table', 'tables', 'chambre', 'chambres', 'trousse', 'trousses'], adjectifs: ['calme', 'calmes', 'poli', 'polie', 'polis', 'polies', 'propre', 'propres', 'fatigué', 'fatiguée', 'fatigués', 'fatiguées'] };
+  const VHOM = BLACK.concat(['livre', 'livres', 'gomme', 'gommes', 'table', 'tables', 'chambre', 'chambres', 'trousse', 'trousses', 'calme', 'calmes', 'poli', 'polie', 'polis', 'polies', 'propre', 'propres', 'fatigué', 'fatiguée', 'fatigués', 'fatiguées',
+    'cuisine', 'tire', 'colle', 'pose', 'pense', 'change', 'passe', 'reste', 'monte', 'tourne', 'visite', 'rêve', 'décore', 'peint', 'plie', 'brosse', 'frotte', 'essuie', 'range', 'mélange', 'pèse', 'mesure', 'compare', 'dicte', 'copie', 'souligne', 'efface']);
+  const nomsBad = nounForms.filter(w => VHOM.includes(w) && !EXC.noms.includes(w)), adjBad = adjForms.filter(w => VHOM.includes(w) && !EXC.adjectifs.includes(w)), ccTok = CC.flatMap(c => c.w.split(/[ ']/)).filter(w => VHOM.includes(w) && !EXC.noms.includes(w));
+  check('homographes de verbes courants hors lexique : aucun nom, adjectif ni mot de complément, hors dérogations nommées (noms : livre, table, chambre, trousse ; adjectifs : calme, poli, propre, fatigué)', nomsBad.length === 0 && adjBad.length === 0 && ccTok.length === 0, [...nomsBad, ...adjBad, ...ccTok].join(' '));
+  check('dérogations : celles qui sont nommées sont bien les seules présentes dans le lexique', EXC.noms.filter(w => nounForms.includes(w)).length === 8 && nounForms.filter(w => VHOM.includes(w)).every(w => EXC.noms.includes(w)) && adjForms.filter(w => VHOM.includes(w)).every(w => EXC.adjectifs.includes(w)));
   const toks = CC.flatMap(c => c.w.split(/[ ']/)), tclash = toks.filter(w => verbForms.has(w) || BLACK.includes(w));
   check('compléments : aucun mot des blocs de lieu/temps n\'est une forme de verbe du lexique ni un homographe interdit', tclash.length === 0, [...new Set(tclash)].join(' ')); }
+/* ---------- plausibilité : toutes les combinaisons permises par les données (sujet × verbe × objet × complément) ---------- */
+{ const byId = id => N.find(n => n.id === id), ccById = id => CC.find(c => c.id === id);
+  const JOUR = ['matin', 'midi', 'ce-matin'], SOIR = ['soir', 'ce-soir', 'hier-soir'];
+  const GROS = ['cheval', 'vache', 'loup', 'éléphant', 'âne', 'mouton', 'cochon', 'renard', 'tortue'].map(x => x.normalize('NFD').replace(/[\u0300-\u036f]/g, ''));
+  const PLANT_LIEU = ['jardin', 'pre', 'champ', 'herbe', 'foret', 'montagne'];
+  const PAS_LAVABLE = ['cahier', 'stylo', 'crayon', 'ordinateur', 'lampe', 'sifflet', 'medaille', 'filet', 'classeur', 'raquette'];
+  const PAS_ECOUTE = ['livre', 'lettre', 'exercice', 'probleme', 'phrase', 'mot', 'travail', 'journal', 'dictionnaire'];
+  const PAS_PORT = ['histoire', 'lecon', 'dictee', 'poeme', 'phrase', 'mot', 'travail', 'chanson', 'texte', 'exercice', 'probleme'];
+  /* table indépendante des combinaisons interdites : [nom, (verbe, thème, sujet, objet, complément) → vrai si la phrase est absurde] */
+  const FORBID = [
+    ['entrer + autre chose que dans/à/au', (v, t, s, o, c) => v.id === 'entrer' && c && c.kind === 'lieu' && !['dans', 'a'].includes(c.prep)],
+    ['entrer/arriver dans un lieu d\'eau', (v, t, s, o, c) => ['entrer', 'arriver'].includes(v.id) && c && c.eau],
+    ['pousser hors du thème nature', (v, t) => v.id === 'pousser' && t !== 'nature'],
+    ['pousser ailleurs que dans un lieu de plantes', (v, t, s, o, c) => v.id === 'pousser' && c && c.kind === 'lieu' && !PLANT_LIEU.includes(c.id)],
+    ['pousser en hiver, le matin, le soir, à midi…', (v, t, s, o, c) => v.id === 'pousser' && c && c.kind === 'temps' && ['hiver', 'matin', 'soir', 'midi', 'ce-matin', 'ce-soir', 'hier-soir', 'mercredi', 'samedi', 'recre', 'repas'].includes(c.id)],
+    ['briller : lune/étoile le jour', (v, t, s, o, c) => v.id === 'briller' && ['lune', 'etoile'].includes(s.id) && c && JOUR.includes(c.id)],
+    ['briller : soleil le soir', (v, t, s, o, c) => v.id === 'briller' && s.id === 'soleil' && c && SOIR.includes(c.id)],
+    ['briller : complément de temps non astronomique (hiver, mercredi, tous les jours…)', (v, t, s, o, c) => v.id === 'briller' && c && c.kind === 'temps' && !['hier', 'aujourdhui', 'maintenant', 'demain', 'bientot'].includes(c.id)],
+    ['ramasser un arbre, un buisson, de l\'herbe, un plat cuisiné', (v, t, s, o) => v.id === 'ramasser' && o && (o.classe === 'arbre' || ['herbe', 'gateau', 'pain', 'fromage', 'soupe', 'tarte', 'biscuit', 'chocolat', 'haricot', 'salade', 'oeuf', 'banane', 'ordinateur', 'rideau'].includes(o.id))],
+    ['écrire ou lire un dessin, une image, une photo', (v, t, s, o) => ['ecrire', 'lire'].includes(v.id) && o && o.classe === 'image'],
+    ['écrire un dictionnaire', (v, t, s, o) => v.id === 'ecrire' && o && o.id === 'dictionnaire'],
+    ['écouter un livre, un exercice, un mot, un journal, un dictionnaire…', (v, t, s, o) => v.id === 'ecouter' && o && PAS_ECOUTE.includes(o.id)],
+    ['laver un cahier, un stylo, un ordinateur, une lampe…', (v, t, s, o) => v.id === 'laver' && o && PAS_LAVABLE.includes(o.id)],
+    ['laver ou nettoyer : aliment, forêt, lac…', (v, t, s, o) => ['laver', 'nettoyer'].includes(v.id) && o && (o.classe === 'aliment' || ['foret', 'montagne', 'lac', 'riviere', 'champ', 'pre'].includes(o.id))],
+    ['attraper un gros animal (cheval, vache, loup, éléphant…)', (v, t, s, o) => v.id === 'attraper' && o && GROS.includes(o.id)],
+    ['attraper : sujet vache, mouton, cochon, âne, éléphant, cheval, tortue, poule', (v, t, s) => v.id === 'attraper' && ['vache', 'mouton', 'cochon', 'ane', 'elephant', 'cheval', 'tortue', 'poule', 'coq', 'canard', 'lapin', 'hamster', 'herisson', 'oiseau', 'ecureuil'].includes(s.id)],
+    ['manger une graine, du foin (graine/foin ne sont plus des aliments du lexique)', (v, t, s, o) => v.id === 'manger' && o && ['graine', 'foin'].includes(o.id)],
+    ['chanter : animal autre que oiseau ou coq', (v, t, s) => v.id === 'chanter' && s.classe === 'animal' && !['oiseau', 'coq'].includes(s.id)],
+    ['courir ou sauter : tortue ; sauter : éléphant', (v, t, s) => ['courir', 'sauter'].includes(v.id) && s.id === 'tortue' || v.id === 'sauter' && s.id === 'elephant'],
+    ['nager hors d\'un lieu d\'eau, et lieu d\'eau avec un verbe qui ne nage pas', (v, t, s, o, c) => c && c.kind === 'lieu' && (v.id === 'nager' ? !c.eau : c.eau && !['aller', 'regarder', 'jouer', 'etre'].includes(v.id) && v.eau !== 'ok')],
+    ['porter : arbre, plante, ou écrit non portable (mot, leçon, phrase…)', (v, t, s, o) => v.id === 'porter' && o && (o.classe === 'arbre' || o.classe === 'plante' || PAS_PORT.includes(o.id))],
+    ['ranger : écrit non rangeable (mot, leçon, phrase…)', (v, t, s, o) => v.id === 'ranger' && o && PAS_PORT.includes(o.id)],
+    ['lancer autre chose qu\'un jouet', (v, t, s, o) => v.id === 'lancer' && o && o.classe !== 'jouet'],
+    ['manger autre chose qu\'un aliment', (v, t, s, o) => v.id === 'manger' && o && o.classe !== 'aliment'],
+    ['tomber : herbe, buisson', (v, t, s) => v.id === 'tomber' && ['herbe', 'buisson'].includes(s.id)],
+    ['avoir/faire/préparer : écrit non possédable (phrase, mot, leçon…) ou plat avec « avoir »/« faire » absurde', (v, t, s, o) => ['avoir'].includes(v.id) && o && PAS_PORT.includes(o.id)],
+    ['dormir/entrer/arriver/aller/travailler/pousser/grandir avec « sous »/« derrière » inattendu', (v, t, s, o, c) => ['entrer', 'arriver', 'travailler', 'grandir', 'nager', 'chanter'].includes(v.id) && c && c.kind === 'lieu' && ['sous', 'derriere'].includes(c.prep)],
+    ['lieu dans la salle/école avec un animal de ferme (vache, cochon, âne, mouton, éléphant, cheval) pour entrer/arriver', (v, t, s, o, c) => ['entrer', 'arriver'].includes(v.id) && c && c.kind === 'lieu' && ['vache', 'cochon', 'ane', 'mouton', 'elephant', 'cheval'].includes(s.id) && ['salle', 'biblio', 'cantine', 'ecole', 'gymnase', 'chambre', 'salon'].includes(c.id)]
+  ];
+  let combos = 0; const hits = {}, noAdm = [], starLow = [];
+  for (const v of V) {
+    const ths = v.themes[0] === '*' ? TH : v.themes;
+    for (const t of ths) {
+      const ns = N.filter(n => n.themes.includes(t)), S = ns.filter(n => v.sujets.includes(n.classe) && !(v.sujetsNon || []).includes(n.id));
+      const O = v.transitif ? ns.filter(n => v.objets.includes(n.classe) && !(v.objetsNon || []).includes(n.id)) : [null];
+      const cs = CC.filter(c => c.themes.includes(t) && !(v.ccNon || []).includes(c.id) && (c.kind === 'temps' || (v.lieux.includes(c.prep) && (c.eau ? v.eau === 'seul' || v.eau === 'ok' : v.eau !== 'seul'))));
+      if (S.length < 3) noAdm.push(`${v.id}/${t}: ${S.length} sujets`);
+      if (v.transitif && O.length < 3) { if (v.themes[0] === '*') starLow.push(`${v.id}/${t}`); else noAdm.push(`${v.id}/${t}: ${O.length} objets`); }
+      if (v.cc === 'lieu' && cs.filter(c => c.kind === 'lieu').length < 2) noAdm.push(`${v.id}/${t}: lieux`);
+      if (v.eau === 'seul' && !cs.some(c => c.eau)) noAdm.push(`${v.id}/${t}: eau`);
+      for (const s of S) for (const o of O) for (const c of [null, ...cs]) {
+        combos++;
+        for (const [nom, f] of FORBID) if (f(v, t, s, o, c)) (hits[nom] = hits[nom] || []).push(`${s.id} ${v.id} ${o ? o.id : ''} ${c ? c.id : ''} [${t}]`);
+      }
+    }
+  }
+  check(`plausibilité : ${combos} combinaisons (sujet × verbe × objet × complément) énumérées ; aucune ne tombe dans la table indépendante des phrases absurdes (${FORBID.length} règles)`, Object.keys(hits).length === 0, Object.entries(hits).map(([k, a]) => k + ' → ' + a.slice(0, 3).join(' ; ')).join(' || '));
+  check('plausibilité : les verbes \'*\' transitifs (avoir, faire) ont ≥ 3 objets admissibles dans au moins 3 thèmes', ['avoir', 'faire'].every(id => TH.length - starLow.filter(x => x.startsWith(id + '/')).length >= 3), starLow.join(' '));
+  check('plausibilité : chaque verbe garde ≥ 3 sujets admissibles et, s\'il est transitif, ≥ 3 objets admissibles dans chacun de ses thèmes (≥ 2 lieux pour aller/arriver/entrer, un lieu d\'eau pour nager)', noAdm.length === 0, noAdm.join(' | '));
+  check('plausibilité : la table interdite détecte vraiment (contrôle : elle rejette « entre sur le canapé », « la lune brille le matin », « écrit un dessin », « lave le cahier », « le chat attrape l\'éléphant »)', (() => {
+    const hit = (vid, sid, oid, cid, t) => FORBID.some(([, f]) => f(V.find(v => v.id === vid), t, byId(sid), oid ? byId(oid) : null, cid ? ccById(cid) : null));
+    return hit('entrer', 'garcon', null, 'canape', 'maison') && hit('briller', 'lune', null, 'matin', 'nature') && hit('ecrire', 'fille', 'dessin', null, 'ecole') && hit('laver', 'fille', 'cahier', null, 'maison') && hit('attraper', 'chat', 'elephant', null, 'animaux') && !hit('entrer', 'garcon', null, 'salon', 'maison'); })());
+  const adjBadComb = [];
+  for (const a of A) for (const c of a.classes) if (a.ms === 'fort' && c === 'meteo') adjBadComb.push(a.ms + '+' + c);
+  check('adjectifs : « fort » ne qualifie pas la météo (« un orage fort ») ; « violent » ne qualifie que la météo', adjBadComb.length === 0 && A.find(a => a.ms === 'violent').classes.join() === 'meteo');
+}
+
 /* ---------- branchement ---------- */
 { const html = fs.readFileSync(dir + 'index.html', 'utf8'), sw = fs.readFileSync(dir + 'sw.js', 'utf8'), harness = fs.readFileSync(dir + 'tests/harness.js', 'utf8'), t3 = fs.readFileSync(dir + 'tests/t3.js', 'utf8');
   check('index.html : gramlex.js chargé après convscreen.js et avant app.js', html.indexOf('src="gramlex.js"') > html.indexOf('src="convscreen.js"') && html.indexOf('src="gramlex.js"') < html.indexOf('src="app.js"'));

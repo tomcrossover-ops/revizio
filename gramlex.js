@@ -5,6 +5,9 @@
    RÈGLES DU LEXIQUE
    - Niveau 6e, vocabulaire d'enfant. Un mot ambigu (homographe nom/verbe : « ferme », « porte », « couvent », « garde », « marche », « danse », « joue », « chante », « cours », « court », « lit »,
      « classe », « cuisine », « neige », « équipe »…) n'entre JAMAIS comme nom ; aucune forme de nom ou d'adjectif ne s'écrit comme une forme d'un verbe du lexique (le test le vérifie).
+   - DÉROGATIONS NOMMÉES (homographes d'un verbe courant HORS lexique, acceptés parce que les phrases n'emploient que les verbes du lexique et qu'un déterminant précède toujours le nom,
+     donc l'analyse reste univoque) : noms livre (livrer), table (tabler), chambre (chambrer), trousse (trousser) ; adjectifs calme (calmer), poli (polir), propre, fatigué (participe de fatiguer).
+     Toute autre entrée de ce genre est refusée par t93 (liste noire de verbes courants, noms + adjectifs + mots des compléments). « gomme » (gommer : « il gomme son dessin ») a été remplacé par « classeur ».
    - Pas d'adjectifs à forme de liaison (beau/bel, nouveau/nouvel, vieux/vieil) : aucune forme « bel », « nouvel », « vieil » n'existe ici.
    - Mots simples : lettres minuscules accentuées, traits d'union internes (grand-père, cerf-volant) ; compléments : apostrophe droite ' (à l'école).
 
@@ -12,7 +15,8 @@
    GRAM_THEMES  : ['ecole','maison','animaux','sport','nature'] (identifiants ; pas de libellé ici).
    GRAM_CLASSES : classes sémantiques des noms, vocabulaire fermé, utilisé par les sujets/objets des verbes et par les adjectifs :
                   humain, animal, aliment (se mange), chose (petit objet portatif), meuble, lieu (bâtiment, endroit), jouet (se lance, se ramasse), ecrit (se lit, s'écrit : livre, mot, leçon…),
-                  plante (arbre, fleur, herbe…), meteo (pluie, vent, orage, brouillard), astre (soleil, lune, étoile).
+                  image (se regarde, se dessine, se fait, ne se lit pas : dessin, photo, carte), plante (fleur, herbe, feuille, tulipe : se ramasse), arbre (arbre, buisson, sapin, chêne : fixe),
+                  meteo (pluie, vent, orage, brouillard), astre (soleil, lune, étoile).
    GRAM_TENSES  : ['present','imparfait','futur','pc'] (pc = passé composé : pas de table de formes, on l'assemble avec aux + pp).
    GRAM_NOUNS   : [{ id, sg, pl, genre:'m'|'f', classe, themes:[…], h? }]. id = singulier sans accent. `h` n'existe que pour les noms écrits avec h initial : 'muet' (homme, herbe, histoire,
                   horloge : élision l'homme) ou 'aspire' (hibou, hérisson, hamster, haricot : le hibou). Un nom élide devant lui s'il commence par une voyelle (GRAM_VOYELLE, accentuée ou œ)
@@ -23,14 +27,19 @@
                   Les 6 formes sont dans l'ordre je, tu, il/elle, nous, vous, ils/elles. Champs facultatifs : attr:true (être : attribut du sujet, pas de complément d'objet), cc:'lieu' (le verbe veut un
                   complément de lieu : aller, arriver, entrer), eau:'seul' (ne s'emploie qu'avec un lieu d'eau : nager) ou 'ok' (accepte aussi un lieu d'eau : aller). Sans `eau`, jamais de lieu d'eau.
                   themes:['*'] = être, avoir, aller, faire : sans thème, compté pour chaque thème.
-                  Plausibilité : le sujet est un nom dont la classe est dans `sujets`, le complément d'objet un nom dont la classe est dans `objets`, tiré de préférence dans le même thème.
+                  Plausibilité (OBLIGATOIRE pour gram.js) : le sujet est un nom de classe ∈ `sujets` ET dont l'id ∉ `sujetsNon` ; le complément d'objet un nom de classe ∈ `objets` ET d'id ∉ `objetsNon` ;
+                  tous deux tirés dans un thème du verbe (les verbes '*' : n'importe lequel, mais un seul thème par phrase). Champs de plausibilité de verbe :
+                    lieux:[prépositions] (toujours présent) : prépositions de GRAM_CC[].prep admises pour un complément de lieu avec ce verbe (dans, a, sur, sous, devant, derriere) ;
+                    sujetsNon / objetsNon:[id de noms] (facultatifs) : exclusions fines à l'intérieur d'une classe (« tortue » ne court pas, on ne « lave » pas un cahier) ;
+                    ccNon:[id de GRAM_CC] (facultatif) : compléments (de temps surtout) incompatibles avec le verbe (la lune ne brille pas « le matin »).
+                  Invariant conseillé : le nom d'un complément de lieu (ex. « sous l'arbre ») ne doit pas être celui du sujet ou de l'objet de la même phrase.
    GRAM_DET     : { def:{ms,fs,mp,fp}, indef:{ms,fs,mp,fp}, poss:{ je, tu, il, nous, vous, ils : {ms,fs,mp,fp} } } ; les formes de base (le, la, les, les ; un, une, des, des ; mon, ma, mes, mes…).
                   poss.il vaut pour il et elle, poss.ils pour ils et elles. Aucune élision ni contraction ici (l', au, aux, du, des : assembleur).
    GRAM_PRON    : [{ id, w, idx, genre:'m'|'f'|null }] : pronoms sujets ; idx = indice de la forme verbale (0 je, 1 tu, 2 il/elle, 3 nous, 4 vous, 5 ils/elles).
-   GRAM_CC      : [{ id, w, kind:'lieu'|'temps', themes:[…], tps?:[…], eau?:true }] : blocs prêts. Lieu : « dans la cour ». Temps : « le matin », avec tps = temps verbaux compatibles (GRAM_TENSES) ;
-                  les lieux d'eau portent eau:true (réservés aux verbes avec eau:'seul' ou 'ok'). */
+   GRAM_CC      : [{ id, w, kind:'lieu'|'temps', themes:[…], prep?, tps?:[…], eau?:true }] : blocs prêts. Lieu : « dans la cour », avec prep ∈ dans|a|sur|sous|devant|derriere (a = à, au, à l', à la ;
+                  à comparer à verbe.lieux) ; Temps : « le matin », avec tps = temps verbaux compatibles (GRAM_TENSES) ; les lieux d'eau portent eau:true (réservés aux verbes avec eau:'seul' ou 'ok'). */
 const GRAM_THEMES = Object.freeze(['ecole', 'maison', 'animaux', 'sport', 'nature']);
-const GRAM_CLASSES = Object.freeze(['humain', 'animal', 'aliment', 'chose', 'meuble', 'lieu', 'jouet', 'ecrit', 'plante', 'meteo', 'astre']);
+const GRAM_CLASSES = Object.freeze(['humain', 'animal', 'aliment', 'chose', 'meuble', 'lieu', 'jouet', 'ecrit', 'image', 'plante', 'arbre', 'meteo', 'astre']);
 const GRAM_TENSES = Object.freeze(['present', 'imparfait', 'futur', 'pc']);
 const GRAM_VOYELLE = /^[aeiouyàâäéèêëîïôöùûüœ]/i;
 /* [singulier, pluriel, genre, classe, thèmes (E école, M maison, A animaux, S sport, N nature), h] — simple empaquetage de données écrites en entier. */
@@ -59,35 +68,37 @@ const GRAM_NOUNS = (() => {
     ['berger', 'bergers', 'm', 'humain', 'AN'], ['bergère', 'bergères', 'f', 'humain', 'AN'],
     ['jardinier', 'jardiniers', 'm', 'humain', 'MN'],
     /* animaux */
-    ['chat', 'chats', 'm', 'animal', 'MA'], ['chien', 'chiens', 'm', 'animal', 'MAN'], ['cheval', 'chevaux', 'm', 'animal', 'ANS'],
+    ['chat', 'chats', 'm', 'animal', 'MA'], ['chien', 'chiens', 'm', 'animal', 'MAN'], ['cheval', 'chevaux', 'm', 'animal', 'AN'],
     ['lapin', 'lapins', 'm', 'animal', 'MAN'], ['mouton', 'moutons', 'm', 'animal', 'AN'], ['vache', 'vaches', 'f', 'animal', 'AN'],
     ['cochon', 'cochons', 'm', 'animal', 'A'], ['âne', 'ânes', 'm', 'animal', 'AN'], ['poule', 'poules', 'f', 'animal', 'A'], ['coq', 'coqs', 'm', 'animal', 'A'],
     ['canard', 'canards', 'm', 'animal', 'AN'], ['oiseau', 'oiseaux', 'm', 'animal', 'MAN'], ['hibou', 'hiboux', 'm', 'animal', 'AN', 'aspire'],
     ['hérisson', 'hérissons', 'm', 'animal', 'AN', 'aspire'], ['hamster', 'hamsters', 'm', 'animal', 'MA', 'aspire'], ['écureuil', 'écureuils', 'm', 'animal', 'AN'],
     ['renard', 'renards', 'm', 'animal', 'AN'], ['loup', 'loups', 'm', 'animal', 'AN'], ['éléphant', 'éléphants', 'm', 'animal', 'A'], ['tortue', 'tortues', 'f', 'animal', 'AN'],
     /* plantes, météo, astres */
-    ['arbre', 'arbres', 'm', 'plante', 'EMAN'], ['fleur', 'fleurs', 'f', 'plante', 'MAN'], ['herbe', 'herbes', 'f', 'plante', 'AN', 'muet'],
-    ['buisson', 'buissons', 'm', 'plante', 'MN'], ['feuille', 'feuilles', 'f', 'plante', 'MN'],
+    ['arbre', 'arbres', 'm', 'arbre', 'EMAN'], ['buisson', 'buissons', 'm', 'arbre', 'MN'], ['sapin', 'sapins', 'm', 'arbre', 'MN'], ['chêne', 'chênes', 'm', 'arbre', 'N'],
+    ['fleur', 'fleurs', 'f', 'plante', 'MAN'], ['herbe', 'herbes', 'f', 'plante', 'AN', 'muet'], ['feuille', 'feuilles', 'f', 'plante', 'MN'], ['tulipe', 'tulipes', 'f', 'plante', 'MN'],
     ['pluie', 'pluies', 'f', 'meteo', 'N'], ['orage', 'orages', 'm', 'meteo', 'N'], ['vent', 'vents', 'm', 'meteo', 'NS'], ['brouillard', 'brouillards', 'm', 'meteo', 'N'],
     ['soleil', 'soleils', 'm', 'astre', 'N'], ['lune', 'lunes', 'f', 'astre', 'N'], ['étoile', 'étoiles', 'f', 'astre', 'N'],
     /* aliments */
     ['pomme', 'pommes', 'f', 'aliment', 'MAE'], ['gâteau', 'gâteaux', 'm', 'aliment', 'ME'], ['pain', 'pains', 'm', 'aliment', 'MAE'], ['fromage', 'fromages', 'm', 'aliment', 'ME'],
     ['soupe', 'soupes', 'f', 'aliment', 'ME'], ['banane', 'bananes', 'f', 'aliment', 'MES'], ['orange', 'oranges', 'f', 'aliment', 'MES'], ['tarte', 'tartes', 'f', 'aliment', 'ME'],
     ['biscuit', 'biscuits', 'm', 'aliment', 'ME'], ['chocolat', 'chocolats', 'm', 'aliment', 'M'], ['haricot', 'haricots', 'm', 'aliment', 'M', 'aspire'],
-    ['salade', 'salades', 'f', 'aliment', 'MAE'], ['carotte', 'carottes', 'f', 'aliment', 'MA'], ['œuf', 'œufs', 'm', 'aliment', 'MA'], ['graine', 'graines', 'f', 'aliment', 'AN'],
+    ['salade', 'salades', 'f', 'aliment', 'MAE'], ['carotte', 'carottes', 'f', 'aliment', 'MA'], ['œuf', 'œufs', 'm', 'aliment', 'MA'],
     ['poire', 'poires', 'f', 'aliment', 'MAE'], ['raisin', 'raisins', 'm', 'aliment', 'MAN'],
     /* jouets */
     ['ballon', 'ballons', 'm', 'jouet', 'MSE'], ['balle', 'balles', 'f', 'jouet', 'AMSE'], ['cerceau', 'cerceaux', 'm', 'jouet', 'SE'], ['cerf-volant', 'cerfs-volants', 'm', 'jouet', 'MSN'],
     ['poupée', 'poupées', 'f', 'jouet', 'M'], ['train', 'trains', 'm', 'jouet', 'M'], ['voiture', 'voitures', 'f', 'jouet', 'M'],
     ['bateau', 'bateaux', 'm', 'jouet', 'MN'], ['peluche', 'peluches', 'f', 'jouet', 'M'], ['jouet', 'jouets', 'm', 'jouet', 'M'],
+    /* images (ce qu'on regarde, dessine ou fait, mais ne lit pas) */
+    ['dessin', 'dessins', 'm', 'image', 'EMASN'], ['photo', 'photos', 'f', 'image', 'EMASN'], ['carte', 'cartes', 'f', 'image', 'E'], ['image', 'images', 'f', 'image', 'EMASN'], ['peinture', 'peintures', 'f', 'image', 'E'],
     /* écrits */
     ['livre', 'livres', 'm', 'ecrit', 'EM'], ['lettre', 'lettres', 'f', 'ecrit', 'EM'], ['histoire', 'histoires', 'f', 'ecrit', 'EM', 'muet'], ['leçon', 'leçons', 'f', 'ecrit', 'E'],
     ['exercice', 'exercices', 'm', 'ecrit', 'E'], ['dictée', 'dictées', 'f', 'ecrit', 'E'], ['problème', 'problèmes', 'm', 'ecrit', 'E'], ['poème', 'poèmes', 'm', 'ecrit', 'E'],
-    ['phrase', 'phrases', 'f', 'ecrit', 'E'], ['mot', 'mots', 'm', 'ecrit', 'E'], ['dessin', 'dessins', 'm', 'ecrit', 'EM'], ['travail', 'travaux', 'm', 'ecrit', 'EM'],
+    ['phrase', 'phrases', 'f', 'ecrit', 'E'], ['mot', 'mots', 'm', 'ecrit', 'E'], ['travail', 'travaux', 'm', 'ecrit', 'EM'],
     ['journal', 'journaux', 'm', 'ecrit', 'M'], ['chanson', 'chansons', 'f', 'ecrit', 'EM'], ['texte', 'textes', 'm', 'ecrit', 'E'], ['dictionnaire', 'dictionnaires', 'm', 'ecrit', 'E'],
     /* choses */
     ['cahier', 'cahiers', 'm', 'chose', 'E'], ['cartable', 'cartables', 'm', 'chose', 'E'], ['trousse', 'trousses', 'f', 'chose', 'E'], ['crayon', 'crayons', 'm', 'chose', 'E'],
-    ['stylo', 'stylos', 'm', 'chose', 'E'], ['gomme', 'gommes', 'f', 'chose', 'E'], ['sac', 'sacs', 'm', 'chose', 'EMS'], ['ordinateur', 'ordinateurs', 'm', 'chose', 'EM'],
+    ['stylo', 'stylos', 'm', 'chose', 'E'], ['classeur', 'classeurs', 'm', 'chose', 'E'], ['sac', 'sacs', 'm', 'chose', 'EMS'], ['ordinateur', 'ordinateurs', 'm', 'chose', 'EM'],
     ['assiette', 'assiettes', 'f', 'chose', 'ME'], ['verre', 'verres', 'm', 'chose', 'ME'], ['bol', 'bols', 'm', 'chose', 'M'], ['lampe', 'lampes', 'f', 'chose', 'M'],
     ['vase', 'vases', 'm', 'chose', 'M'], ['coussin', 'coussins', 'm', 'chose', 'M'], ['couverture', 'couvertures', 'f', 'chose', 'M'], ['rideau', 'rideaux', 'm', 'chose', 'M'],
     ['casque', 'casques', 'm', 'chose', 'S'], ['maillot', 'maillots', 'm', 'chose', 'S'], ['raquette', 'raquettes', 'f', 'chose', 'S'], ['médaille', 'médailles', 'f', 'chose', 'S'],
@@ -127,7 +138,8 @@ const GRAM_ADJ = (() => {
     ['sportif', 'sportive', 'sportifs', 'sportives', 'apres', [H]],
     ['rapide', 'rapide', 'rapides', 'rapides', 'apres', [H, A]],
     ['lent', 'lente', 'lents', 'lentes', 'apres', [H, A]],
-    ['fort', 'forte', 'forts', 'fortes', 'apres', [H, A, 'meteo']],
+    ['fort', 'forte', 'forts', 'fortes', 'apres', [H, A]],
+    ['violent', 'violente', 'violents', 'violentes', 'apres', ['meteo']],
     ['bruyant', 'bruyante', 'bruyants', 'bruyantes', 'apres', [H, A, 'lieu']],
     ['doux', 'douce', 'doux', 'douces', 'apres', [A, 'meteo']],
     ['chaud', 'chaude', 'chauds', 'chaudes', 'apres', ['aliment', 'astre']],
@@ -136,20 +148,20 @@ const GRAM_ADJ = (() => {
     ['neuf', 'neuve', 'neufs', 'neuves', 'apres', ['chose', 'meuble', 'jouet']],
     ['léger', 'légère', 'légers', 'légères', 'apres', ['chose', 'jouet']],
     ['long', 'longue', 'longs', 'longues', 'apres', ['ecrit', 'meuble']],
-    ['rouge', 'rouge', 'rouges', 'rouges', 'apres', ['chose', 'jouet', 'aliment', 'meuble', 'plante']],
-    ['jaune', 'jaune', 'jaunes', 'jaunes', 'apres', ['chose', 'jouet', 'aliment', 'meuble', 'plante', 'astre']],
-    ['bleu', 'bleue', 'bleus', 'bleues', 'apres', ['chose', 'jouet', 'meuble', 'plante']],
-    ['vert', 'verte', 'verts', 'vertes', 'apres', ['chose', 'jouet', 'meuble', 'plante', 'aliment']],
+    ['rouge', 'rouge', 'rouges', 'rouges', 'apres', ['chose', 'jouet', 'aliment', 'meuble', 'plante', 'arbre']],
+    ['jaune', 'jaune', 'jaunes', 'jaunes', 'apres', ['chose', 'jouet', 'aliment', 'meuble', 'plante', 'arbre', 'astre']],
+    ['bleu', 'bleue', 'bleus', 'bleues', 'apres', ['chose', 'jouet', 'meuble', 'plante', 'arbre']],
+    ['vert', 'verte', 'verts', 'vertes', 'apres', ['chose', 'jouet', 'meuble', 'plante', 'arbre', 'aliment']],
     ['noir', 'noire', 'noirs', 'noires', 'apres', [A, 'chose', 'jouet', 'meuble']],
     ['blanc', 'blanche', 'blancs', 'blanches', 'apres', [A, 'chose', 'jouet', 'meuble', 'aliment']],
     ['gris', 'grise', 'gris', 'grises', 'apres', [A, 'chose', 'jouet', 'meuble']],
     /* avant le nom */
-    ['grand', 'grande', 'grands', 'grandes', 'avant', [H, A, 'plante', 'chose', 'meuble', 'lieu', 'jouet', 'aliment', 'ecrit', 'meteo']],
-    ['petit', 'petite', 'petits', 'petites', 'avant', [H, A, 'plante', 'chose', 'meuble', 'lieu', 'jouet', 'aliment', 'ecrit', 'meteo']],
-    ['joli', 'jolie', 'jolis', 'jolies', 'avant', [H, A, 'plante', 'chose', 'meuble', 'lieu', 'jouet', 'ecrit', 'astre']],
+    ['grand', 'grande', 'grands', 'grandes', 'avant', [H, A, 'plante', 'arbre', 'chose', 'meuble', 'lieu', 'jouet', 'aliment', 'ecrit', 'meteo', 'image']],
+    ['petit', 'petite', 'petits', 'petites', 'avant', [H, A, 'plante', 'arbre', 'chose', 'meuble', 'lieu', 'jouet', 'aliment', 'ecrit', 'meteo', 'image']],
+    ['joli', 'jolie', 'jolis', 'jolies', 'avant', [H, A, 'plante', 'arbre', 'chose', 'meuble', 'lieu', 'jouet', 'ecrit', 'astre', 'image']],
     ['bon', 'bonne', 'bons', 'bonnes', 'avant', [H, A, 'aliment', 'ecrit']],
-    ['gros', 'grosse', 'gros', 'grosses', 'avant', [A, 'plante', 'chose', 'meuble', 'jouet', 'aliment']],
-    ['jeune', 'jeune', 'jeunes', 'jeunes', 'avant', [H, A, 'plante']]
+    ['gros', 'grosse', 'gros', 'grosses', 'avant', [A, 'plante', 'arbre', 'chose', 'meuble', 'jouet', 'aliment']],
+    ['jeune', 'jeune', 'jeunes', 'jeunes', 'avant', [H, A, 'plante', 'arbre']]
   ];
   const deep = o => { Object.values(o).forEach(v => { if (v && typeof v === 'object') deep(v); }); return Object.freeze(o); };
   return deep(rows.map(([ms, fs, mp, fp, pos, classes]) => ({ id: ms, ms, fs, mp, fp, pos, classes })));
@@ -164,7 +176,8 @@ const GRAM_VERBS = (() => {
       present: ['suis', 'es', 'est', 'sommes', 'êtes', 'sont'],
       imparfait: ['étais', 'étais', 'était', 'étions', 'étiez', 'étaient'],
       futur: ['serai', 'seras', 'sera', 'serons', 'serez', 'seront'] },
-    sujets: ['humain', 'animal', 'aliment', 'chose', 'meuble', 'lieu', 'jouet', 'ecrit', 'plante', 'meteo', 'astre'], objets: null, transitif: false,
+    sujets: ['humain', 'animal', 'aliment', 'chose', 'meuble', 'lieu', 'jouet', 'ecrit', 'image', 'plante', 'arbre', 'meteo', 'astre'], objets: null, transitif: false,
+    lieux: ['dans', 'a', 'sur', 'sous', 'devant', 'derriere'],
     themes: ['*'], attr: true },
   { id: 'avoir', inf: 'avoir', groupe: 3, aux: 'avoir',
     pp: { ms: 'eu', fs: 'eue', mp: 'eus', fp: 'eues' },
@@ -172,7 +185,9 @@ const GRAM_VERBS = (() => {
       present: ['ai', 'as', 'a', 'avons', 'avez', 'ont'],
       imparfait: ['avais', 'avais', 'avait', 'avions', 'aviez', 'avaient'],
       futur: ['aurai', 'auras', 'aura', 'aurons', 'aurez', 'auront'] },
-    sujets: ['humain', 'animal'], objets: ['chose', 'jouet', 'ecrit', 'aliment', 'animal'], transitif: true,
+    sujets: ['humain'], objets: ['chose', 'jouet', 'ecrit', 'image', 'aliment', 'animal'], transitif: true,
+    lieux: ['dans', 'a', 'sur'],
+    objetsNon: ['histoire', 'lecon', 'exercice', 'dictee', 'probleme', 'poeme', 'phrase', 'mot', 'travail', 'chanson', 'texte'],
     themes: ['*'] },
   { id: 'aller', inf: 'aller', groupe: 3, aux: 'etre',
     pp: { ms: 'allé', fs: 'allée', mp: 'allés', fp: 'allées' },
@@ -181,6 +196,7 @@ const GRAM_VERBS = (() => {
       imparfait: ['allais', 'allais', 'allait', 'allions', 'alliez', 'allaient'],
       futur: ['irai', 'iras', 'ira', 'irons', 'irez', 'iront'] },
     sujets: ['humain', 'animal'], objets: null, transitif: false,
+    lieux: ['dans', 'a', 'sur', 'sous', 'devant', 'derriere'],
     themes: ['*'], cc: 'lieu', eau: 'ok' },
   { id: 'faire', inf: 'faire', groupe: 3, aux: 'avoir',
     pp: { ms: 'fait', fs: 'faite', mp: 'faits', fp: 'faites' },
@@ -188,7 +204,9 @@ const GRAM_VERBS = (() => {
       present: ['fais', 'fais', 'fait', 'faisons', 'faites', 'font'],
       imparfait: ['faisais', 'faisais', 'faisait', 'faisions', 'faisiez', 'faisaient'],
       futur: ['ferai', 'feras', 'fera', 'ferons', 'ferez', 'feront'] },
-    sujets: ['humain'], objets: ['ecrit', 'aliment'], transitif: true,
+    sujets: ['humain'], objets: ['ecrit', 'aliment', 'image'], transitif: true,
+    lieux: ['dans', 'a'],
+    objetsNon: ['livre', 'journal', 'dictionnaire', 'mot', 'banane', 'orange', 'pomme', 'poire', 'raisin', 'carotte', 'haricot', 'oeuf', 'chocolat'],
     themes: ['*'] },
   { id: 'manger', inf: 'manger', groupe: 1, aux: 'avoir',
     pp: { ms: 'mangé', fs: 'mangée', mp: 'mangés', fp: 'mangées' },
@@ -197,6 +215,7 @@ const GRAM_VERBS = (() => {
       imparfait: ['mangeais', 'mangeais', 'mangeait', 'mangions', 'mangiez', 'mangeaient'],
       futur: ['mangerai', 'mangeras', 'mangera', 'mangerons', 'mangerez', 'mangeront'] },
     sujets: ['humain', 'animal'], objets: ['aliment'], transitif: true,
+    lieux: ['dans', 'a', 'sur', 'sous'],
     themes: ['ecole', 'maison', 'animaux'] },
   { id: 'regarder', inf: 'regarder', groupe: 1, aux: 'avoir',
     pp: { ms: 'regardé', fs: 'regardée', mp: 'regardés', fp: 'regardées' },
@@ -204,7 +223,8 @@ const GRAM_VERBS = (() => {
       present: ['regarde', 'regardes', 'regarde', 'regardons', 'regardez', 'regardent'],
       imparfait: ['regardais', 'regardais', 'regardait', 'regardions', 'regardiez', 'regardaient'],
       futur: ['regarderai', 'regarderas', 'regardera', 'regarderons', 'regarderez', 'regarderont'] },
-    sujets: ['humain', 'animal'], objets: ['humain', 'animal', 'jouet', 'chose', 'meuble', 'plante', 'ecrit', 'astre'], transitif: true,
+    sujets: ['humain', 'animal'], objets: ['humain', 'animal', 'jouet', 'chose', 'meuble', 'plante', 'arbre', 'ecrit', 'image', 'astre'], transitif: true,
+    lieux: ['dans', 'a', 'sur', 'sous', 'devant', 'derriere'],
     themes: ['ecole', 'maison', 'animaux', 'sport', 'nature'] },
   { id: 'aimer', inf: 'aimer', groupe: 1, aux: 'avoir',
     pp: { ms: 'aimé', fs: 'aimée', mp: 'aimés', fp: 'aimées' },
@@ -212,7 +232,8 @@ const GRAM_VERBS = (() => {
       present: ['aime', 'aimes', 'aime', 'aimons', 'aimez', 'aiment'],
       imparfait: ['aimais', 'aimais', 'aimait', 'aimions', 'aimiez', 'aimaient'],
       futur: ['aimerai', 'aimeras', 'aimera', 'aimerons', 'aimerez', 'aimeront'] },
-    sujets: ['humain', 'animal'], objets: ['humain', 'animal', 'aliment', 'jouet', 'plante', 'chose', 'ecrit'], transitif: true,
+    sujets: ['humain', 'animal'], objets: ['humain', 'animal', 'aliment', 'jouet', 'plante', 'arbre', 'chose', 'ecrit', 'image'], transitif: true,
+    lieux: ['dans', 'a', 'sur'],
     themes: ['ecole', 'maison', 'animaux', 'sport', 'nature'] },
   { id: 'jouer', inf: 'jouer', groupe: 1, aux: 'avoir',
     pp: { ms: 'joué', fs: 'jouée', mp: 'joués', fp: 'jouées' },
@@ -221,6 +242,7 @@ const GRAM_VERBS = (() => {
       imparfait: ['jouais', 'jouais', 'jouait', 'jouions', 'jouiez', 'jouaient'],
       futur: ['jouerai', 'joueras', 'jouera', 'jouerons', 'jouerez', 'joueront'] },
     sujets: ['humain', 'animal'], objets: null, transitif: false,
+    lieux: ['dans', 'a', 'sur', 'sous', 'devant', 'derriere'],
     themes: ['ecole', 'maison', 'animaux', 'sport'] },
   { id: 'courir', inf: 'courir', groupe: 3, aux: 'avoir',
     pp: { ms: 'couru', fs: 'courue', mp: 'courus', fp: 'courues' },
@@ -229,6 +251,8 @@ const GRAM_VERBS = (() => {
       imparfait: ['courais', 'courais', 'courait', 'courions', 'couriez', 'couraient'],
       futur: ['courrai', 'courras', 'courra', 'courrons', 'courrez', 'courront'] },
     sujets: ['humain', 'animal'], objets: null, transitif: false,
+    lieux: ['dans', 'a', 'sur', 'devant', 'derriere'],
+    sujetsNon: ['tortue'],
     themes: ['ecole', 'animaux', 'sport', 'nature'] },
   { id: 'sauter', inf: 'sauter', groupe: 1, aux: 'avoir',
     pp: { ms: 'sauté', fs: 'sautée', mp: 'sautés', fp: 'sautées' },
@@ -237,6 +261,8 @@ const GRAM_VERBS = (() => {
       imparfait: ['sautais', 'sautais', 'sautait', 'sautions', 'sautiez', 'sautaient'],
       futur: ['sauterai', 'sauteras', 'sautera', 'sauterons', 'sauterez', 'sauteront'] },
     sujets: ['humain', 'animal'], objets: null, transitif: false,
+    lieux: ['dans', 'sur', 'devant', 'derriere'],
+    sujetsNon: ['tortue', 'elephant'],
     themes: ['ecole', 'animaux', 'sport'] },
   { id: 'nager', inf: 'nager', groupe: 1, aux: 'avoir',
     pp: { ms: 'nagé', fs: 'nagée', mp: 'nagés', fp: 'nagées' },
@@ -245,6 +271,7 @@ const GRAM_VERBS = (() => {
       imparfait: ['nageais', 'nageais', 'nageait', 'nagions', 'nagiez', 'nageaient'],
       futur: ['nagerai', 'nageras', 'nagera', 'nagerons', 'nagerez', 'nageront'] },
     sujets: ['humain'], objets: null, transitif: false,
+    lieux: ['dans'],
     themes: ['sport', 'nature'], eau: 'seul' },
   { id: 'lancer', inf: 'lancer', groupe: 1, aux: 'avoir',
     pp: { ms: 'lancé', fs: 'lancée', mp: 'lancés', fp: 'lancées' },
@@ -253,6 +280,7 @@ const GRAM_VERBS = (() => {
       imparfait: ['lançais', 'lançais', 'lançait', 'lancions', 'lanciez', 'lançaient'],
       futur: ['lancerai', 'lanceras', 'lancera', 'lancerons', 'lancerez', 'lanceront'] },
     sujets: ['humain'], objets: ['jouet'], transitif: true,
+    lieux: ['dans', 'a', 'sur', 'devant'],
     themes: ['ecole', 'maison', 'sport'] },
   { id: 'attraper', inf: 'attraper', groupe: 1, aux: 'avoir',
     pp: { ms: 'attrapé', fs: 'attrapée', mp: 'attrapés', fp: 'attrapées' },
@@ -261,6 +289,9 @@ const GRAM_VERBS = (() => {
       imparfait: ['attrapais', 'attrapais', 'attrapait', 'attrapions', 'attrapiez', 'attrapaient'],
       futur: ['attraperai', 'attraperas', 'attrapera', 'attraperons', 'attraperez', 'attraperont'] },
     sujets: ['humain', 'animal'], objets: ['jouet', 'animal'], transitif: true,
+    lieux: ['dans', 'a', 'sur', 'devant'],
+    sujetsNon: ['cheval', 'lapin', 'mouton', 'vache', 'cochon', 'ane', 'poule', 'coq', 'canard', 'oiseau', 'herisson', 'hamster', 'ecureuil', 'elephant', 'tortue'],
+    objetsNon: ['chat', 'chien', 'cheval', 'mouton', 'vache', 'cochon', 'ane', 'coq', 'hibou', 'herisson', 'hamster', 'renard', 'loup', 'elephant', 'tortue'],
     themes: ['maison', 'animaux', 'sport'] },
   { id: 'ecrire', inf: 'écrire', groupe: 3, aux: 'avoir',
     pp: { ms: 'écrit', fs: 'écrite', mp: 'écrits', fp: 'écrites' },
@@ -269,6 +300,8 @@ const GRAM_VERBS = (() => {
       imparfait: ['écrivais', 'écrivais', 'écrivait', 'écrivions', 'écriviez', 'écrivaient'],
       futur: ['écrirai', 'écriras', 'écrira', 'écrirons', 'écrirez', 'écriront'] },
     sujets: ['humain'], objets: ['ecrit'], transitif: true,
+    lieux: ['dans', 'a', 'sur'],
+    objetsNon: ['dictionnaire'],
     themes: ['ecole', 'maison'] },
   { id: 'lire', inf: 'lire', groupe: 3, aux: 'avoir',
     pp: { ms: 'lu', fs: 'lue', mp: 'lus', fp: 'lues' },
@@ -277,6 +310,7 @@ const GRAM_VERBS = (() => {
       imparfait: ['lisais', 'lisais', 'lisait', 'lisions', 'lisiez', 'lisaient'],
       futur: ['lirai', 'liras', 'lira', 'lirons', 'lirez', 'liront'] },
     sujets: ['humain'], objets: ['ecrit'], transitif: true,
+    lieux: ['dans', 'a', 'sur'],
     themes: ['ecole', 'maison'] },
   { id: 'dessiner', inf: 'dessiner', groupe: 1, aux: 'avoir',
     pp: { ms: 'dessiné', fs: 'dessinée', mp: 'dessinés', fp: 'dessinées' },
@@ -284,7 +318,8 @@ const GRAM_VERBS = (() => {
       present: ['dessine', 'dessines', 'dessine', 'dessinons', 'dessinez', 'dessinent'],
       imparfait: ['dessinais', 'dessinais', 'dessinait', 'dessinions', 'dessiniez', 'dessinaient'],
       futur: ['dessinerai', 'dessineras', 'dessinera', 'dessinerons', 'dessinerez', 'dessineront'] },
-    sujets: ['humain'], objets: ['animal', 'plante', 'jouet', 'astre'], transitif: true,
+    sujets: ['humain'], objets: ['animal', 'plante', 'arbre', 'jouet', 'astre'], transitif: true,
+    lieux: ['dans', 'a', 'sur', 'devant'],
     themes: ['ecole', 'maison', 'animaux', 'nature'] },
   { id: 'ramasser', inf: 'ramasser', groupe: 1, aux: 'avoir',
     pp: { ms: 'ramassé', fs: 'ramassée', mp: 'ramassés', fp: 'ramassées' },
@@ -293,6 +328,8 @@ const GRAM_VERBS = (() => {
       imparfait: ['ramassais', 'ramassais', 'ramassait', 'ramassions', 'ramassiez', 'ramassaient'],
       futur: ['ramasserai', 'ramasseras', 'ramassera', 'ramasserons', 'ramasserez', 'ramasseront'] },
     sujets: ['humain'], objets: ['chose', 'jouet', 'aliment', 'plante'], transitif: true,
+    lieux: ['dans', 'a', 'sur', 'devant'],
+    objetsNon: ['herbe', 'ordinateur', 'rideau', 'lampe', 'filet', 'gateau', 'pain', 'fromage', 'soupe', 'tarte', 'biscuit', 'chocolat', 'haricot', 'salade', 'oeuf', 'banane'],
     themes: ['ecole', 'maison', 'sport', 'nature'] },
   { id: 'porter', inf: 'porter', groupe: 1, aux: 'avoir',
     pp: { ms: 'porté', fs: 'portée', mp: 'portés', fp: 'portées' },
@@ -300,7 +337,9 @@ const GRAM_VERBS = (() => {
       present: ['porte', 'portes', 'porte', 'portons', 'portez', 'portent'],
       imparfait: ['portais', 'portais', 'portait', 'portions', 'portiez', 'portaient'],
       futur: ['porterai', 'porteras', 'portera', 'porterons', 'porterez', 'porteront'] },
-    sujets: ['humain'], objets: ['chose', 'jouet', 'ecrit'], transitif: true,
+    sujets: ['humain'], objets: ['chose', 'jouet', 'ecrit', 'image'], transitif: true,
+    lieux: ['dans', 'a', 'sur', 'devant'],
+    objetsNon: ['histoire', 'lecon', 'exercice', 'dictee', 'probleme', 'poeme', 'phrase', 'mot', 'travail', 'chanson', 'texte', 'rideau', 'lampe', 'filet', 'carte', 'peinture'],
     themes: ['ecole', 'maison', 'sport'] },
   { id: 'chercher', inf: 'chercher', groupe: 1, aux: 'avoir',
     pp: { ms: 'cherché', fs: 'cherchée', mp: 'cherchés', fp: 'cherchées' },
@@ -308,7 +347,8 @@ const GRAM_VERBS = (() => {
       present: ['cherche', 'cherches', 'cherche', 'cherchons', 'cherchez', 'cherchent'],
       imparfait: ['cherchais', 'cherchais', 'cherchait', 'cherchions', 'cherchiez', 'cherchaient'],
       futur: ['chercherai', 'chercheras', 'cherchera', 'chercherons', 'chercherez', 'chercheront'] },
-    sujets: ['humain', 'animal'], objets: ['chose', 'jouet', 'animal', 'aliment', 'ecrit'], transitif: true,
+    sujets: ['humain', 'animal'], objets: ['chose', 'jouet', 'animal', 'aliment', 'ecrit', 'image'], transitif: true,
+    lieux: ['dans', 'a', 'sur', 'devant', 'derriere'],
     themes: ['ecole', 'maison', 'animaux', 'sport', 'nature'] },
   { id: 'laver', inf: 'laver', groupe: 1, aux: 'avoir',
     pp: { ms: 'lavé', fs: 'lavée', mp: 'lavés', fp: 'lavées' },
@@ -316,7 +356,9 @@ const GRAM_VERBS = (() => {
       present: ['lave', 'laves', 'lave', 'lavons', 'lavez', 'lavent'],
       imparfait: ['lavais', 'lavais', 'lavait', 'lavions', 'laviez', 'lavaient'],
       futur: ['laverai', 'laveras', 'lavera', 'laverons', 'laverez', 'laveront'] },
-    sujets: ['humain'], objets: ['chose', 'meuble', 'animal', 'aliment'], transitif: true,
+    sujets: ['humain'], objets: ['chose', 'meuble', 'animal'], transitif: true,
+    lieux: ['dans', 'a'],
+    objetsNon: ['cahier', 'stylo', 'crayon', 'ordinateur', 'lampe', 'sifflet', 'medaille', 'filet', 'classeur', 'raquette', 'horloge', 'miroir', 'loup', 'renard', 'hibou', 'herisson', 'ecureuil', 'oiseau', 'poule', 'coq', 'canard', 'tortue'],
     themes: ['maison', 'animaux'] },
   { id: 'preparer', inf: 'préparer', groupe: 1, aux: 'avoir',
     pp: { ms: 'préparé', fs: 'préparée', mp: 'préparés', fp: 'préparées' },
@@ -325,6 +367,8 @@ const GRAM_VERBS = (() => {
       imparfait: ['préparais', 'préparais', 'préparait', 'préparions', 'prépariez', 'préparaient'],
       futur: ['préparerai', 'prépareras', 'préparera', 'préparerons', 'préparerez', 'prépareront'] },
     sujets: ['humain'], objets: ['aliment', 'ecrit'], transitif: true,
+    lieux: ['dans', 'a'],
+    objetsNon: ['livre', 'journal', 'dictionnaire', 'mot', 'phrase'],
     themes: ['ecole', 'maison'] },
   { id: 'ranger', inf: 'ranger', groupe: 1, aux: 'avoir',
     pp: { ms: 'rangé', fs: 'rangée', mp: 'rangés', fp: 'rangées' },
@@ -332,7 +376,9 @@ const GRAM_VERBS = (() => {
       present: ['range', 'ranges', 'range', 'rangeons', 'rangez', 'rangent'],
       imparfait: ['rangeais', 'rangeais', 'rangeait', 'rangions', 'rangiez', 'rangeaient'],
       futur: ['rangerai', 'rangeras', 'rangera', 'rangerons', 'rangerez', 'rangeront'] },
-    sujets: ['humain'], objets: ['chose', 'jouet', 'ecrit'], transitif: true,
+    sujets: ['humain'], objets: ['chose', 'jouet', 'ecrit', 'image'], transitif: true,
+    lieux: ['dans', 'a', 'sur'],
+    objetsNon: ['histoire', 'lecon', 'exercice', 'dictee', 'probleme', 'poeme', 'phrase', 'mot', 'travail', 'chanson', 'texte', 'carte', 'peinture'],
     themes: ['ecole', 'maison', 'sport'] },
   { id: 'nettoyer', inf: 'nettoyer', groupe: 1, aux: 'avoir',
     pp: { ms: 'nettoyé', fs: 'nettoyée', mp: 'nettoyés', fp: 'nettoyées' },
@@ -341,6 +387,8 @@ const GRAM_VERBS = (() => {
       imparfait: ['nettoyais', 'nettoyais', 'nettoyait', 'nettoyions', 'nettoyiez', 'nettoyaient'],
       futur: ['nettoierai', 'nettoieras', 'nettoiera', 'nettoierons', 'nettoierez', 'nettoieront'] },
     sujets: ['humain'], objets: ['meuble', 'chose', 'lieu'], transitif: true,
+    lieux: ['dans', 'a'],
+    objetsNon: ['cahier', 'stylo', 'crayon', 'ordinateur', 'lampe', 'sifflet', 'medaille', 'filet', 'classeur', 'raquette', 'horloge', 'miroir', 'foret', 'montagne', 'lac', 'riviere', 'champ', 'pre'],
     themes: ['ecole', 'maison'] },
   { id: 'dormir', inf: 'dormir', groupe: 3, aux: 'avoir',
     pp: { ms: 'dormi', fs: 'dormie', mp: 'dormis', fp: 'dormies' },
@@ -349,6 +397,7 @@ const GRAM_VERBS = (() => {
       imparfait: ['dormais', 'dormais', 'dormait', 'dormions', 'dormiez', 'dormaient'],
       futur: ['dormirai', 'dormiras', 'dormira', 'dormirons', 'dormirez', 'dormiront'] },
     sujets: ['humain', 'animal'], objets: null, transitif: false,
+    lieux: ['dans', 'a', 'sur', 'sous'],
     themes: ['maison', 'animaux', 'nature'] },
   { id: 'chanter', inf: 'chanter', groupe: 1, aux: 'avoir',
     pp: { ms: 'chanté', fs: 'chantée', mp: 'chantés', fp: 'chantées' },
@@ -356,7 +405,9 @@ const GRAM_VERBS = (() => {
       present: ['chante', 'chantes', 'chante', 'chantons', 'chantez', 'chantent'],
       imparfait: ['chantais', 'chantais', 'chantait', 'chantions', 'chantiez', 'chantaient'],
       futur: ['chanterai', 'chanteras', 'chantera', 'chanterons', 'chanterez', 'chanteront'] },
-    sujets: ['humain'], objets: null, transitif: false,
+    sujets: ['humain', 'animal'], objets: null, transitif: false,
+    lieux: ['dans', 'a', 'sur'],
+    sujetsNon: ['chat', 'chien', 'cheval', 'lapin', 'mouton', 'vache', 'cochon', 'ane', 'poule', 'canard', 'hibou', 'herisson', 'hamster', 'ecureuil', 'renard', 'loup', 'elephant', 'tortue'],
     themes: ['ecole', 'maison', 'nature'] },
   { id: 'finir', inf: 'finir', groupe: 2, aux: 'avoir',
     pp: { ms: 'fini', fs: 'finie', mp: 'finis', fp: 'finies' },
@@ -364,15 +415,17 @@ const GRAM_VERBS = (() => {
       present: ['finis', 'finis', 'finit', 'finissons', 'finissez', 'finissent'],
       imparfait: ['finissais', 'finissais', 'finissait', 'finissions', 'finissiez', 'finissaient'],
       futur: ['finirai', 'finiras', 'finira', 'finirons', 'finirez', 'finiront'] },
-    sujets: ['humain'], objets: ['ecrit', 'aliment'], transitif: true,
-    themes: ['ecole', 'maison', 'sport'] },
+    sujets: ['humain'], objets: ['ecrit', 'aliment', 'image'], transitif: true,
+    lieux: ['dans', 'a'],
+    themes: ['ecole', 'maison'] },
   { id: 'grandir', inf: 'grandir', groupe: 2, aux: 'avoir',
     pp: { ms: 'grandi', fs: 'grandie', mp: 'grandis', fp: 'grandies' },
     forms: {
       present: ['grandis', 'grandis', 'grandit', 'grandissons', 'grandissez', 'grandissent'],
       imparfait: ['grandissais', 'grandissais', 'grandissait', 'grandissions', 'grandissiez', 'grandissaient'],
       futur: ['grandirai', 'grandiras', 'grandira', 'grandirons', 'grandirez', 'grandiront'] },
-    sujets: ['humain', 'animal', 'plante'], objets: null, transitif: false,
+    sujets: ['humain', 'animal', 'plante', 'arbre'], objets: null, transitif: false,
+    lieux: ['dans', 'a'],
     themes: ['maison', 'animaux', 'nature'] },
   { id: 'choisir', inf: 'choisir', groupe: 2, aux: 'avoir',
     pp: { ms: 'choisi', fs: 'choisie', mp: 'choisis', fp: 'choisies' },
@@ -380,7 +433,9 @@ const GRAM_VERBS = (() => {
       present: ['choisis', 'choisis', 'choisit', 'choisissons', 'choisissez', 'choisissent'],
       imparfait: ['choisissais', 'choisissais', 'choisissait', 'choisissions', 'choisissiez', 'choisissaient'],
       futur: ['choisirai', 'choisiras', 'choisira', 'choisirons', 'choisirez', 'choisiront'] },
-    sujets: ['humain'], objets: ['chose', 'jouet', 'aliment', 'ecrit', 'animal'], transitif: true,
+    sujets: ['humain'], objets: ['chose', 'jouet', 'aliment', 'ecrit', 'image', 'animal'], transitif: true,
+    lieux: ['dans', 'a', 'sur', 'devant'],
+    objetsNon: ['loup', 'renard', 'hibou', 'herisson', 'ecureuil', 'elephant'],
     themes: ['ecole', 'maison', 'sport', 'animaux'] },
   { id: 'tomber', inf: 'tomber', groupe: 1, aux: 'etre',
     pp: { ms: 'tombé', fs: 'tombée', mp: 'tombés', fp: 'tombées' },
@@ -388,7 +443,9 @@ const GRAM_VERBS = (() => {
       present: ['tombe', 'tombes', 'tombe', 'tombons', 'tombez', 'tombent'],
       imparfait: ['tombais', 'tombais', 'tombait', 'tombions', 'tombiez', 'tombaient'],
       futur: ['tomberai', 'tomberas', 'tombera', 'tomberons', 'tomberez', 'tomberont'] },
-    sujets: ['meteo', 'plante', 'humain', 'animal', 'jouet', 'chose'], objets: null, transitif: false,
+    sujets: ['meteo', 'plante', 'arbre', 'humain', 'animal', 'jouet', 'chose'], objets: null, transitif: false,
+    lieux: ['dans', 'sur', 'devant', 'derriere', 'sous'],
+    sujetsNon: ['herbe', 'buisson'],
     themes: ['maison', 'sport', 'nature'] },
   { id: 'briller', inf: 'briller', groupe: 1, aux: 'avoir',
     pp: { ms: 'brillé', fs: 'brillée', mp: 'brillés', fp: 'brillées' },
@@ -397,6 +454,8 @@ const GRAM_VERBS = (() => {
       imparfait: ['brillais', 'brillais', 'brillait', 'brillions', 'brilliez', 'brillaient'],
       futur: ['brillerai', 'brilleras', 'brillera', 'brillerons', 'brillerez', 'brilleront'] },
     sujets: ['astre'], objets: null, transitif: false,
+    lieux: ['sur', 'dans'],
+    ccNon: ['matin', 'soir', 'midi', 'jours', 'recre', 'repas', 'mercredi', 'samedi', 'vacances', 'printemps', 'hiver', 'hier-soir', 'ce-matin', 'ce-soir'],
     themes: ['nature'] },
   { id: 'pousser', inf: 'pousser', groupe: 1, aux: 'avoir',
     pp: { ms: 'poussé', fs: 'poussée', mp: 'poussés', fp: 'poussées' },
@@ -404,8 +463,10 @@ const GRAM_VERBS = (() => {
       present: ['pousse', 'pousses', 'pousse', 'poussons', 'poussez', 'poussent'],
       imparfait: ['poussais', 'poussais', 'poussait', 'poussions', 'poussiez', 'poussaient'],
       futur: ['pousserai', 'pousseras', 'poussera', 'pousserons', 'pousserez', 'pousseront'] },
-    sujets: ['plante'], objets: null, transitif: false,
-    themes: ['nature', 'maison'] },
+    sujets: ['plante', 'arbre'], objets: null, transitif: false,
+    lieux: ['dans', 'sur'],
+    ccNon: ['matin', 'soir', 'midi', 'recre', 'repas', 'mercredi', 'samedi', 'hiver', 'hier-soir', 'ce-matin', 'ce-soir'],
+    themes: ['nature'] },
   { id: 'arriver', inf: 'arriver', groupe: 1, aux: 'etre',
     pp: { ms: 'arrivé', fs: 'arrivée', mp: 'arrivés', fp: 'arrivées' },
     forms: {
@@ -413,6 +474,7 @@ const GRAM_VERBS = (() => {
       imparfait: ['arrivais', 'arrivais', 'arrivait', 'arrivions', 'arriviez', 'arrivaient'],
       futur: ['arriverai', 'arriveras', 'arrivera', 'arriverons', 'arriverez', 'arriveront'] },
     sujets: ['humain', 'animal'], objets: null, transitif: false,
+    lieux: ['dans', 'a', 'sur', 'devant'],
     themes: ['ecole', 'maison', 'sport', 'nature'], cc: 'lieu' },
   { id: 'entrer', inf: 'entrer', groupe: 1, aux: 'etre',
     pp: { ms: 'entré', fs: 'entrée', mp: 'entrés', fp: 'entrées' },
@@ -421,6 +483,7 @@ const GRAM_VERBS = (() => {
       imparfait: ['entrais', 'entrais', 'entrait', 'entrions', 'entriez', 'entraient'],
       futur: ['entrerai', 'entreras', 'entrera', 'entrerons', 'entrerez', 'entreront'] },
     sujets: ['humain', 'animal'], objets: null, transitif: false,
+    lieux: ['dans', 'a'],
     themes: ['ecole', 'maison', 'sport'], cc: 'lieu' },
   { id: 'marcher', inf: 'marcher', groupe: 1, aux: 'avoir',
     pp: { ms: 'marché', fs: 'marchée', mp: 'marchés', fp: 'marchées' },
@@ -429,6 +492,7 @@ const GRAM_VERBS = (() => {
       imparfait: ['marchais', 'marchais', 'marchait', 'marchions', 'marchiez', 'marchaient'],
       futur: ['marcherai', 'marcheras', 'marchera', 'marcherons', 'marcherez', 'marcheront'] },
     sujets: ['humain', 'animal'], objets: null, transitif: false,
+    lieux: ['dans', 'a', 'sur', 'devant', 'derriere'],
     themes: ['ecole', 'animaux', 'sport', 'nature'] },
   { id: 'travailler', inf: 'travailler', groupe: 1, aux: 'avoir',
     pp: { ms: 'travaillé', fs: 'travaillée', mp: 'travaillés', fp: 'travaillées' },
@@ -437,6 +501,7 @@ const GRAM_VERBS = (() => {
       imparfait: ['travaillais', 'travaillais', 'travaillait', 'travaillions', 'travailliez', 'travaillaient'],
       futur: ['travaillerai', 'travailleras', 'travaillera', 'travaillerons', 'travaillerez', 'travailleront'] },
     sujets: ['humain'], objets: null, transitif: false,
+    lieux: ['dans', 'a'],
     themes: ['ecole', 'maison'] },
   { id: 'ecouter', inf: 'écouter', groupe: 1, aux: 'avoir',
     pp: { ms: 'écouté', fs: 'écoutée', mp: 'écoutés', fp: 'écoutées' },
@@ -445,6 +510,8 @@ const GRAM_VERBS = (() => {
       imparfait: ['écoutais', 'écoutais', 'écoutait', 'écoutions', 'écoutiez', 'écoutaient'],
       futur: ['écouterai', 'écouteras', 'écoutera', 'écouterons', 'écouterez', 'écouteront'] },
     sujets: ['humain', 'animal'], objets: ['humain', 'ecrit', 'animal'], transitif: true,
+    lieux: ['dans', 'a', 'sur'],
+    objetsNon: ['livre', 'lettre', 'exercice', 'probleme', 'phrase', 'mot', 'travail', 'journal', 'dictionnaire'],
     themes: ['ecole', 'maison', 'nature'] }
   ];
   const deep = o => { Object.values(o).forEach(v => { if (v && typeof v === 'object') deep(v); }); return Object.freeze(o); };
@@ -475,26 +542,29 @@ const GRAM_PRON = Object.freeze([
   Object.freeze({ id: 'elles', w: 'elles', idx: 5, genre: 'f' })
 ]);
 
-/* [id, bloc, genre de complément, thèmes (E M A S N), temps verbaux, eau] */
+/* [id, bloc, genre, préposition (lieux seulement), thèmes (E M A S N), temps verbaux (temps seulement), eau] */
 const GRAM_CC = (() => {
   const TH = { E: 'ecole', M: 'maison', A: 'animaux', S: 'sport', N: 'nature' }, ALL = ['present', 'imparfait', 'futur'];
   const rows = [
-    ['ecole', 'à l\'école', 'lieu', 'ES'], ['cour', 'dans la cour', 'lieu', 'ES'], ['biblio', 'dans la bibliothèque', 'lieu', 'E'], ['cantine', 'à la cantine', 'lieu', 'E'],
-    ['gymnase', 'au gymnase', 'lieu', 'ES'], ['salle', 'dans la salle', 'lieu', 'E'], ['tableau', 'devant le tableau', 'lieu', 'E'], ['escalier-e', 'dans l\'escalier', 'lieu', 'EM'],
-    ['jardin', 'dans le jardin', 'lieu', 'MAN'], ['chambre', 'dans la chambre', 'lieu', 'M'], ['salon', 'dans le salon', 'lieu', 'M'], ['garage', 'dans le garage', 'lieu', 'M'],
-    ['maison', 'à la maison', 'lieu', 'M'], ['canape', 'sur le canapé', 'lieu', 'M'], ['table', 'sous la table', 'lieu', 'M'], ['fenetre', 'devant la fenêtre', 'lieu', 'M'],
-    ['pre', 'dans le pré', 'lieu', 'AN'], ['champ', 'dans le champ', 'lieu', 'AN'], ['etable', 'dans l\'étable', 'lieu', 'A'], ['herbe', 'sur l\'herbe', 'lieu', 'AN'],
-    ['arbre', 'sous l\'arbre', 'lieu', 'AN'], ['buisson', 'derrière le buisson', 'lieu', 'AN'],
-    ['terrain', 'sur le terrain', 'lieu', 'S'], ['stade', 'au stade', 'lieu', 'S'], ['vestiaire', 'dans le vestiaire', 'lieu', 'S'], ['filet', 'devant le filet', 'lieu', 'S'],
-    ['foret', 'dans la forêt', 'lieu', 'AN'], ['montagne', 'sur la montagne', 'lieu', 'N'], ['bord', 'au bord du chemin', 'lieu', 'N'],
-    ['piscine', 'dans la piscine', 'lieu', 'S', , true], ['riviere', 'dans la rivière', 'lieu', 'N', , true], ['lac', 'dans le lac', 'lieu', 'N', , true],
-    ['matin', 'le matin', 'temps', 'EMASN', ALL], ['soir', 'le soir', 'temps', 'MASN', ALL], ['midi', 'à midi', 'temps', 'EMASN', ALL], ['jours', 'tous les jours', 'temps', 'EMASN', ALL],
-    ['recre', 'pendant la récréation', 'temps', 'ES', ALL], ['repas', 'avant le repas', 'temps', 'EM', ALL], ['mercredi', 'le mercredi', 'temps', 'MASN', ALL], ['samedi', 'le samedi', 'temps', 'MASN', ALL],
-    ['vacances', 'pendant les vacances', 'temps', 'MASN', ALL], ['printemps', 'au printemps', 'temps', 'MASN', ALL], ['hiver', 'en hiver', 'temps', 'MASN', ALL],
-    ['hier', 'hier', 'temps', 'EMASN', ['imparfait', 'pc']], ['hier-soir', 'hier soir', 'temps', 'MASN', ['imparfait', 'pc']],
-    ['aujourdhui', 'aujourd\'hui', 'temps', 'EMASN', ['present', 'pc']], ['ce-matin', 'ce matin', 'temps', 'EMASN', ['present', 'pc']], ['maintenant', 'maintenant', 'temps', 'EMASN', ['present']],
-    ['demain', 'demain', 'temps', 'EMASN', ['futur']], ['bientot', 'bientôt', 'temps', 'EMASN', ['futur']], ['ce-soir', 'ce soir', 'temps', 'MASN', ['present', 'futur']]
+    ['ecole', 'à l\'école', 'lieu', 'a', 'ES'], ['cour', 'dans la cour', 'lieu', 'dans', 'ES'], ['biblio', 'dans la bibliothèque', 'lieu', 'dans', 'E'], ['cantine', 'à la cantine', 'lieu', 'a', 'E'],
+    ['gymnase', 'au gymnase', 'lieu', 'a', 'ES'], ['salle', 'dans la salle', 'lieu', 'dans', 'E'], ['tableau', 'devant le tableau', 'lieu', 'devant', 'E'], ['escalier-e', 'dans l\'escalier', 'lieu', 'dans', 'EM'],
+    ['jardin', 'dans le jardin', 'lieu', 'dans', 'MAN'], ['chambre', 'dans la chambre', 'lieu', 'dans', 'M'], ['salon', 'dans le salon', 'lieu', 'dans', 'M'], ['garage', 'dans le garage', 'lieu', 'dans', 'M'],
+    ['maison', 'à la maison', 'lieu', 'a', 'M'], ['canape', 'sur le canapé', 'lieu', 'sur', 'M'], ['table', 'sous la table', 'lieu', 'sous', 'M'], ['fenetre', 'devant la fenêtre', 'lieu', 'devant', 'M'],
+    ['pre', 'dans le pré', 'lieu', 'dans', 'AN'], ['champ', 'dans le champ', 'lieu', 'dans', 'AN'], ['etable', 'dans l\'étable', 'lieu', 'dans', 'A'], ['herbe', 'sur l\'herbe', 'lieu', 'sur', 'AN'],
+    ['arbre', 'sous l\'arbre', 'lieu', 'sous', 'AN'], ['buisson', 'derrière le buisson', 'lieu', 'derriere', 'AN'],
+    ['terrain', 'sur le terrain', 'lieu', 'sur', 'S'], ['stade', 'au stade', 'lieu', 'a', 'S'], ['vestiaire', 'dans le vestiaire', 'lieu', 'dans', 'S'], ['filet', 'devant le filet', 'lieu', 'devant', 'S'],
+    ['foret', 'dans la forêt', 'lieu', 'dans', 'AN'], ['montagne', 'sur la montagne', 'lieu', 'sur', 'N'], ['bord', 'au bord du chemin', 'lieu', 'a', 'N'],
+    ['piscine', 'dans la piscine', 'lieu', 'dans', 'S', null, true], ['riviere', 'dans la rivière', 'lieu', 'dans', 'N', null, true], ['lac', 'dans le lac', 'lieu', 'dans', 'N', null, true],
+    ['matin', 'le matin', 'temps', null, 'EMASN', ALL], ['soir', 'le soir', 'temps', null, 'MASN', ALL], ['midi', 'à midi', 'temps', null, 'EMASN', ALL], ['jours', 'tous les jours', 'temps', null, 'EMASN', ALL],
+    ['recre', 'pendant la récréation', 'temps', null, 'ES', ALL], ['repas', 'avant le repas', 'temps', null, 'EM', ALL], ['mercredi', 'le mercredi', 'temps', null, 'MASN', ALL], ['samedi', 'le samedi', 'temps', null, 'MASN', ALL],
+    ['vacances', 'pendant les vacances', 'temps', null, 'MASN', ALL], ['printemps', 'au printemps', 'temps', null, 'MASN', ALL], ['hiver', 'en hiver', 'temps', null, 'MASN', ALL],
+    ['hier', 'hier', 'temps', null, 'EMASN', ['imparfait', 'pc']], ['hier-soir', 'hier soir', 'temps', null, 'MASN', ['imparfait', 'pc']],
+    ['aujourdhui', 'aujourd\'hui', 'temps', null, 'EMASN', ['present', 'pc']], ['ce-matin', 'ce matin', 'temps', null, 'EMASN', ['present', 'pc']], ['maintenant', 'maintenant', 'temps', null, 'EMASN', ['present']],
+    ['demain', 'demain', 'temps', null, 'EMASN', ['futur']], ['bientot', 'bientôt', 'temps', null, 'EMASN', ['futur']], ['ce-soir', 'ce soir', 'temps', null, 'MASN', ['present', 'futur']]
   ];
   const deep = o => { Object.values(o).forEach(v => { if (v && typeof v === 'object') deep(v); }); return Object.freeze(o); };
-  return deep(rows.map(([id, w, kind, th, tps, eau]) => { const c = { id, w, kind, themes: [...th].map(x => TH[x]) }; if (kind === 'temps') c.tps = [...tps]; if (eau) c.eau = true; return c; }));
+  return deep(rows.map(([id, w, kind, prep, th, tps, eau]) => {
+    const c = { id, w, kind, themes: [...th].map(x => TH[x]) };
+    if (kind === 'lieu') c.prep = prep; else c.tps = [...tps];
+    if (eau) c.eau = true; return c; }));
 })();
