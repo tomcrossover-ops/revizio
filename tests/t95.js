@@ -7,7 +7,7 @@ const fs = require('fs'), path = require('path'), vm = require('vm');
 const dir = path.join(__dirname, '..') + '/';
 const J = x => JSON.stringify(x);
 const SRC = fs.readFileSync(dir + 'gram.js', 'utf8'), LEX = fs.readFileSync(dir + 'gramlex.js', 'utf8');
-const EXPORT = '\n;({ genGram, gramGenerate, createGramRun, gramDiagnose, gramMsg, GRAM_VRULES, GRAM_SRULES })';
+const EXPORT = '\n;({ GRAM_VERBS, genGram, gramGenerate, createGramRun, gramDiagnose, gramMsg, GRAM_VRULES, GRAM_SRULES })';
 const load = src => vm.runInNewContext(LEX + '\n' + src + EXPORT, { onQuizAnswered() {}, markActivity() {}, save() {}, normTrial() {}, trialStep() {}, db: {} });
 const lcg = seed => { let s = seed >>> 0; return () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; }; };
 const G = load(SRC);
@@ -64,7 +64,7 @@ const diag = (s, sel) => G.gramDiagnose(s, sel);
   const AI = fx('Souvent|adv|- le|det|s petit|adj|s chien|nom|s dort|verbe|v', 'subj');
   check('adverbe en tête : le 1ᵉʳ mot n\'est pas le sujet (tool) ; sujet = 1..3 juste', diag(AI, [0]).code === 'subj-tool-word' && diag(AI, [1, 2, 3]).ok === true && diag(AI, [0, 1, 2, 3]).code === 'subj-tool-word');
   const INV = fx('Dans|prep|c la|det|c cour|nom|c jouent|verbe|v les|det|s petits|adj|s chiens|nom|s de|prep|s mon|det|s voisin|nom|s', 'subj');
-  check('sujet inversé avec « de » : le complément du nom est dans le sujet', diag(INV, [4, 5, 6, 7, 8, 9]).ok === true && diag(INV, [9, 8, 7, 6, 5, 4]).ok === true && diag(INV, [4, 5, 6]).code === 'subj-missing-cn' && diag(INV, [4, 5, 6, 7, 8]).code === 'subj-missing-cn' && diag(INV, [6]).code === 'subj-is-noun-only' && diag(INV, [9]).code === 'subj-missing-head' && diag(INV, [4, 5]).code === 'subj-missing-head' && diag(INV, [0, 1, 2]).code === 'subj-is-cplt' && diag(INV, [3]).code === 'subj-is-verb' && diag(INV, [3, 4, 5, 6, 7, 8, 9]).code === 'subj-includes-verb-cplt');
+  check('sujet inversé avec « de » : le complément du nom est dans le sujet', diag(INV, [4, 5, 6, 7, 8, 9]).ok === true && diag(INV, [9, 8, 7, 6, 5, 4]).ok === true && diag(INV, [4, 5, 6]).code === 'subj-missing-cn' && diag(INV, [4, 5, 6, 7, 8]).code === 'subj-missing-cn' && diag(INV, [6]).code === 'subj-is-noun-only' && diag(INV, [9]).code === 'subj-only-cn' && diag(INV, [7, 8, 9]).code === 'subj-only-cn' && diag(INV, [4, 5]).code === 'subj-missing-head' && diag(INV, [0, 1, 2]).code === 'subj-is-cplt' && diag(INV, [3]).code === 'subj-is-verb' && diag(INV, [3, 4, 5, 6, 7, 8, 9]).code === 'subj-includes-verb-cplt');
   const CO = fx('Le|det|s chat|nom|s et|conj|s la|det|s poule|nom|s dorment|verbe|v', 'subj');
   check('sujets coordonnés : tous les noms et « et » ; un seul groupe = subj-partial-coord', diag(CO, [0, 1, 2, 3, 4]).ok === true && diag(CO, [0, 1]).code === 'subj-partial-coord' && diag(CO, [3, 4]).code === 'subj-partial-coord' && diag(CO, [1, 4]).code === 'subj-partial-coord' && diag(CO, [0, 1, 3, 4]).code === 'subj-partial-coord' && diag(CO, [2]).code === 'subj-missing-head' && diag(CO, [0, 2, 3]).code === 'subj-missing-head' && diag(CO, [1]).code === 'subj-partial-coord' && diag(CO, [0, 1, 2, 3, 4, 5]).code === 'subj-includes-verb-cplt');
   const PRN = fx('Il|pron|s ne|adv|- dort|verbe|v pas|adv|-', 'subj');
@@ -100,16 +100,17 @@ const diag = (s, sel) => G.gramDiagnose(s, sel);
         note('subj-is-noun-only', want(s, [h]).code, ctx);
         const noH = SU.filter(i => !heads.includes(i)); if (noH.length) note('subj-missing-head', want(s, [noH[0]]).code, ctx); else if (SU.length > 1) note('subj-missing-head', 'x', ctx);
         if (hasCn) { const cnAt = SU.findIndex(i => nat(i) === 'prep' || nat(i) === 'prep+det'); note('subj-missing-cn', want(s, SU.slice(0, cnAt)).code, ctx); note('subj-missing-cn', want(s, SU.slice(0, -1)).code, ctx); }
-        else if (SU.length > 2) note('subj-other', want(s, SU.slice(1)).code, ctx);
+        else if (SU.length > 2) note('subj-incomplete', want(s, SU.slice(1)).code, ctx);
+        if (hasCn) { const cnAt = SU.findIndex(i => nat(i) === 'prep' || nat(i) === 'prep+det'); note('subj-only-cn', want(s, SU.slice(cnAt)).code, ctx); }
       }
     }
   }
-  const needed = ['ok', 'verb-tool-word', 'verb-aux-only', 'verb-pp-only', 'verb-is-subj', 'verb-is-noun', 'verb-other', 'subj-tool-word', 'subj-includes-verb-cplt', 'subj-is-verb', 'subj-is-cplt', 'subj-other', 'subj-partial-coord', 'subj-missing-head', 'subj-is-noun-only', 'subj-missing-cn'];
+  const needed = ['ok', 'verb-tool-word', 'verb-aux-only', 'verb-pp-only', 'verb-is-subj', 'verb-is-noun', 'verb-other', 'subj-tool-word', 'subj-includes-verb-cplt', 'subj-is-verb', 'subj-is-cplt', 'subj-other', 'subj-partial-coord', 'subj-missing-head', 'subj-is-noun-only', 'subj-missing-cn', 'subj-incomplete', 'subj-only-cn'];
   check('classification : ' + N + ' phrases, toutes les mauvaises sélections fabriquées donnent le code attendu', bad.length === 0, bad.slice(0, 5).join(' | '));
   check('classification : chaque code est couvert par au moins 10 cas', needed.every(c => (seen[c] || 0) >= 10), J(Object.fromEntries(needed.map(c => [c, seen[c] || 0]))));
   /* sujet sans noyau à plus d'un mot (déterminant + adjectif sans nom) : subj-missing-head, jamais subj-is-noun-only */
   const s = fx('Le|det|s petit|adj|s chat|nom|s dort|verbe|v', 'subj');
-  check('« Le petit » = subj-missing-head, « chat » = subj-is-noun-only, « Le chat » = subj-other', diag(s, [0, 1]).code === 'subj-missing-head' && diag(s, [2]).code === 'subj-is-noun-only' && diag(s, [0, 2]).code === 'subj-other' && diag(s, [1, 2]).code === 'subj-other');
+  check('« Le petit » = subj-missing-head, « chat » = subj-is-noun-only, « Le chat » = subj-incomplete', diag(s, [0, 1]).code === 'subj-missing-head' && diag(s, [2]).code === 'subj-is-noun-only' && diag(s, [0, 2]).code === 'subj-incomplete' && diag(s, [1, 2]).code === 'subj-incomplete');
   /* chaque code a un message avec une question (verbes : « mot qui change » ou « Qui est-ce qui … ? » après erreur) et tous les messages sont du français non vide */
   const codes = [...G.GRAM_VRULES, ...G.GRAM_SRULES].map(r => r[0]);
   const ms = codes.map(c => G.gramMsg(fx('Le|det|s chat|nom|s dort|verbe|v', 'subj'), c, [1]));
@@ -126,7 +127,7 @@ const diag = (s, sel) => G.gramDiagnose(s, sel);
   for (let k = 0; k < 400; k++) {
     const rng = lcg(1000 + k), a = G.genGram('ana', 3, rng), b = G.genGram('ana', 3, rng); tot++;
     const ra = G.createGramRun(a), L = J(ra.layout);
-    if (/"(nature|grp|group|groups|subj|verb|cplts|key|gab|tense|expected|role|reveal|explain)":/.test(L)) leakKeys++;
+    if (/"(nature|grp|group|groups|subj|verb|cplts|key|gab|tense|expected|role|qv|reveal|explain)":/.test(L)) leakKeys++;
     if (a.tokens.length === b.tokens.length && a.target === b.target) { const rb = G.createGramRun(b); J(ra.active()) === J(rb.active()) && J(ra.state()) === J(rb.state()) && J(ra.layout.tokens.map(t => t.id)) === J(rb.layout.tokens.map(t => t.id)) && ra.layout.target === rb.layout.target ? same++ : diff++; }
     if (forbid.test(J(ra.active())) && !/sujet|verbe/.test(ra.active().question)) leakKeys++;
     if (Object.keys(ra).sort().join() !== 'active,done,layout,result,state,toggle,validate') leakKeys++;
@@ -140,6 +141,68 @@ const diag = (s, sel) => G.gramDiagnose(s, sel);
   check('la question propre à la phrase apparaît seulement après une erreur', !sv.active().question.includes('dort') && !sv.active().question.includes('chat') && !J(sv.layout).includes('"nature"'));
 }
 
+/* ---------- textes et politique des messages (contrôles par code) ---------- */
+const fxq = (spec, target, qv) => { const x = fx(spec, target); if (qv) x.qv = qv; return x; };
+const msgSuite = g => {
+  let f = 0; const ck = c => { if (!c) f++; };
+  const R = (s, ids) => { const r = g.createGramRun(s); ids.forEach(i => r.toggle(i)); return r; };
+  const F = fxq('Le|det|s chat|nom|s dort|verbe|v dans|prep|c le|det|c jardin|nom|c', 'verb', 'dort');
+  let r = R(F, [1]), v = r.validate();
+  ck(v.status === 'wrong' && v.code === 'verb-is-subj' && !('reveal' in v) && !('explain' in v) && Object.keys(v).sort().join() === 'code,msg,status');
+  v = r.validate(); ck(v.status === 'revealed' && J(v.reveal) === '[2]' && typeof v.explain === 'string' && v.explain.includes('Le verbe est « dort »') && v.explain.length > 40);
+  r = R(F, [4, 5]); v = r.validate(); ck(v.code === 'verb-is-noun' && v.msg.includes('« jardin »') && !v.msg.includes('« le') && /est un nom/.test(v.msg));
+  r = R(F, [1, 5]); v = r.validate(); ck(v.code === 'verb-is-subj' || v.code === 'verb-is-noun' || v.code === 'verb-other'); ck(g.gramDiagnose(F, [4, 5]).code === 'verb-is-noun' && g.gramDiagnose(F, [3, 5]).code === 'verb-is-noun');
+  let m = g.gramMsg(PC, 'verb-aux-only', [3]); ck(/auxiliaire/.test(m) && /participe/.test(m) && /deux mots/.test(m) && m.includes('« a »'));
+  m = g.gramMsg(PC, 'verb-pp-only', [6]); ck(/participe passé/.test(m) && /avoir ou être/.test(m) && m.includes('« dormi »'));
+  m = g.gramMsg(PC, 'verb-tool-word', [3, 4]); ck(m.startsWith('« pas » accompagne le verbe') && !m.includes('« a »') && /ne … pas/.test(m) && /adverbes/.test(m) && /encadrent ou accompagnent/.test(m));
+  m = g.gramMsg(PC, 'verb-tool-word', [2, 4]); ck(m.startsWith('« n’ », « pas » accompagnent') || m.startsWith('« n’ », « pas » accompagnent le verbe'));
+  const S1 = fxq('Le|det|s chat|nom|s ne|adv|- dort|verbe|v pas|adv|-', 'subj', 'dort');
+  m = g.gramMsg(S1, 'subj-is-verb', [3]); ck(/« dort » est le verbe/.test(m) && /n’est pas le sujet/.test(m) && m.includes('Qui est-ce qui dort ?'));
+  m = g.gramMsg(S1, 'subj-tool-word', [0, 2]); ck(m.startsWith('« ne » ne fait pas partie du sujet') && !m.includes('« Le') && /encadrent ou accompagnent le verbe/.test(m) && m.includes('Qui est-ce qui dort ?'));
+  m = g.gramMsg(S1, 'subj-incomplete', [1]); ck(m.includes('« chat » fait partie du sujet') && /Il manque des mots/.test(m) && /tout le groupe qui fait l’action/.test(m) && !/n’est pas le sujet/.test(m));
+  m = g.gramMsg(S1, 'subj-other', [3]); ck(/n’est pas le sujet/.test(m));
+  m = g.gramMsg(S1, 'subj-includes-verb-cplt', [0, 3]); ck(/pas dans le sujet/.test(m) && m.includes('Qui est-ce qui dort ?'));
+  m = g.gramMsg(S1, 'subj-missing-head', [0]); ck(/Il manque le nom/.test(m)); m = g.gramMsg(S1, 'subj-is-noun-only', [1]); ck(/Le nom tout seul ne suffit pas/.test(m));
+  r = R(S1, [3]); r.validate(); v = r.validate(); ck(v.explain.startsWith('Qui est-ce qui dort ? C’est « Le chat »') && !v.explain.includes('Le verbe est') && !/après le verbe/.test(v.explain) && !/complément du nom/.test(v.explain) && !/coordonnés/.test(v.explain));
+  const CN = fxq('Dans|prep|c la|det|c cour|nom|c jouent|verbe|v les|det|s chiens|nom|s de|prep|s mon|det|s voisin|nom|s', 'subj', 'joue');
+  r = R(CN, [3]); r.validate(); v = r.validate(); ck(v.explain.includes('Qui est-ce qui joue ?') && /après le verbe/.test(v.explain) && v.explain.includes('« de mon voisin »') && J(v.reveal) === '[4,5,6,7,8]');
+  const CO = fxq('Le|det|s chat|nom|s et|conj|s la|det|s poule|nom|s dorment|verbe|v', 'subj', 'dort');
+  r = R(CO, [5]); r.validate(); v = r.validate(); ck(/coordonnés/.test(v.explain) && !/après le verbe/.test(v.explain));
+  m = g.gramMsg(CN, 'subj-only-cn', [6, 7]); ck(/complément du nom/.test(m) && m.includes('Qui est-ce qui joue ?'));
+  /* le run copie la phrase : modifier l'original ensuite ne change rien */
+  const M = fxq('Le|det|s chat|nom|s dort|verbe|v', 'subj', 'dort'); r = g.createGramRun(M); M.groups.subj = [2]; M.tokens[0].w = 'XX'; r.toggle(0); r.toggle(1);
+  ck(r.validate().status === 'ok' && r.layout.tokens[0].w === 'Le');
+  return f;
+};
+check('textes : contrôles par code (réel)', msgSuite(G) === 0, String(msgSuite(G)));
+
+/* ---------- (h) « Qui est-ce qui … ? » toujours grammatical (3ᵉ personne du singulier du même temps), contrôlé contre le lexique ---------- */
+{
+  const V = G.GRAM_VERBS, tok = (s, i) => s.tokens[i].w.toLowerCase(), be = V.find(v => v.id === 'etre'), av = V.find(v => v.id === 'avoir');
+  const allowed = s => {
+    const out = new Set(), w0 = tok(s, s.groups.verb[0]);
+    if (s.groups.verb.length === 2) { const pp = tok(s, s.groups.verb[1]); for (const v of V) if (Object.values(v.pp).includes(pp)) { const a = v.aux === 'etre' ? be : av; if (a.forms.present.includes(w0)) out.add(a.forms.present[2] + ' ' + v.pp.ms); } }
+    else for (const v of V) for (const t of ['present', 'imparfait', 'futur']) if (v.forms[t].includes(w0)) out.add(v.forms[t][2]);
+    return out;
+  };
+  const rng = lcg(7), bad = [], gabs = [[1, ['sv', 'svo', 'svcc', 'ccsv']], [2, ['sv', 'svo', 'svcc', 'ccsv']], [3, ['long', 'coord', 'sep', 'pc', 'inv']]];
+  let n = 0, nonSg = 0, seenQ = 0;
+  for (const [p, gs] of gabs) for (const gab of gs) for (let k = 0; k < 200; k++) {
+    const s = G.gramGenerate(p, gab, p === 1 ? 'verb' : 'subj', rng); n++; if (s.target !== 'subj') continue;
+    const ok = allowed(s), fin = tok(s, s.groups.verb[0]), qv = s.qv; if (s.groups.verb.length === 1 && qv !== fin) nonSg++;
+    const texts = []; const r = G.createGramRun(s); r.toggle(s.groups.verb[0]); texts.push(r.validate().msg); r.toggle(s.groups.verb[0]); r.toggle(s.groups.cplts.length ? s.groups.cplts[0][0] : s.groups.verb[0]); const v2 = r.validate(); texts.push(v2.msg, v2.explain);
+    for (const t of texts) for (const m of t.matchAll(/Qui est-ce qui ([^?]*?) \?/g)) { seenQ++; if (!ok.has(m[1]) || m[1] !== qv) bad.push(s.text + ' → ' + m[1]); }
+    for (const code of G.GRAM_SRULES.map(x => x[0])) for (const m of G.gramMsg(s, code, [s.groups.subj[0]]).matchAll(/Qui est-ce qui ([^?]*?) \?/g)) { seenQ++; if (!ok.has(m[1])) bad.push(s.text + ' [' + code + '] → ' + m[1]); }
+    if (!ok.size) bad.push('lexique : verbe introuvable ' + s.text);
+  }
+  check('Qui est-ce qui : ' + n + ' phrases, ' + seenQ + ' questions, toutes avec le verbe à la 3ᵉ pers. du singulier du lexique', n >= 2000 && seenQ > 3000 && bad.length === 0, bad.slice(0, 4).join(' | '));
+  check('Qui est-ce qui : le test est probant (plus de 300 phrases dont le verbe n\'est pas à la 3ᵉ personne du singulier)', nonSg > 300, String(nonSg));
+  const f = G.gramGenerate(3, 'pc', 'subj', lcg(5)); check('qv au passé composé = auxiliaire 3sg + participe masculin singulier', /^(a|est) \S+$/.test(f.qv), f.qv);
+  const ex = fxq('Les|det|s chats|nom|s attraperont|verbe|v la|det|c balle|nom|c', 'subj', 'attrapera');
+  check('« Qui est-ce qui attrapera ? » (jamais « attraperont »)', G.gramMsg(ex, 'subj-is-verb', [2]).includes('Qui est-ce qui attrapera ?') && !G.gramMsg(ex, 'subj-is-verb', [2]).includes('attraperont ?'));
+  const rr = G.createGramRun(f); check('qv jamais publié (layout, active, state, run)', !/qv/.test(J(rr.layout) + J(rr.active()) + J(rr.state()) + Object.keys(rr).join()));
+}
+
 /* ---------- (e) mutations : la précédence et la comparaison par ensemble comptent ---------- */
 {
   const suite = g => { // même verdicts que ci-dessus sur des cas fixes ; renvoie le nombre d'échecs
@@ -150,6 +213,7 @@ const diag = (s, sel) => G.gramDiagnose(s, sel);
     ck(d(INV, [9, 8, 7, 6, 5, 4]).ok === true); ck(d(INV, [4, 5, 6]).code === 'subj-missing-cn'); ck(d(INV, [6]).code === 'subj-is-noun-only'); ck(d(INV, [3, 4, 5, 6, 7, 8, 9]).code === 'subj-includes-verb-cplt'); ck(d(INV, [0, 1, 2]).code === 'subj-is-cplt');
     const V1 = fx('Le|det|s chat|nom|s dort|verbe|v dans|prep|c le|det|c jardin|nom|c', 'verb'); ck(d(V1, [1]).code === 'verb-is-subj'); ck(d(V1, [5]).code === 'verb-is-noun'); ck(d(V1, [3]).code === 'verb-other'); ck(d(V1, [2, 5]).code === 'verb-other');
     const S1 = fx('Le|det|s chat|nom|s ne|adv|- dort|verbe|v pas|adv|-', 'subj'); ck(d(S1, [3]).code === 'subj-is-verb'); ck(d(S1, [0, 1, 2]).code === 'subj-tool-word'); ck(d(S1, [1, 2]).code === 'subj-tool-word'); ck(d(S1, [0, 1, 3]).code === 'subj-includes-verb-cplt');
+    const PA = fx('Un|det|s petit|adj|s chat|nom|s dort|verbe|v', 'subj'); ck(d(PA, [1, 2]).code === 'subj-incomplete'); ck(d(PA, [0, 2]).code === 'subj-incomplete'); ck(d(PA, [2]).code === 'subj-is-noun-only');
     return f;
   };
   check('mutation : le code réel passe la suite de contrôle', suite(G) === 0, String(suite(G)));
@@ -163,9 +227,18 @@ const diag = (s, sel) => G.gramDiagnose(s, sel);
     ['sujet : subj-tool-word après includes-verb-cplt', () => { const g = load(SRC); const a = g.GRAM_SRULES; [a[0], a[1]] = [a[1], a[0]]; return g; }],
     ['comparaison dans l\'ordre de saisie (plus de tri, comparaison par join)', () => { const m = SRC.replace(/const gramSameSet = [^\n]*/, 'const gramSameSet = (a, b) => a.join() === b.join();').replace('.sort((a, b) => a - b), c = gramCtx(s, sel)', ', c = gramCtx(s, sel)'); if (m === SRC || !m.includes(', c = gramCtx(s, sel)')) throw new Error('mutation sans effet'); return load(m); }],
     ['comparaison par contiguïté (même premier et dernier mot)', () => { const m = SRC.replace(/const gramSameSet = [^\n]*/, 'const gramSameSet = (a, b) => Math.min(...a) === Math.min(...b) && Math.max(...a) === Math.max(...b);'); if (m === SRC) throw new Error('mutation sans effet'); return load(m); }],
+    ['reveal publié dès le 1ᵉʳ échec', () => { const m = SRC.replace("status = 'wrong'; return { status: 'wrong', code: d.code, msg };", "status = 'wrong'; return { status: 'wrong', code: d.code, msg, reveal: want.slice() };"); if (m === SRC) throw new Error('mutation sans effet'); return load(m); }],
+    ['verb-is-noun réduit aux sélections d\'un mot', () => { const m = SRC.replace("c.sel.some(i => c.nat(i) === 'nom')", "c.sel.length === 1 && c.nat(c.sel[0]) === 'nom'"); if (m === SRC) throw new Error('mutation sans effet'); return load(m); }],
+    ['texte de verb-aux-only échangé avec verb-pp-only', () => { const m = SRC.replace("est seulement l’auxiliaire", "est seulement le participe passé"); if (m === SRC) throw new Error('mutation sans effet'); return load(m); }],
+    ['texte de subj-is-verb modifié', () => { const m = SRC.replace("est le verbe : il dit ce que fait le sujet, il n’est pas le sujet.", "est le sujet : il dit ce que fait le verbe."); if (m === SRC) throw new Error('mutation sans effet'); return load(m); }],
+    ['texte de subj-tool-word modifié', () => { const m = SRC.replace("' ne fait' : ' ne font') + ' pas partie du sujet", "' est' : ' sont') + ' le sujet"); if (m === SRC) throw new Error('mutation sans effet'); return load(m); }],
+    ['explication du sujet = le verbe', () => { const m = SRC.replace("' ? C’est « ' + sw + ' ».", "' ? C’est « ' + vw + ' ».").replace(/(return 'Qui est-ce qui ' \+ gramQverb\(s, c\) \+ ' \? C’est « ' \+ )sw/, '$1vw'); if (m === SRC) throw new Error('mutation sans effet'); return load(m); }],
+    ['question avec le verbe conjugué de la phrase (qv ignoré)', () => { const m = SRC.replace("typeof s.qv === 'string' && s.qv ? s.qv : gramWords(s, c.V)", "gramWords(s, c.V)"); if (m === SRC) throw new Error('mutation sans effet'); return load(m); }],
+    ['subj-incomplete remplacé par subj-other', () => { const m = SRC.replace("['subj-incomplete', () => true]", "['subj-other', () => true]"); if (m === SRC) throw new Error('mutation sans effet'); return load(m); }],
+    ['phrase non copiée par le run', () => { const m = SRC.replace("const s = JSON.parse(JSON.stringify(sentence)),", "const s = sentence,"); if (m === SRC) throw new Error('mutation sans effet'); return load(m); }],
     ['comparaison par inclusion seulement', () => { const m = SRC.replace(/const gramSameSet = [^\n]*/, 'const gramSameSet = (a, b) => a.every(i => b.includes(i));'); if (m === SRC) throw new Error('mutation sans effet'); return load(m); }]
   ];
-  for (const [name, mk] of mutants) { let f; try { f = suite(mk()); } catch (e) { f = -1; } check('mutation tuée : ' + name, f > 0, 'la suite passe malgré la mutation'); }
+  for (const [name, mk] of mutants) { let f; try { const gm = mk(); f = suite(gm) + msgSuite(gm); } catch (e) { f = -1; } check('mutation tuée : ' + name, f > 0, 'la suite passe malgré la mutation'); }
 }
 
 /* ---------- (f) état et séries, (g) migration et fusion ---------- */
