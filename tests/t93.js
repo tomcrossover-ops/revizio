@@ -249,8 +249,8 @@ check('adjectifs : chaque adjectif a au moins un nom de sa classe, et il y en a 
 { const html = fs.readFileSync(dir + 'index.html', 'utf8'), sw = fs.readFileSync(dir + 'sw.js', 'utf8'), harness = fs.readFileSync(dir + 'tests/harness.js', 'utf8'), t3 = fs.readFileSync(dir + 'tests/t3.js', 'utf8');
   check('index.html : gramlex.js chargé après convscreen.js et avant app.js', html.indexOf('src="gramlex.js"') > html.indexOf('src="convscreen.js"') && html.indexOf('src="gramlex.js"') < html.indexOf('src="app.js"'));
   check('sw.js : ASSETS contient gramlex.js après convscreen.js, avant app.js', sw.indexOf("'gramlex.js'") > sw.indexOf("'convscreen.js'") && sw.indexOf("'gramlex.js'") < sw.indexOf("'app.js'"));
-  check('harness.js et t3.js déclarent gramlex.js', /'convscreen\.js', 'gramlex\.js', ('gram\.js', )?'app\.js'/.test(harness) && /convscreen\.js,gramlex\.js,(gram\.js,)?app\.js/.test(t3));
+  check('harness.js et t3.js déclarent gramlex.js', /'convscreen\.js', 'gramlex\.js', ('gram\.js', )?('gramscreen\.js', )?'app\.js'/.test(harness) && /convscreen\.js,gramlex\.js,(gram\.js,)?(gramscreen\.js,)?app\.js/.test(t3));
   const code = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
   check('gramlex.js : données pures (ni DOM, ni stockage, ni aléa, ni fonction de conjugaison)', !/\b(document|window|localStorage|sessionStorage|navigator|Math\.random|db)\b/.test(code), '');
-  check('version inchangée (3.46.2) : core.js ligne 4 et sw.js ligne 1', /^const APP_VERSION = '3\.46\.2'/.test(fs.readFileSync(dir + 'core.js', 'utf8').split('\n')[3]) && /^const VERSION = '3\.46\.2'/.test(sw.split('\n')[0])); }
+  check('version inchangée (3.47) : core.js ligne 4 et sw.js ligne 1', /^const APP_VERSION = '3\.47'/.test(fs.readFileSync(dir + 'core.js', 'utf8').split('\n')[3]) && /^const VERSION = '3\.47'/.test(sw.split('\n')[0])); }
 done();

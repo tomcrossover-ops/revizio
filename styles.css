@@ -637,7 +637,7 @@ html .geo-run button.gnum-fld { border-style: solid; border-width: 3px; backgrou
 .gfig-hitc { fill: none; stroke: none; pointer-events: none; } /* zone déclarative d'une marque : le toucher est résolu par figHit (marque la plus proche) */
 /* fin angles et droites étiquetées */
 /* ---------- Atelier de conversions : hub, tableau de conversion, frontières de la virgule (3.44 ; couleurs = variables du thème) ---------- */
-.conv-card .vpals { list-style: none; display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; }
+.conv-card .vpals, .gram-card .vpals { list-style: none; display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; }
 .vpal { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 4px 10px; min-height: 44px; padding: 8px 12px; border: 2px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--text); text-decoration: none; }
 .vpal .pn { font-weight: 800; }
 .vpal .pt { font-size: .9rem; min-width: 0; overflow-wrap: anywhere; }
@@ -730,6 +730,42 @@ html .vfront.two { gap: 3px; padding: 0 2px; font-size: .8rem; }
 html .conv-run .vpad .key.ok { font-size: .9rem; letter-spacing: 0; text-transform: none; padding: 0 2px; } /* « Terminé » dans une touche de 64 px à 320 px : le thème Système (capitales espacées) débordait */
 .vpad .key.comma { font-size: 1.8rem; line-height: 1; }
 .vpad .key.comma:disabled { opacity: .55; }
+
+/* ---------- Atelier de grammaire (3.47) : hub, phrase en mots-boutons, Valider, message, récapitulatif (couleurs = variables du thème) ---------- */
+html .gram-card button.vpal { width: 100%; box-sizing: border-box; font: inherit; text-align: left; box-shadow: none; text-shadow: none; text-transform: none; letter-spacing: 0; }
+.vpal.soon { border-style: dotted; border-color: var(--muted); background: var(--bg); color: var(--muted); }
+html .gram-card button.vpal.soon:disabled { opacity: 1; cursor: default; }
+.gram-run .qtop .atl-title { flex: 1; min-width: 0; margin: 0; font-size: 1.05rem; }
+html[data-theme="systeme"] .gram-run .qtop .atl-title { font-size: .85rem; letter-spacing: .02em; }
+html[data-theme="anime"] .gram-run .qtop .atl-title { font-size: .92rem; letter-spacing: 0; }
+.gram-run .atl-series { flex: none; }
+.gram-run .stmt { margin: 6px 0; font-size: 1.05rem; font-weight: 700; line-height: 1.35; }
+.gram-run .stmt:focus { outline: none; }
+.gsent { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 6px; margin: 10px 0 12px; padding: 10px 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+.gsent .gu { display: inline-flex; flex-wrap: nowrap; align-items: center; max-width: 100%; }
+html .gsent button.gw { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 3px; box-sizing: border-box; min-width: 44px; min-height: 44px; margin: 0; padding: 4px 8px; border: 2px solid var(--line); border-radius: 10px; background: var(--card); color: var(--text); box-shadow: none; text-shadow: none; text-transform: none; letter-spacing: 0; font: inherit; font-size: 1.12rem; font-weight: 600; line-height: 1.2; touch-action: manipulation; text-decoration: none; }
+html .gsent .gu button.gw + button.gw { margin-left: 2px; }
+html .gsent button.gw:hover { background: var(--card); }
+html .gsent button.gw .wt { overflow-wrap: anywhere; }
+html .gsent button.gw .mk { font-size: .8rem; font-weight: 900; line-height: 1; }
+html .gsent button.gw:disabled { opacity: 1; cursor: default; }
+html .gsent button.gw.sel { border-color: var(--link); background: color-mix(in srgb, var(--primary) 12%, var(--card)); text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 4px; text-decoration-color: var(--link); }
+html .gsent button.gw.ko { border-style: dashed; border-color: var(--ko); background: color-mix(in srgb, var(--ko) 14%, var(--card)); text-decoration: underline wavy; text-decoration-thickness: 2px; text-decoration-color: var(--ko); }
+html .gsent button.gw.ok { border-color: var(--ok); border-width: 3px; background: color-mix(in srgb, var(--ok) 16%, var(--card)); }
+html .gsent button.gw.rev { border-color: var(--warn); border-width: 3px; border-style: dashed; background: color-mix(in srgb, var(--warn) 18%, var(--card)); text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 4px; text-decoration-color: var(--warn); }
+html .gsent button.gw:focus-visible { outline: 3px solid var(--link); outline-offset: 2px; }
+.gram-run .gact { display: flex; justify-content: center; margin: 0 0 8px; }
+.gram-run .gact .gvalid, .gram-run .gact .btn { min-width: 160px; min-height: 48px; font-size: 1.05rem; touch-action: manipulation; }
+.gram-run .gmsg { margin: 0 auto 8px; max-width: 360px; font-size: .9rem; line-height: 1.35; }
+.gram-run .gmsg:not(:empty) { padding: 7px 10px; border: 1px solid var(--warn); border-radius: 10px; background: color-mix(in srgb, var(--warn) 14%, var(--card)); }
+.gram-run .gmsg.good:not(:empty) { border-color: var(--ok); background: color-mix(in srgb, var(--ok) 14%, var(--card)); }
+.gram-run .csum .row { margin-top: 8px; }
+.gram-run .csum .row .btn { min-height: 44px; }
+.gram-run .csum { margin-top: 12px; }
+html[data-theme="anime"] .gram-card .btn:not(.ghost), html[data-theme="anime"] .gram-run .btn:not(.ghost), html[data-theme="anime"] .gram-run .gvalid { color: var(--on-primary); }
+html[data-theme="anime"] .gram-card .btn:not(.ghost):hover, html[data-theme="anime"] .gram-run .btn:not(.ghost):hover, html[data-theme="anime"] .gram-run .gvalid:hover { background: var(--primary); }
+html[data-theme="systeme"] .gram-card .btn:not(.ghost), html[data-theme="systeme"] .gram-run .btn:not(.ghost), html[data-theme="systeme"] .gram-run .gvalid { background: linear-gradient(180deg, color-mix(in srgb, var(--primary) 25%, var(--primary-d)), var(--primary-d)); color: var(--text); }
+html[data-theme="systeme"] .gram-card .btn:not(.ghost):hover, html[data-theme="systeme"] .gram-run .btn:not(.ghost):hover, html[data-theme="systeme"] .gram-run .gvalid:hover { background: linear-gradient(180deg, color-mix(in srgb, var(--primary) 35%, var(--primary-d)), color-mix(in srgb, var(--primary) 20%, var(--primary-d))); }
 
 /* ---------- Atelier de calcul : hub, grille posée, pavé numérique (couleurs = variables du thème) ---------- */
 .atl-intro { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }

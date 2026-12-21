@@ -61,8 +61,8 @@ const css = rd('styles.css');
     check('l\'écran ne lit jamais la grille attendue : ni solveConv, ni .expected, ni .alt, ni data-expected', !/solveConv\s*\(/.test(src.replace(/\/\*[\s\S]*?\*\//g, '')) && !/\.expected\b|\.alt\b|data-(expected|answer|ok|correct)/.test(src.replace(/\/\*[\s\S]*?\*\//g, '')));
     check('convFinish n\'est appelé qu\'à un seul endroit de l\'écran', (src.match(/convFinish\(/g) || []).length === 1, String((src.match(/convFinish\(/g) || []).length));
     check('mode concentré : le routeur connaît conv/<palier> pour les paliers 1 à 5', /conv\\\/\[1-5\]\$/.test(app), 'regex focus');
-    check('version 3.46.2 : app et sw', /APP_VERSION = '3\.46\.2'/.test(rd('core.js')) && /^const VERSION = '3\.46\.2'/.test(rd('sw.js'))); }
-  check('convscreen.js déclaré : index.html, sw.js ASSETS, harness, t3', /<script src="convscreen\.js"><\/script>/.test(rd('index.html')) && /'convscreen\.js'/.test(rd('sw.js')) && /'convscreen\.js'/.test(rd('tests/harness.js')) && /convscreen\.js,(gramlex\.js,)?(gram\.js,)?app\.js/.test(rd('tests/t3.js')));
+    check('version 3.47 : app et sw', /APP_VERSION = '3\.47'/.test(rd('core.js')) && /^const VERSION = '3\.47'/.test(rd('sw.js'))); }
+  check('convscreen.js déclaré : index.html, sw.js ASSETS, harness, t3', /<script src="convscreen\.js"><\/script>/.test(rd('index.html')) && /'convscreen\.js'/.test(rd('sw.js')) && /'convscreen\.js'/.test(rd('tests/harness.js')) && /convscreen\.js,(gramlex\.js,)?(gram\.js,)?(gramscreen\.js,)?app\.js/.test(rd('tests/t3.js')));
 
   /* ---------- routes ---------- */
   await h.go('#/conv');
@@ -82,7 +82,7 @@ const css = rd('styles.css');
   { await h.go('#/');
     const t = h.$('#app a.atelier-tile[href="#/conv"]');
     check('accueil : tuile « 📏 Atelier de conversions » vers #/conv', !!t && /Atelier de conversions/.test(t.textContent) && /📏/.test(t.textContent), t && t.textContent);
-    check('accueil : la tuile suit celle de la géométrie', h.$$('#app a.atelier-tile').map(a => a.getAttribute('href')).join() === '#/calcul,#/geo,#/conv', h.$$('#app a.atelier-tile').map(a => a.getAttribute('href')).join());
+    check('accueil : la tuile suit celle de la géométrie', h.$$('#app a.atelier-tile').map(a => a.getAttribute('href')).join() === '#/calcul,#/geo,#/conv,#/gram', h.$$('#app a.atelier-tile').map(a => a.getAttribute('href')).join());
     check('tuile : « Commence ici » sans progression', T.convTileSub() === 'Commence ici' && /Commence ici/.test(t.textContent), T.convTileSub());
     await h.go('#/revise'); const b = h.$$('#app a.btn').find(a => a.getAttribute('href') === '#/conv');
     check('Réviser : bouton « Atelier de conversions » vers #/conv, à la suite du calcul et de la géométrie', !!b && /Atelier de conversions/.test(b.textContent) && h.$$('#app a.btn').map(a => a.getAttribute('href')).filter(x => /^#\/(calcul|geo|conv)$/.test(x)).join() === '#/calcul,#/geo,#/conv'); }

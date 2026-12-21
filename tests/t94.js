@@ -313,9 +313,9 @@ check('déterminisme : même graine → mêmes phrases ; rng par défaut = Math.
 /* ---------- branchement ---------- */
 {
   const html = fs.readFileSync(dir + 'index.html', 'utf8'), sw = fs.readFileSync(dir + 'sw.js', 'utf8'), harness = fs.readFileSync(dir + 'tests/harness.js', 'utf8'), t3 = fs.readFileSync(dir + 'tests/t3.js', 'utf8');
-  check('index.html : gram.js chargé juste après gramlex.js, avant app.js', /<script src="gramlex\.js"><\/script>\s*<script src="gram\.js"><\/script>\s*<script src="app\.js"><\/script>/.test(html));
-  check('sw.js : ASSETS contient gram.js entre gramlex.js et app.js ; harness et t3 le déclarent', /'gramlex\.js', 'gram\.js', 'app\.js'/.test(sw) && /'gramlex\.js', 'gram\.js', 'app\.js'/.test(harness) && /gramlex\.js,gram\.js,app\.js/.test(t3));
-  check('version inchangée (3.46.2)', /^const APP_VERSION = '3\.46\.2'/.test(fs.readFileSync(dir + 'core.js', 'utf8').split('\n')[3]) && /^const VERSION = '3\.46\.2'/.test(sw.split('\n')[0]));
+  check('index.html : gram.js chargé juste après gramlex.js, avant app.js', /<script src="gramlex\.js"><\/script>\s*<script src="gram\.js"><\/script>\s*(<script src="gramscreen\.js"><\/script>\s*)?<script src="app\.js"><\/script>/.test(html));
+  check('sw.js : ASSETS contient gram.js entre gramlex.js et app.js ; harness et t3 le déclarent', /'gramlex\.js', 'gram\.js', ('gramscreen\.js', )?'app\.js'/.test(sw) && /'gramlex\.js', 'gram\.js', ('gramscreen\.js', )?'app\.js'/.test(harness) && /gramlex\.js,gram\.js,(gramscreen\.js,)?app\.js/.test(t3));
+  check('version inchangée (3.47)', /^const APP_VERSION = '3\.47'/.test(fs.readFileSync(dir + 'core.js', 'utf8').split('\n')[3]) && /^const VERSION = '3\.47'/.test(sw.split('\n')[0]));
 }
 const secs = (Date.now() - t0) / 1000; console.log(`durée : ${secs.toFixed(1)} s`);
 check('t94 tourne en moins de 60 s', secs < 60, secs + ' s');
