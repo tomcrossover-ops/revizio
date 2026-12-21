@@ -352,7 +352,7 @@ function gramCtx(s, sel) {
   const nat = i => tok[i].nature, coord = SU.some(i => nat(i) === 'conj'), cnAt = SU.findIndex(i => nat(i) === 'prep' || nat(i) === 'prep+det'), cn = cnAt < 0 ? [] : SU.slice(cnAt);
   const noms = (cnAt < 0 ? SU : SU.slice(0, cnAt)).filter(i => nat(i) === 'nom'), heads = coord ? noms : noms.slice(0, 1); // un nom du complément du nom n'est jamais un noyau
   const S = new Set(sel), has = a => a.filter(i => S.has(i));
-  return { s, tok, role, SU, V, S, sel: [...sel], nat, heads, coord, cn, conj: SU.filter(i => nat(i) === 'conj'),
+  return { s, tok, role, SU, V, S, sel: [...sel].sort((a, b) => a - b), nat, heads, coord, cn, conj: SU.filter(i => nat(i) === 'conj'),
     all: a => sel.length > 0 && sel.every(i => a.includes(i)), any: a => has(a).length > 0, ofRole: r => sel.every(i => role[i] === r), anyRole: r => sel.some(i => role[i] === r) };
 }
 /* deux sélections sont égales si elles ont les MÊMES ids (ensemble) : jamais par contiguïté ni par ordre */

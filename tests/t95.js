@@ -57,6 +57,14 @@ const diag = (s, sel) => G.gramDiagnose(s, sel);
   check('pc : tout le « paquet » a … dormi contigu = verb-tool-word (contiguïté ne suffit pas)', diag(PC, [3, 4, 5, 6]).code === 'verb-tool-word');
   check('pc : aux seul / participe seul', diag(PC, [3]).code === 'verb-aux-only' && diag(PC, [6]).code === 'verb-pp-only');
   check('mots-outils : ne, pas, adverbe seuls = verb-tool-word ; le message explique', ['2', '4', '5'].every(i => { const r = G.createGramRun(PC); r.toggle(+i); const v = r.validate(); return v.status === 'wrong' && v.code === 'verb-tool-word' && /ne … pas/.test(v.msg) && /adverbes/.test(v.msg); }));
+  /* N2 : l'ordre des touches ne change pas le message (la sélection est triée dans l'ordre de la phrase) */
+  const NN = fx('Les|det|s écolières|nom|s portent|verbe|v souvent|adv|- l’|det|c assiette|nom|c', 'verb');
+  { const a = sel(NN, [1, 5]), b = sel(NN, [5, 1]); check('verbe : ordre des touches sans effet sur le message (« écolières » avant « assiette »)', a.status === 'wrong' && a.msg === b.msg && a.msg.startsWith('« écolières », « assiette » sont des noms'), a.msg + ' | ' + b.msg); }
+  { const NT = fx('Il|pron|s ne|adv|- la|pron|c regarde|verbe|v pas|adv|-', 'verb'), a = sel(NT, [1, 4]), b = sel(NT, [4, 1]); check('mots-outils : ordre des touches sans effet sur le message', a.msg === b.msg && a.msg.startsWith('« ne », « pas »'), a.msg + ' | ' + b.msg); }
+  /* N3 : sujets coordonnés, le noyau cherché avant la 1ʳᵉ préposition (un nom du complément du nom n'est jamais un noyau) */
+  const CC = fx('Le|det|s chat|nom|s et|conj|s le|det|s chien|nom|s de|prep|s Léa|nom|s dorment|verbe|v', 'subj');
+  check('sujets coordonnés + complément du nom : bon = ok ; sans le complément = subj-missing-cn ; complément seul = subj-only-cn (pas subj-partial-coord)',
+    diag(CC, [0, 1, 2, 3, 4, 5, 6]).ok === true && diag(CC, [0, 1, 2, 3, 4]).code === 'subj-missing-cn' && diag(CC, [5, 6]).code === 'subj-only-cn' && diag(CC, [0, 1]).code === 'subj-partial-coord' && diag(CC, [0, 1, 2]).code === 'subj-partial-coord');
   const PS = fx('Le|det|s chat|nom|s n’|adv|- a|verbe|v pas|adv|- souvent|adv|- dormi|verbe|v dans|prep|c le|det|c jardin|nom|c', 'subj');
   check('sujet : mot-outil = subj-tool-word', [2, 4, 5].every(i => diag(PS, [i]).code === 'subj-tool-word') && diag(PS, [0, 1, 2]).code === 'subj-tool-word');
   const PR = fx('Il|pron|s ne|adv|- la|pron|c regarde|verbe|v pas|adv|-', 'verb');

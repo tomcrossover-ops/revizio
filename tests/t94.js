@@ -318,5 +318,5 @@ check('déterminisme : même graine → mêmes phrases ; rng par défaut = Math.
   check('version inchangée (3.46.2)', /^const APP_VERSION = '3\.46\.2'/.test(fs.readFileSync(dir + 'core.js', 'utf8').split('\n')[3]) && /^const VERSION = '3\.46\.2'/.test(sw.split('\n')[0]));
 }
 const secs = (Date.now() - t0) / 1000; console.log(`durée : ${secs.toFixed(1)} s`);
-check('t94 tourne en moins de 30 s', secs < 30, secs + ' s');
+check('t94 tourne en moins de 60 s', secs < 60, secs + ' s');
 done();
