@@ -41,8 +41,13 @@ const T2 = fx('La|det|s fille|nom|s et|conj|s le|det|s garçon|nom|s ne|adv|- se
 const T3 = fx('La|det|s soupe|nom|s est|verbe|v chaud+e|adj|attr', 4, 'attr', [1], 'etre');
 const T4 = fx('Il|pron|s n’|adv|- est|verbe|v pas|adv|- content+|adj|attr', 4, 'attr', [0], 'etre');
 const E1 = fx('Les|det|s filles|nom|s ne|adv|- sont|verbe|v pas|adv|- tomb+ées|verbe|v dans|prep|ccl la|det|ccl cour|nom|ccl', 5, 'pce', [1], 'tomber', 'pc');
+const E2 = fx('Le|det|s loup|nom|s lent|adj|s est|verbe|v all+é|verbe|v derrière|prep|ccl le|det|ccl buisson|nom|ccl', 5, 'pce', [1], 'aller', 'pc');
+const E3 = fx('Les|det|s filles|nom|s de|prep|s mon|det|s voisin|nom|s sont|verbe|v tomb+ées|verbe|v', 5, 'pce', [1], 'tomber', 'pc');
+const H2 = fx('Les|det|s filles|nom|s de|prep|s mon|det|s voisin|nom|s ont|verbe|v chant+é|verbe|v', 5, 'pca', [], 'chanter', 'pc');
+const N5 = fx('Les|det|s gros|adj|s chev+aux|nom|s calmes|adj|s sautent|verbe|v', 1, 'nomgn', [0], 'sauter');
+const N6 = fx('Il|pron|s regarde|verbe|v mes|det|cod chat+s|nom|cod', 1, 'nomgn', [2], 'regarder');
 const H1 = fx('Les|det|s filles|nom|s ont|verbe|v mang+é|verbe|v la|det|cod tarte|nom|cod', 5, 'pca', [], 'manger', 'pc');
-const ALL = [A1, A2, A3, A4, N1, N2, N3, N4, V1, V2, V3, V4, V5, T1, T2, T3, T4, E1, H1];
+const ALL = [A1, A2, A3, A4, N1, N2, N3, N4, V1, V2, V3, V4, V5, T1, T2, T3, T4, E1, E2, E3, H1, H2, N5, N6];
 
 /* ---------- (a) contrat ---------- */
 {
@@ -156,10 +161,10 @@ const auditOne = (s, x, code, m, step, fail) => { // step : null = message d'err
   if (/ {2}|«  »|« »|\.\.|\? \?|^\s|\s$|[a-zé»]\.[A-Z]| [.,]/.test(m) || !/[.?]$/.test(m)) fail('ponctuation', ctx);
   if (/'/.test(m)) fail('apostrophe droite', ctx);
   if (/(^|[ (])(ne|de|le|la|que) [aeiouyàâéèêîôû]/i.test(m.replace(/« [^»]* »/g, '« X »'))) fail('élision manquante', ctx);
-  if (m.length > 330) fail('trop long pour un enfant', m.length + ' ' + ctx);
+  if (m.length > 300) fail('trop long pour un enfant', m.length + ' ' + ctx);
   const text = ' ' + low(s.text.slice(0, -1)).replace(/’/g, '’ ') + ' ';
   for (const q of m.matchAll(/« ([^»]*?) »/g)) { const w = low(q[1]); if (FREE.has(w) || text.includes(' ' + w.replace(/’$/, '’').replace(/’(?=.)/g, '’ ') + ' ')) continue;
-    if (step === 'ending' && w === low(full)) continue; if (!first && (ENDS[s.chips].includes(w) || w === s.gap.stem || noun(w) && s.giver.concat(s.gap.id).some(i => noun(w).pl === s.tokens[i].w || noun(w).sg === s.tokens[i].w || noun(w).pl === full))) continue; fail('citation étrangère à la phrase', q[1] + ' :: ' + ctx); }
+    if (step === 'ending' && (w === low(full) || (s.p === 5 && w === s.gap.stem + 'é'))) continue; if (!first && (ENDS[s.chips].includes(w) || w === s.gap.stem || noun(w) && s.giver.concat(s.gap.id).some(i => noun(w).pl === s.tokens[i].w || noun(w).sg === s.tokens[i].w || noun(w).pl === full))) continue; fail('citation étrangère à la phrase', q[1] + ' :: ' + ctx); }
   /* règles fausses */
   if (/on ajoute un s/i.test(m) && !(step === 'ending' && ['s', 'es', 'és', 'ées'].includes(s.ans))) fail('« on ajoute un s » hors de propos', ctx);
   if (/« aussi »/.test(m) && x !== s.tokens.findIndex(t => t.w === 'aussi')) fail('« aussi » pris dans une question', ctx);
@@ -194,25 +199,29 @@ const sweep = (g, n) => { const bad = {}, codes = {}, combos = new Set(), fail =
 /* textes : le contenu utile, cas par cas */
 const textSuite = g => { const T = (s, x) => { try { return g.gramMsg(s, g.gramDiagnose(s, x).code, x); } catch (e) { return ''; } }, X = (s, st) => { try { return g.gramExplain(s, st); } catch (e) { return ''; } }, has = (m, ...a) => a.every(x => m.includes(x)); return [
   ['donneur, adjectif : quel nom décrit-il ?', has(T(A1, 0), '« Les » accompagne le nom', '« noir__ » est un adjectif : quel nom décrit-il ?')],
-  ['donneur, nom : le petit mot placé devant', has(T(N1, 1), 'juste avant', 'quel petit mot, placé devant lui')],
+  ['donneur, nom : le petit mot placé devant', has(T(N2, 0), 'quel déterminant (', 's’il y en a un seul ou plusieurs ?') && [N1, N2, N5, N6].every(s => { const m = T(s, s.gap.id), l = (m.match(/\(([^)]*)…\)/) || [])[1] || ''; return l.split(', ').length > 3 && !l.split(', ').includes(low(s.tokens[s.giver[0]].w)); })],
+  ['adjectif touché : il s’accorde lui aussi, et la question ne l’admet plus', [T(N5, 1), T(N5, 3), T(N1, 1)].every(m => has(m, 'est un adjectif : il s’accorde lui aussi avec le nom', 'quel déterminant (') && !/petit mot/.test(m))],
   ['complément du nom cité en entier', has(T(V1, 4), '« voisin »', '« de mon voisin »', 'Qui est-ce qui saut__ ?')],
   ['question : négation et pronom COD gardés, verbe incomplet', has(T(V3, 2), '« les »', 'Qui est-ce qui ne les regard__ pas ?')],
-  ['question : être au singulier, « n’est » mais « ne sera »', has(T(T4, 1), 'Qui est-ce qui n’est pas content__ ?') && has(T(T2, 2), 'relie deux noms', 'Qui est-ce qui ne sera pas content__ ?') && has(T(E1, 0), 'Qui est-ce qui n’est pas tomb__ ?')],
+  ['question : être au singulier, « n’est » mais « ne sera »', has(T(T4, 1), 'Qui est-ce qui n’est pas content__ ?') && has(T(T2, 2), 'relie deux noms', 'Qui est-ce qui ne sera pas content__ ?') ],
   ['déterminant d’un autre nom', has(T(A1, 6), 'accompagne un autre nom') && has(T(T1, 0), 'pas le mot principal') && has(T(H1, 0), 'auxiliaire') && has(T(V2, 3), 'l’un des mots principaux')],
   ['question : « Qu’est-ce qui » pour une chose', has(T(T3, 2), 'Qu’est-ce qui est chaud__ ?')],
   ['mot voisin : avant ou après', has(T(V3, 4), 'juste après') && has(T(V3, 2), 'juste avant')],
   ['P5 : même question sur l’auxiliaire, avoir (mot touché) comme être (« aucun »)', has(T(H1, 1), '« ont »', 'être ou le verbe avoir') && has(T(E1, 'none'), '« sont »', 'être ou le verbe avoir')],
+  ['P5, mot mal touché : même message avec être et avec avoir, à l’auxiliaire et au verbe près', [0, 2, 3, 4, 5, 6].every(i => { const n = m => m.replace(/« (sont|ont) »/g, '« AUX »').replace(/« (tomb|chant)__ »/g, '« PP »'); return n(T(E3, i)).includes('« AUX » : est-ce le verbe être ou le verbe avoir ?') && n(T(E3, i)) === n(T(H2, i)); })],
   ['nombre : déterminant et nom', has(T(V1, 'e'), '« chiens »', '« Les »', 'au singulier ou au pluriel ?')],
-  ['nombre et genre faux : deux questions', has(T(A1, 'e'), 'pluriel ?', '« un » ou « une »') && !T(A1, 'rien').includes('« une »')],
+  ['nombre et genre faux : le nombre d’abord, le genre signalé', has(T(A1, 'e'), 'pluriel ?', 'Vérifie aussi le genre.') && !T(A1, 'rien').includes('genre')],
   ['sujets coordonnés : les deux ensemble', has(T(V2, 'e'), '« chat » et « poule »', 'ensemble') && has(T(T2, 'es'), 'un nom masculin parmi eux')],
   ['personne : pronom de remplacement ; -s n’est pas le pluriel d’un verbe', has(T(V1, 'es'), '« tu »', 'il, elle, ils ou elles', 'ne marque pas le pluriel comme un nom') && has(T(V3, 'ent'), '« ils » ou « elles »', 'le sujet est « tu »') && has(T(V5, 'ent'), '« je »')],
+  ['« un verbe ne marque pas le pluriel » : seulement si la bonne fin est « ent »', [V1, V2].every(s => T(s, 'es').includes('ne marque pas le pluriel')) && [fx('La|det|s maîtresse|nom|s sage|adj|s ramass+e|verbe|v le|det|cod crayon|nom|cod', 2, 'adj', [1], 'ramasser'), V4].every(s => has(T(s, 'es'), '« tu »') && !T(s, 'es').includes('pluriel'))],
   ['genre : un ou une devant le nom au singulier', has(T(A4, 's'), 'Devant le nom « poule », dit-on « un » ou « une » ?')],
   ['avoir : que dit la règle ?', has(T(H1, 'ées'), '« ont » est l’auxiliaire avoir', 'que dit la règle')],
-  ['pluriel des noms : pas de règle fausse', has(T(N2, 's'), 'tous les noms ne le forment pas de la même façon', 'au singulier') && has(T(A1, 'x'), 'certains mots')],
+  ['pluriel des noms : pas de règle fausse', has(T(N2, 's'), 'la plupart des noms, mais pas avec celui-ci', 'au singulier ?') && has(T(N3, 'x'), 'noms en -eau') && has(T(N3, 'es'), 'un e de trop') && has(T(N3, 'aux'), 'noms en -al') && has(T(A1, 'x'), 'certains mots', 'Que faut-il ajouter à « noir »')],
   ['explication 1', has(X(V1, 'giver'), '« chiens »', '« de mon voisin » ne fait que compléter') && has(X(V2, 'giver'), 'Les deux noms') && has(X(V3, 'giver'), '« tu »', '« les » est un pronom COD') && has(X(H1, 'giver'), 'verbe avoir') && has(X(E1, 'giver'), 'verbe être')],
   ['explication 2, noms : -s, -x, -aux, -oux', has(X(N3, 'ending'), 'on ajoute un s à « chat »') && has(X(N2, 'ending'), 'noms en -eau', '« bateaux »') && has(X(N1, 'ending'), 'noms en -al', '« cheval »', '« chevaux »') && has(X(N4, 'ending'), '-ou', '« hiboux »') && [N1, N2, N4].every(s => !/ajoute un s/.test(X(s, 'ending')))],
   ['explication 2, verbes', has(X(V1, 'ending'), 'par « ils »', 'comme sauter', '« ent »', '« sautent »') && has(X(V3, 'ending'), '« tu »', '« es »') && has(X(V2, 'ending'), 'par « ils »') && has(X(V5, 'ending'), '« je »', '« aime »')],
   ['explication 2, accord avec être', has(X(T2, 'ending'), 'L’un des deux est masculin', 'masculin pluriel') && has(X(E1, 'ending'), 'féminin pluriel', '« tombées »') && has(X(A3, 'ending'), 'On n’ajoute rien', '« noir »')],
+  ['explication 2, participe avec être : on part du participe', has(X(E2, 'ending'), 'Le participe passé est « allé » : on n’y ajoute rien', 'fin « é »') && !/On n’ajoute rien/.test(X(E2, 'ending')) && has(X(E1, 'ending'), 'Le participe passé est « tombé »', 'on écrit « tombées »')],
   ['explication 2, avoir : invariable même au féminin pluriel', has(X(H1, 'ending'), 'ne s’accorde pas avec le sujet', '« mangé »', 'même si le sujet « Les filles » est au féminin pluriel')]
 ]; };
 // « regard__ » : le mot « Regarde » dans un message écrirait la réponse (trouvé par l'audit)
@@ -256,8 +265,13 @@ textSuite(G).forEach(([n, ok]) => check('texte : ' + n, ok));
   t = await mk({ acc: { p: 5, r: [1, 1, 0], done: 33 } }); check('acc : sauvegarde à p = 5 intacte', J(t.gramState('acc')) === J({ p: 5, r: [1, 1, 0], done: 33, mastered: false }));
   t = await mk(); const inc = t.backupData(); inc.activity = { ...JSON.parse(J(inc.activity)), gram: { acc: { p: 5, r: [1, 1], done: 40, m: true } } }; t.applyBackup(inc);
   check('acc : sauvegarde importée (p = 5, maîtrisée) intacte', J(t.db.activity.gram.acc) === J({ p: 5, r: [1, 1], done: 40, m: true }), J(t.db.activity.gram));
-  /* gramNextRun(p, rng, 'acc') : un run à deux étapes, jamais deux fois la même phrase de suite, même si une question d'Analyser s'intercale */
-  let rep = 0, prev = ''; const rng = lcg(77); for (let k = 0; k < 300; k++) { const L = G.gramNextRun(1 + k % 5, rng, 'acc').layout, w = L.tokens.map(x => x.w).join(' '); if (w === prev || !Number.isInteger(L.gap)) rep++; prev = w; G.gramNextRun(1 + k % 5, rng); }
-  check('gramNextRun : Accorder et Analyser alternés', rep === 0 && !('gap' in G.gramNextRun(1, rng).layout));
+  /* gramNextRun(p, rng, 'acc') : n tirages de suite par palier, une question d'Analyser entre deux ; jamais deux fois de suite le même gabarit et le même radical */
+  const again = a => a.filter((s, i) => i && (s.text === a[i - 1].text || (s.gab === a[i - 1].gab && s.gap.stem === a[i - 1].gap.stem))).length;
+  const drawn = (src, p, n) => { const seen = [], g = load(src.replace('function genGram(', 'function genGram(...a) { const s = genGram0(...a); genGram.seen.push(s); return s; }\ngenGram.seen = [];\nfunction genGram0(')), rng = lcg(7700 + p);
+    for (let k = 0; k < n; k++) { const L = g.gramNextRun(p, rng, 'acc').layout; if (!Number.isInteger(L.gap)) return null; if ('gap' in g.gramNextRun(p, rng).layout) return null; } g.genGram.seen.forEach(s => { if (s.fam === 'acc') seen.push(s); }); return seen; };
+  for (const p of [1, 2, 3, 4, 5]) { const a = drawn(SRC, p, 2000), rng = lcg(7700 + p), free = Array.from({ length: 2000 }, () => G.genGram('acc', p, rng, ''));
+    check('gramNextRun acc P' + p + ' : 2 000 tirages, aucune répétition (sans protection : ' + again(free) + ')', !!a && a.length === 2000 && again(a) === 0 && again(free) > 0, a && String(again(a))); }
+  for (const [name, a, b] of [['avoid vidé pour acc', 'rng, prev[fam]);', "rng, fam === 'acc' ? '' : prev[fam]);"], ['mémoire partagée entre ana et acc', "const prev = { ana: '', acc: '' };", "const one = { k: '' }, prev = { get ana() { return one.k; }, set ana(v) { one.k = v; }, get acc() { return one.k; }, set acc(v) { one.k = v; } };"]]) {
+    const n = SRC.split(a).length === 2 ? [1, 2, 3, 4, 5].map(p => again(drawn(SRC.replace(a, b), p, 600))) : []; check('mutation tuée à chaque palier : ' + name, n.length === 5 && n.every(x => x > 0), J(n)); }
   done();
 })();

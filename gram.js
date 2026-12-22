@@ -709,7 +709,7 @@ function genGram(fam, p, rng = Math.random, avoid = '') {
    Diagnostics : gramDiagnose(sentence, x), x = id d'un mot ou 'none' (étape 1), ou id de puce (étape 2) ; 1ʳᵉ règle vraie de GRAM_AGRULES / GRAM_AERULES. LE CODE DÉSIGNE SOUVENT LA RÉPONSE : l'écran ne le lit pas.
      Étape 1 : acc-giver-none (mot touché avec avoir) › -receiver (le mot incomplet) › -det (P1, déterminant du nom donneur) › -cn (complément du nom du sujet) › -neighbour (mot juste avant ou après le trou) › -other (dont « Aucun mot… » avec être).
      Étape 2 : acc-avoir-trap › acc-person-wrong (verbe, sauf e / ent à la 3ᵉ personne) › acc-plural-forgot › acc-plural-extra (le nombre passe avant le genre) › acc-other (nom : autre marque du pluriel ; adjectif : x, aux) › acc-feminine-forgot › acc-feminine-extra.
-   Messages : la fin n'est jamais donnée au 1ᵉʳ échec, ni par explain de l'étape 1 ; « Qui est-ce qui saut__ ? » garde donc le mot incomplet.
+   Messages : la fin n'est jamais donnée au 1ᵉʳ échec, ni par explain de l'étape 1 ; « Qui est-ce qui saut__ ? » garde donc le mot incomplet. P5, étape 1 : même texte avec être et avec avoir.
 
    ÉTAT : GRAM_SERIES = 5 (série), GRAM_PASS = 4 (réussites pour passer), GRAM_LIVEP = 5 (paliers jouables : tous depuis la 3.48), GRAM_MAXP = 5, GRAM_MAXR = 4 ; db.activity.gram[fam] = { p, r, done, m?, t? } pour fam ∈ GRAM_FAMS
    (même forme que geo et que conv, normalisée dans migrate et fusionnée dans applyBackup par core.js : normGram / mergeGram). Cette section est la seule de gram.js qui lit `db`.
@@ -1130,17 +1130,17 @@ function gramAccDiagnose(s, x) {
 }
 /* « Qui est-ce qui saut__ ? », « Qui est-ce qui n’est pas content__ ? » : le mot incomplet reste incomplet (écrire « saute » donnerait la fin) ; être à la 3ᵉ personne du singulier */
 function gramAccWho(c) {
-  const { T, s, gap } = c, last = c.subj[c.subj.length - 1], be = s.p > 3 ? GRAM_IX.verb.etre.forms[s.tense === 'pc' ? 'present' : s.tense][2] : '';
+  const { T, s, gap } = c, last = c.subj[c.subj.length - 1], be = s.p === 4 ? GRAM_IX.verb.etre.forms[s.tense][2] : '';
   const ids = T.map(t => t.id).filter(i => (i > last && i <= gap && T[i].w !== 'aussi') || (i === gap + 1 && T[i].w === 'pas'));
   let out = ''; ids.forEach((i, k) => { let w = be && i === c.verb[0] ? be : T[i].w; if (/^n(e|’)$/.test(w) && be) w = GRAM_VOYELLE.test(be) ? 'n’' : 'ne'; out += (k && !out.endsWith('’') ? ' ' : '') + w; });
   const alive = c.heads.some(i => c.nat(i) === 'pron' || ['humain', 'animal'].includes(gramNounOf(T[i].w).classe));
   return (alive ? 'Qui est-ce qui ' : 'Qu’est-ce qui ') + out + ' ?';
 }
 const gramAccAux = c => 'Regarde l’auxiliaire ' + c.q(c.T[c.verb[0]].w) + ' : est-ce le verbe être ou le verbe avoir ? Avec lequel des deux le participe passé s’accorde-t-il avec le sujet ?';
-/* étape 1 : la question à se poser */
+/* étape 1 : la question à se poser (P1 à P4) */
 function gramAccAsk(c) {
   if (c.s.gab === 'adjgn') return c.G + ' est un adjectif : quel nom décrit-il ?';
-  if (c.s.gab === 'nomgn') return c.G + ' est un nom : quel petit mot, placé devant lui, indique s’il y en a un seul ou plusieurs ?';
+  if (c.s.gab === 'nomgn') return c.G + ' est un nom : quel déterminant (' + ['le', 'la', 'un', 'des', 'mes'].filter(w => w !== c.T[c.g].w.toLowerCase()).join(', ') + '…) indique s’il y en a un seul ou plusieurs ?';
   return (c.kind === 'verbe' ? c.G + ' est le verbe : il' : 'Avec le verbe être, ' + c.G) + ' s’accorde avec le sujet. Pose-toi la question : ' + gramAccWho(c) + (c.coord ? ' Touche l’un des mots principaux de la réponse.' : ' Touche le mot principal de la réponse.');
 }
 /* étape 2 : ce que marque la fin choisie, puis la question sur le nombre ou le genre du donneur */
@@ -1163,10 +1163,16 @@ function gramAccGenQ(c) {
 function gramAccMsg(s, code, x) {
   const c = Object.assign(gramAccCtx(s), { x, a: s.ans });
   if (gramAccIsGiver(x)) {
-    if (x === 'none' || c.kind === 'avoir') return gramAccAux(c);
-    const W = c.q(c.show(x)), ask = gramAccAsk(c);
+    const W = x === 'none' ? '' : c.q(c.show(x));
+    if (s.p === 5) { // même texte avec être et avec avoir : dire lequel des deux, ou qu'il y a un accord, répondrait à la question du palier
+      if (x === 'none' || c.heads.includes(x)) return gramAccAux(c);
+      return W + (x === c.gap ? ' est le mot incomplet : il ne se commande pas lui-même. ' : c.cn.includes(x) ? ' est dans le groupe ' + c.q(gramWords(s, c.cn)) + ', qui complète un autre nom. ' : ' n’est pas le mot principal du sujet. ')
+        + gramAccAux(c) + ' S’il s’accorde ici, cherche le mot principal du sujet.';
+    }
+    const ask = gramAccAsk(c);
+    if (c.nat(x) === 'adj' && x !== c.gap && !c.cn.includes(x)) return W + ' est un adjectif : il s’accorde lui aussi avec le nom qu’il décrit. ' + ask;
     switch (code) {
-      case 'acc-giver-receiver': return W + ' est le mot incomplet : c’est lui qui doit s’accorder. Il faut trouver le mot qui le commande. ' + ask;
+      case 'acc-giver-receiver': return 'Tu as touché le mot incomplet : trouve le mot qui le commande. ' + ask;
       case 'acc-giver-det': return W + ' accompagne le nom, mais un adjectif s’accorde avec un nom, pas avec un déterminant. ' + ask;
       case 'acc-giver-cn': return W + ' est dans le groupe ' + c.q(gramWords(s, c.cn)) + ', qui complète un autre nom : lequel ? ' + ask;
       case 'acc-giver-neighbour': return W + ' est juste ' + (x < c.gap ? 'avant' : 'après') + ' le mot incomplet, mais le mot voisin ne commande pas toujours l’accord. ' + ask;
@@ -1176,12 +1182,13 @@ function gramAccMsg(s, code, x) {
   switch (code) {
     case 'acc-avoir-trap': return c.q(c.T[c.verb[0]].w) + ' est l’auxiliaire avoir. Avec avoir, que dit la règle : le participe passé s’accorde-t-il avec le sujet ?';
     case 'acc-person-wrong': return gramAccChosen(c) + (c.pron ? 'Ici, le sujet est ' + c.giver + '. Quelle fin le verbe prend-il avec ce pronom ?'
-      : (x === 'es' ? 'Un verbe ne marque pas le pluriel comme un nom. ' : '') + 'Ici, le sujet est ' + c.subject + '. Par quel pronom peux-tu le remplacer : il, elle, ils ou elles ?');
-    case 'acc-plural-forgot': case 'acc-plural-extra': // le genre aussi est faux : seconde question
-      return gramAccChosen(c) + gramAccNumQ(c) + (c.kind === 'adj' && gramAccGender(x) !== gramAccGender(s.ans) ? ' Vérifie ensuite le genre. ' + gramAccGenQ(c) : '');
+      : (x === 'es' && s.ans === 'ent' ? 'Un verbe ne marque pas le pluriel comme un nom. ' : '') + 'Ici, le sujet est ' + c.subject + '. Par quel pronom peux-tu le remplacer : il, elle, ils ou elles ?');
+    case 'acc-plural-forgot': case 'acc-plural-extra': // le genre aussi est faux : signalé seulement
+      return gramAccChosen(c) + gramAccNumQ(c) + (c.kind === 'adj' && gramAccGender(x) !== gramAccGender(s.ans) ? ' Vérifie aussi le genre.' : '');
     case 'acc-feminine-forgot': case 'acc-feminine-extra': return gramAccChosen(c) + 'Pense au genre. ' + gramAccGenQ(c);
-    default: return c.kind === 'nom' ? 'Tu as pensé au pluriel, mais tous les noms ne le forment pas de la même façon. Comment ce nom s’écrit-il au singulier ? Et comment se termine-t-il au pluriel ?'
-      : 'Tu as pensé au pluriel, mais ' + c.q(x) + ' ne sert que pour certains mots (un gâteau, des gâteaux ; un cheval, des chevaux). Quelles lettres ajoute-t-on à ' + c.q(s.gap.stem) + ' pour marquer le genre et le nombre ?';
+    default: return c.kind === 'nom' ? 'Tu as pensé au pluriel. ' + { s: 'La fin « s » va avec la plupart des noms, mais pas avec celui-ci.', es: 'La fin « es » met un e de trop.', x: 'La fin « x » va surtout avec les noms en -eau.', aux: 'La fin « aux » va avec des noms en -al.' }[x]
+        + ' Comment ce nom s’écrit-il au singulier ? La fin du singulier t’aide à choisir.'
+      : 'Tu as pensé au pluriel, mais ' + c.q(x) + ' ne sert que pour certains mots (un gâteau, des gâteaux ; un cheval, des chevaux). Que faut-il ajouter à ' + c.q(s.gap.stem) + ' pour marquer le genre et le nombre ?';
   }
 }
 /* explications (2ᵉ échec d'une étape) ; celle de l'étape 1 ne dit rien de la fin, encore à trouver */
@@ -1206,6 +1213,8 @@ function gramAccExplain(s, step) {
   const m = GRAM_ACC_MARK[s.ans], what = s.p === 5 ? 'le participe passé' : 'l’adjectif';
   const why = c.coord ? c.giver + ' : ces deux noms ensemble font un pluriel. ' + (m === 'fp' ? 'Tous les deux sont féminins, donc l’accord se fait au féminin pluriel' : c.s.giver.every(i => gramNounOf(c.T[i].w).genre === 'm') ? 'Tous les deux sont masculins, donc l’accord se fait au masculin pluriel' : 'L’un des deux est masculin, donc l’accord se fait au masculin pluriel')
     : c.giver + ' est un ' + (c.pron ? 'pronom ' : 'nom ') + GRAM_ACC_GN[m] + ', donc ' + what + ' se met au ' + GRAM_ACC_GN[m];
+  if (s.p === 5) return why + '. Le participe passé est ' + c.q(s.gap.stem + 'é') + ' : ' + (m === 'ms' ? 'on n’y ajoute rien, il garde la fin « é ».' // pas de puce « rien » en P5 : la fin à choisir est « é »
+    : 'on y ajoute ' + { fs: 'un e pour le féminin', mp: 'un s pour le pluriel', fp: 'un e pour le féminin et un s pour le pluriel' }[m] + ', et on écrit ' + c.full + '.');
   return why + '. ' + { ms: 'On n’ajoute rien', fs: 'On ajoute un e pour le féminin', mp: 'On ajoute un s pour le pluriel', fp: 'On ajoute un e pour le féminin et un s pour le pluriel' }[m] + ' : on écrit ' + c.full + '.';
 }
 
