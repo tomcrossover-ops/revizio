@@ -1,8 +1,8 @@
 /* Révizio — atelier de grammaire : le moteur. Fonctions pures (aucun accès à l'écran ni au stockage), `rng` injecté (défaut Math.random). Données : gramlex.js (lire son en-tête).
-   Partie 1 (lot 1, tâche 2) : assembleur et générateur de phrases annotées, famille Analyser (`ana`), paliers 1 à 5 (4 et 5 : lot 2, tâche 1). Partie 2 (run, diagnostics, état et séries) : en bas, avec son contrat (la seule partie qui lit `db`).
+   Partie 1 (lot 1, tâche 2) : assembleur et générateur de phrases annotées, famille Analyser (`ana`), paliers 1 à 5 (4 et 5 : lot 2, tâche 1) ; famille Accorder (`acc`), paliers 1 à 3 (lot 3, tâche 1 : voir FAMILLE ACCORDER). Partie 2 (run, diagnostics, état et séries) : en bas, avec son contrat (la seule partie qui lit `db`).
 
    CONTRAT
-   genGram(fam, p, rng = Math.random, avoid = '') → Sentence. fam = 'ana' seulement, p ∈ {1, 2, 3, 4, 5} (entier) ; sinon RangeError.
+   genGram(fam, p, rng = Math.random, avoid = '') → Sentence. fam = 'ana', p ∈ {1, 2, 3, 4, 5}, ou fam = 'acc', p ∈ {1, 2, 3} (entiers) ; sinon RangeError. Ce qui suit décrit 'ana'.
      Gabarit tiré uniformément dans GRAM_GABS[p] ; cible : P1 'verb', P2 'subj', P3 l'une ou l'autre (une chance sur deux), P4 'nat', P5 'fn' (voir PALIERS 4 ET 5).
    gramGenerate(p, gab, target, rng, avoid) → Sentence, gabarit et cible imposés (RangeError si le couple n'existe pas à ce palier) ; sert à genGram et aux sondes de tests/t94.js.
    Sentence = { fam:'ana', p, gab, key, tense, text, tokens:[{ id, w, glue, nature }], groups:{ subj:[ids], verb:[ids], cplts:[[ids]…], cfn:[…] }, target:'verb'|'subj'|'nat'|'fn' (, tgt:[ids], ans) }
@@ -67,7 +67,23 @@
      sujet inversé singulier au présent après jouer, sauter, chanter, pousser (GRAM_IMPER : « pousse le sapin » se lit aussi comme un ordre).
      Rejet (gramMarkKeep) : pronom sujet en P4 et sujet collé au verbe en P5 gardés moins souvent. Sondes : tests/t98.js ; vérificateur indépendant : tests/gramcheck2.js.
 
-   ANTI-DEVINETTE (P1 à P3) : rejet d'échantillons. Une phrase que réussit une stratégie naïve n'est gardée qu'avec la probabilité GRAM_HITKEEP ^ (poids des stratégies réussies) :
+   FAMILLE ACCORDER (`acc`, P1 à P3 ; gramGenerateAcc) : une phrase au présent, UN mot dont il manque la fin (« Les chevaux noir__ »), son DONNEUR (le mot qui commande l'accord) et sa fin.
+     Sentence = { fam:'acc', p, gab, key, tense:'present', text, tokens:[{ id, w, glue, nature }], gap:{ id, stem }, giver:[ids], chips:'p1'|'p23', ans, groups, vid } ; text et tokens[gap.id].w portent « radical__ » ;
+     groups et vid : comme pour 'ana' (« aussi » hors de tout groupe). Ni target, ni qv. SOLUTION, à ne jamais publier : giver, ans, groups, nature et key.
+     key = 'acc|p|gab|id du trou|verbe|phrase COMPLÈTE|fin|radical|fin de la question précédente' (la clé contient la réponse). avoid : ni même phrase, ni même gabarit + verbe + fin, ni même gabarit + mot incomplet.
+     gramGenerateAcc(p, gab|null, rng, avoid) : gabarit imposé (tests) ou tiré avec la fin voulue (GRAM_ACC_MIX). GRAM_ACC_CHIPS = { p1, p23, p4, p5 } : puces gelées, ordre fixe (p4 et p5 : tâche 2).
+     Radical et fin : gramStem compare des formes ÉCRITES au lexique ; un mot dont les formes ne sont pas radical + une fin du palier n'entre pas (verbes en -ger, -cer, -yer, 2ᵉ et 3ᵉ groupes ; gentil, heureux, calme…).
+     P1 adjgn : trou sur un adjectif épithète du sujet ou du COD ; donneur = le nom. nomgn : trou sur un nom pluriel (-s, -x, -aux) ; donneur = le déterminant (jamais « de », jamais « leurs »).
+     P2 adj : sujet (pronom, ou GN avec ou sans adjectif) juste avant le verbe ; donneur = nom noyau ou pronom.
+     P3 cn : « Les chiens de mon voisin saut__ » (jamais d'adjectif après le complément du nom) ; coord : « Le chat et la poule jou__ », donneur = les DEUX noms (sans « et ») ; sep : ne et/ou pronom COD avant le verbe ;
+     adv : « Les voisines aussi chant__ » (seule place naturelle d'un adverbe entre sujet et verbe sans virgule ; sujet défini, sans adjectif après le nom : « contentes aussi » se lirait de travers).
+     AMBIGUÏTÉS ÉCARTÉES : noms dont une autre puce fait aussi un pluriel (GRAM_ACC_TWIN : « Les cousin__ » → cousins ou cousines, « Les table__ » → tables ou tableaux) ; après un COD, adjectif qui irait aussi au sujet
+     (« La fille regarde le chien content__ ») et « fort » (adverbe) ; « leur(s) » et « tous » n'apparaissent dans aucune phrase.
+     SENS (gramAccSane, en plus de PLAUSIBILITÉ) : couleurs et températures vraisemblables, « joli » réservé aux filles, garçons, animaux et choses, pas de « aimer un… », ni aimer, avoir ou être (sauf humeur) avec un moment, etc.
+     ANTI-DEVINETTE : poids de GRAM_ACC_MIX, fins des deux questions précédentes rendues rares (GRAM_ACC_SAMEKEEP), P2 : noms suivis d'un adjectif majoritaires (GRAM_ACC_P2), P3 : complément du nom de l'autre nombre 2 fois sur 3,
+     P1 : « Le frère content__ » et « La sœur content__ » favorisés (gramAccKeep). En P2 le voisin EST le sujet ou son adjectif : sa dernière lettre aide forcément. Sondes : tests/t101.js ; vérificateur indépendant : tests/gramcheck3.js.
+
+   ANTI-DEVINETTE (P1 à P3 d'Analyser) : rejet d'échantillons. Une phrase que réussit une stratégie naïve n'est gardée qu'avec la probabilité GRAM_HITKEEP ^ (poids des stratégies réussies) :
    verbe : 2ᵉ mot, mot le plus long, mot après le 1ᵉʳ déterminant, dernier mot, avant-dernier mot, mot avant le dernier dét./prép. (sinon dernier), mot avant le 2ᵉ dét./prép.
    (sinon dernier), dernier mot non précédé d'un déterminant, cascade « avant pas > avant l'adverbe > dernier mot libre » (poids 1 chacune) ; sujet : 1ᵉʳ groupe jusqu'au premier nom ou pronom, dont le cas « 1ᵉʳ mot » (poids 1,5),
    et en P3 le plus long morceau entre déterminants/prépositions/pronoms/verbes/adverbes (poids 1). tests/t94.js : sondes du brief ≤ 45 % par palier × gabarit × cible ;
@@ -77,11 +93,16 @@
 'use strict';
 
 const GRAM_GABS = Object.freeze({ 1: Object.freeze(['sv', 'svo', 'svcc', 'ccsv']), 2: Object.freeze(['sv', 'svo', 'svcc', 'ccsv']), 3: Object.freeze(['long', 'coord', 'sep', 'pc', 'inv']),
-  4: Object.freeze(['sv', 'svo', 'svcc', 'ccsv', 'long', 'coord', 'sep', 'pc', 'inv']), 5: Object.freeze(['svo', 'svcc', 'ccsv', 'long', 'sep', 'pc', 'inv']) });
+  4: Object.freeze(['sv', 'svo', 'svcc', 'ccsv', 'long', 'coord', 'sep', 'pc', 'inv']), 5: Object.freeze(['svo', 'svcc', 'ccsv', 'long', 'sep', 'pc', 'inv']),
+  acc: Object.freeze({ 1: Object.freeze(['adjgn', 'nomgn']), 2: Object.freeze(['adj']), 3: Object.freeze(['cn', 'coord', 'sep', 'adv']) }) }); // famille Accorder
 /* puces des paliers 4 et 5, dans leur ordre FIXE (publié tel quel par le run) */
 const gramChips = a => Object.freeze(a.map(([id, label]) => Object.freeze({ id, label })));
 const GRAM_NATS = gramChips([['det', 'déterminant'], ['nom', 'nom'], ['adj', 'adjectif'], ['verbe', 'verbe'], ['pron', 'pronom'], ['adv', 'adverbe'], ['prep', 'préposition']]);
 const GRAM_FNS = gramChips([['sujet', 'sujet'], ['cod', 'COD'], ['ccl', 'CC de lieu'], ['cct', 'CC de temps'], ['attr', 'attribut du sujet']]);
+/* puces de la famille Accorder (fins de mot), ordre FIXE, identiques à chaque question d'un palier (P2 et P3 : p23) */
+const GRAM_ACC_RIEN = [['rien', 'rien (pas de lettre)']];
+const GRAM_ACC_CHIPS = Object.freeze({ p1: gramChips([...GRAM_ACC_RIEN, ['e', 'e'], ['s', 's'], ['es', 'es'], ['x', 'x'], ['aux', 'aux']]), p23: gramChips([['e', 'e'], ['es', 'es'], ['ons', 'ons'], ['ez', 'ez'], ['ent', 'ent']]),
+  p4: gramChips([...GRAM_ACC_RIEN, ['e', 'e'], ['s', 's'], ['es', 'es']]), p5: gramChips([['é', 'é'], ['ée', 'ée'], ['és', 'és'], ['ées', 'ées']]) });
 const GRAM_ADV = Object.freeze(['souvent', 'toujours', 'déjà', 'encore']); // entre auxiliaire et participe (« ont souvent joué »)
 const GRAM_ADV1 = Object.freeze(['souvent', 'toujours', 'encore']); // juste après un verbe à un temps simple (« rangent souvent leurs cahiers ») ; jamais avec un CC de temps
 const GRAM_ADVI = Object.freeze(['souvent', 'parfois']); // en tête de phrase (« Souvent le chat dort dans le jardin »)
@@ -220,12 +241,13 @@ function gramFits(v, gab) {
   }
 }
 /* une phrase du gabarit, ou null (tirage impossible : on recommence) */
-function gramBuild(p, gab, target, rng, mod = 'none', only = null) { // only = id du seul verbe admis (P5 : être, pour un attribut)
+/* only = id du seul verbe admis (P5 : être, pour un attribut) ; acc (famille Accorder, toujours au présent) = { verb?: v → bool, subj?: (rng, v, t, ctx) → sujet, obj?: nom → bool (COD admis), after?: mots placés entre le sujet et le verbe } */
+function gramBuild(p, gab, target, rng, mod = 'none', only = null, acc = null) {
   const wantPron = mod === 'pron' || mod === 'pronneg', negm = mod === 'neg' || mod === 'pronneg';
-  const t = gramPick(rng, GRAM_THEMES), v = gramPick(rng, GRAM_IX.inTheme[t].filter(x => (!only || x.id === only) && gramFits(x, gab) && (!wantPron || (x.transitif && x.id !== 'avoir')) && (!negm || x.id !== 'avoir'))); if (!v) return null;
-  const tense = gab === 'pc' ? 'pc' : p < 3 ? 'present' : gramPick(rng, gab === 'inv' ? ['present', 'imparfait'] : ['present', 'imparfait', 'futur']);
+  const t = gramPick(rng, GRAM_THEMES), v = gramPick(rng, GRAM_IX.inTheme[t].filter(x => (!only || x.id === only) && (!acc || !acc.verb || acc.verb(x)) && gramFits(x, gab) && (!wantPron || (x.transitif && x.id !== 'avoir')) && (!negm || x.id !== 'avoir'))); if (!v) return null;
+  const tense = gab === 'pc' ? 'pc' : p < 3 || acc ? 'present' : gramPick(rng, gab === 'inv' ? ['present', 'imparfait'] : ['present', 'imparfait', 'futur']);
   const ctx = { used: [], adj: [], neg: false, pers: 'il', own: null };
-  const S = gab === 'long' ? gramSubjLong(rng, v, t, ctx, 'av') : gab === 'coord' ? gramSubjCoord(rng, v, t, ctx)
+  const S = acc && acc.subj ? acc.subj(rng, v, t, ctx) : gab === 'long' ? gramSubjLong(rng, v, t, ctx, 'av') : gab === 'coord' ? gramSubjCoord(rng, v, t, ctx)
     : gab === 'inv' && gramCoin(rng, 0.35) ? gramSubjLong(rng, v, t, ctx, '') : gramSubjSimple(rng, v, t, ctx, gab === 'inv' ? 0 : p === 3 ? 0.2 : 0.3);
   if (!S) return null;
   ctx.pers = S.pers; ctx.own = null;
@@ -234,7 +256,7 @@ function gramBuild(p, gab, target, rng, mod = 'none', only = null) { // only = i
   /* COD, pronom COD ou attribut */
   let O = null;
   if (v.transitif) {
-    const o = gramPick(rng, GRAM_NOUNS.filter(n => n.themes.includes(t) && v.objets.includes(n.classe) && !(v.objetsNon || []).includes(n.id) && !(S.animal && (v.objetsNonAnimal || []).includes(n.id)) && !ctx.used.includes(n.id)));
+    const o = gramPick(rng, GRAM_NOUNS.filter(n => (!acc || !acc.obj || acc.obj(n)) && n.themes.includes(t) && v.objets.includes(n.classe) && !(v.objetsNon || []).includes(n.id) && !(S.animal && (v.objetsNonAnimal || []).includes(n.id)) && !ctx.used.includes(n.id)));
     if (!o) return null;
     const d = gramDetNum(rng, o, 'obj', ctx);
     if (pron) O = [{ w: d.num === 'p' ? 'les' : o.genre === 'f' ? 'la' : 'le', nature: 'pron' }]; // le nom tiré ne sert qu'à rendre le pronom plausible : il n'est pas écrit
@@ -267,7 +289,7 @@ function gramBuild(p, gab, target, rng, mod = 'none', only = null) { // only = i
   seg('n', advI && [{ w: advI, nature: 'adv' }]); seg('c', ccp(lead), fnC(lead));
   if (gab === 'inv') { seg('v', [{ w: finite, nature: 'verbe' }]); seg('n', adv && [{ w: adv, nature: 'adv' }]); seg('s', S.parts); }
   else {
-    seg('s', S.parts); seg('n', neg); if (pron) seg('c', O, fnO);
+    seg('s', S.parts); seg('n', acc && acc.after); seg('n', neg); if (pron) seg('c', O, fnO);
     seg('v', [{ w: finite, nature: 'verbe' }]); seg('n', pas); seg('n', adv && [{ w: adv, nature: 'adv' }]);
     if (ppw) seg('v', [{ w: ppw, nature: 'verbe' }]);
     if (!pron) seg('c', O, fnO);
@@ -360,8 +382,148 @@ function gramGenerateMark(p, gab, target, rng, avoid) {
   throw new Error('Aucune phrase pour P' + p + ' ' + gab + ' ' + target);
 }
 
+/* ---------- Famille Accorder, P1–P3 : une phrase, un mot dont il manque la fin (voir l'en-tête, FAMILLE ACCORDER) ---------- */
+/* radical commun à des formes ÉCRITES au lexique, chacune = radical + sa fin ; null si ce n'est pas le cas (le mot n'entre pas) */
+function gramStem(forms, ends) { const st = forms[0].slice(0, forms[0].length - ends[0].length); return st && forms.every((f, i) => f === st + ends[i]) ? st : null; }
+const GRAM_ACC_VEND = Object.freeze(['e', 'es', 'e', 'ons', 'ez', 'ent']), GRAM_ACC_AEND = Object.freeze({ ms: '', fs: 'e', mp: 's', fp: 'es' });
+const GRAM_ACC_VSTEM = new Map(GRAM_VERBS.map(v => [v.id, gramStem(v.forms.present, GRAM_ACC_VEND)]).filter(x => x[1]));
+const GRAM_ACC_ASTEM = new Map(GRAM_ADJ.map(a => [a.id, gramStem([a.ms, a.fs, a.mp, a.fp], Object.values(GRAM_ACC_AEND))]).filter(x => x[1]));
+/* noms au pluriel : [radical, fin] ; -aux seulement pour -al, -ail (« chev__ », « trav__ ») */
+const GRAM_ACC_NSTEM = new Map(GRAM_NOUNS.map(n => { for (const [sg, pl] of [['', 's'], ['', 'x'], ['al', 'aux'], ['ail', 'aux']]) { const st = gramStem([n.sg, n.pl], [sg, pl]); if (st) return [n.id, [st, pl]]; } return null; }).filter(Boolean));
+/* noms écartés du trou : une AUTRE puce donnerait aussi un nom pluriel (« Les cousin__ » : cousins ou cousines) ; féminins calculés dans le lexique, plus ce qui n'y est pas (lapine, renarde, éléphante, sapine, prée, vente ; poireaux, pommeaux, trousseaux) */
+const GRAM_ACC_TWIN = new Set([...GRAM_NOUNS.filter(n => { const x = GRAM_ACC_NSTEM.get(n.id); return x && GRAM_ACC_CHIPS.p1.some(c => c.id !== x[1] && GRAM_NOUNS.some(y => y.pl === x[0] + c.id)); }).map(n => n.id), 'lapin', 'renard', 'elephant', 'sapin', 'pre', 'vent', 'poire', 'pomme', 'trousse']);
+/* couleurs d'un aliment, d'une plante ou d'un arbre : seulement celles qu'on voit (« une orange bleue », « un arbre bleu » : absurde) */
+const GRAM_ACC_COLOR = Object.freeze({ pomme: 'rouge jaune vert', poire: 'jaune vert', banane: 'jaune vert', haricot: 'vert rouge blanc', raisin: 'vert blanc', salade: 'vert', pain: 'blanc', fromage: 'blanc', chocolat: 'blanc',
+  fleur: 'rouge jaune bleu', tulipe: 'rouge jaune', feuille: 'rouge jaune vert', herbe: 'jaune vert', arbre: 'vert', buisson: 'vert', sapin: 'vert', chene: 'vert' });
+const gramAccColorOk = (n, a) => GRAM_ADJGRP[a.id] !== 'c' || !['aliment', 'plante', 'arbre'].includes(n.classe) || (GRAM_ACC_COLOR[n.id] || '').split(' ').includes(a.id);
+const GRAM_ACC_NBYW = new Map(GRAM_NOUNS.flatMap(n => [[n.sg, n], [n.pl, n]])), GRAM_ACC_ABYW = new Map(GRAM_ADJ.flatMap(a => [a.ms, a.fs, a.mp, a.fp].map(f => [f, a])));
+const gramNounOf = w => GRAM_ACC_NBYW.get(w), gramAdjOf = w => GRAM_ACC_ABYW.get(w);
+/* couples adjectif + nom refusés ici (le lexique les admet pour Analyser) : chaud et froid pour ce qui l'est, « joli » pour une personne (sauf fille, garçon), « petite maîtresse », « bon homme », « jeune fleur » */
+const GRAM_ACC_TEMP = Object.freeze({ chaud: ['soupe', 'gateau', 'tarte', 'pain', 'chocolat', 'haricot', 'oeuf', 'soleil'], froid: ['soupe', 'tarte', 'haricot', 'vent', 'pluie', 'brouillard'] });
+const gramAccAdjOk = (n, a) => gramAccColorOk(n, a) && (!GRAM_ACC_TEMP[a.id] || GRAM_ACC_TEMP[a.id].includes(n.id)) && !(a.id === 'joli' && n.classe === 'humain' && !['fille', 'garcon'].includes(n.id))
+  && !(['maitre', 'maitresse'].includes(n.id) && ['petit', 'grand', 'bon'].includes(a.id)) && !(a.id === 'bon' && n.id === 'homme') && !(a.id === 'jeune' && n.classe === 'plante');
+const GRAM_ACC_YOUNG = Object.freeze(['garcon', 'fille', 'ami', 'amie', 'frere', 'soeur', 'cousin', 'cousine']), GRAM_ACC_FRUIT = Object.freeze(['pomme', 'poire', 'banane', 'orange', 'raisin', 'carotte']);
+const GRAM_ACC_MOOD = Object.freeze(['content', 'heureux', 'joyeux', 'calme', 'sage', 'bruyant', 'gentil', 'curieux', 'courageux']); // états qui changent : « Ce matin mes cousines sont calmes »
+/* phrase admise pour Accorder : ni « leur(s) » ni « tous », et un sens qui tient (relecture de 600 phrases : voir l'en-tête, SENS) */
+function gramAccSane(s) {
+  const T = s.tokens, W = T.map(t => t.w.toLowerCase()), { subj, verb, cplts, cfn } = s.groups; if (W.some(w => /^(leurs?|tous)$/.test(w))) return false;
+  const adjs = T.filter(t => t.nature === 'adj').map(t => gramAdjOf(t.w.toLowerCase()).id); if (adjs.includes('petit') && adjs.includes('long')) return false;
+  const nounsIn = g => g.filter(i => T[i].nature === 'nom').map(i => gramNounOf(W[i])).filter(Boolean), at = f => cplts[cfn.indexOf(f)] || null;
+  if (!T.every((t, i) => { if (t.nature !== 'adj') return true; const a = gramAdjOf(W[i]);
+    return (s.vid === 'etre' && i > verb[0] ? nounsIn(subj) : [i - 1, i + 1].filter(k => T[k] && T[k].nature === 'nom').slice(0, 1).map(k => gramNounOf(W[k]))).every(n => gramAccAdjOk(n, a)); })) return false;
+  const S = nounsIn(subj), O = at('cod') && nounsIn(at('cod'))[0], oDet = at('cod') && W[at('cod')[0]], beast = S.length > 0 && S[0].classe === 'animal', place = at('ccl') ? gramWords(s, at('ccl')).toLowerCase() : '', freq = W.some(w => GRAM_FREQ.includes(w));
+  if (beast && O && (['ecrit', 'image', 'chose', 'meuble'].includes(O.classe) || /^(son|sa|ses)$/.test(oDet) || (O.classe === 'jouet' && s.vid === 'attraper' && !['chat', 'chien'].includes(S[0].id)))) return false; // « le lapin cherche la photo », « le canard cherche ses raisins »
+  if (S.length > 1 && T.some(t => t.nature === 'conj') && S.some(n => ['astre', 'meteo'].includes(n.classe))) return false; // « le soleil et l’étoile brillent »
+  if (place === 'sous la table' && S.some(n => n.classe === 'humain' && !['garcon', 'fille'].includes(n.id))) return false;
+  switch (s.vid) {
+    case 'aimer': return !(at('ccl') || at('cct')) && !W.includes('souvent') && !W.includes('parfois') && !(O && /^(une?|des|de)$/.test(oDet)); // « Nous aimons un frère le mercredi »
+    case 'etre': return !/^(une?|des)$/.test(W[subj[0]]) && (!(at('cct') || freq) || (S.every(n => ['humain', 'animal'].includes(n.classe)) && GRAM_ACC_MOOD.includes(adjs[adjs.length - 1]))); // « Le mercredi le cerf-volant est neuf »
+    case 'avoir': return !at('cct') && !freq;
+    case 'grandir': return !freq && !(at('ccl') && S.some(n => n.classe === 'humain')) && (!at('cct') || /printemps|vacances/.test(gramWords(s, at('cct')))) && S.every(n => n.classe === 'animal' || GRAM_ACC_YOUNG.includes(n.id));
+    case 'pousser': return !freq || W.includes('encore');
+    case 'preparer': return !(O && GRAM_ACC_FRUIT.includes(O.id)) && place !== 'dans l’escalier';
+    case 'tomber': return !S.some(n => n.id === 'vent') && (!at('cct') || (S.length > 0 && ['meteo', 'plante'].includes(S[0].classe)));
+    case 'arriver': return !['sur l’herbe', 'sur le canapé'].includes(place);
+    case 'entrer': return place !== 'dans l’escalier';
+    default: return true;
+  }
+}
+/* adjectif placé après un COD : écarté s'il pourrait aussi qualifier le sujet (« La fille regarde le chien content__ ») ou se lire comme un adverbe (« fort ») */
+function gramAccFree(a, s, i, g) {
+  if (g === s.groups.subj || i < s.groups.verb[0] || s.tokens[i + 1] && g.includes(i + 1)) return true;
+  const n = s.groups.subj.map(j => s.tokens[j]).find(t => t.nature === 'nom'), cls = n ? gramNounOf(n.w).classe : 'humain';
+  return a.id !== 'fort' && !a.classes.includes(cls) && !(a.classes.includes('humain') && cls === 'animal'); // « poli » aussi derrière un animal
+}
+/* trous possibles de la phrase : [{ id, stem, ans, giver:[ids] }] */
+function gramAccHoles(s, gab) {
+  const T = s.tokens, { subj, verb, cplts, cfn } = s.groups;
+  if (s.p > 1) {
+    const gapId = verb[0], v = GRAM_IX.verb[s.vid], stem = GRAM_ACC_VSTEM.get(v.id), cut = subj.findIndex(i => T[i].nature === 'prep' || T[i].nature === 'prep+det');
+    const heads = (cut < 0 ? subj : subj.slice(0, cut)).filter(i => T[i].nature === 'nom' || T[i].nature === 'pron'); // noyau(x) : jamais le complément du nom, jamais « et »
+    const giver = heads;
+    const k = v.forms.present.indexOf(T[gapId].w); return k < 0 ? [] : [{ id: gapId, stem, ans: GRAM_ACC_VEND[k], giver }]; // je et il : même forme, même fin
+  }
+  const out = [];
+  [subj, ...cplts.filter((g, k) => cfn[k] === 'cod' && g.length > 1)].forEach(g => {
+    const at = g.find(i => T[i].nature === 'nom'); if (at === undefined) return; // pronom sujet
+    const n = gramNounOf(T[at].w), num = T[at].w === n.pl ? 'p' : 's';
+    if (gab === 'nomgn') { const i = at, x = GRAM_ACC_NSTEM.get(n.id); if (num === 'p' && x && !GRAM_ACC_TWIN.has(n.id) && T[g[0]].w.toLowerCase() !== 'de') out.push({ id: i, stem: x[0], ans: x[1], giver: [g[0]] }); return; }
+    g.filter(i => T[i].nature === 'adj').forEach(i => { const a = gramAdjOf(T[i].w); if (GRAM_ACC_ASTEM.has(a.id) && gramAccFree(a, s, i, g)) out.push({ id: i, stem: GRAM_ACC_ASTEM.get(a.id), ans: GRAM_ACC_AEND[n.genre + num] || 'rien', giver: [at] }); });
+  });
+  return out;
+}
+/* tirage : [gabarit, fin voulue, poids] par palier ; la fin de la question précédente devient rare, celle d'avant un peu moins (GRAM_ACC_SAMEKEEP), pour des séries variées */
+const GRAM_ACC_MIX = Object.freeze({ 1: [['adjgn', 'rien', 14], ['adjgn', 'e', 15], ['adjgn', 's', 11], ['adjgn', 'es', 16], ['nomgn', 's', 14], ['nomgn', 'x', 14], ['nomgn', 'aux', 9]],
+  2: [['adj', 'e', 30], ['adj', 'es', 10], ['adj', 'ons', 10], ['adj', 'ez', 10], ['adj', 'ent', 32]],
+  3: [['cn', 'e', 14], ['cn', 'ent', 13], ['coord', 'ent', 13], ['sep', 'e', 7], ['sep', 'es', 11.5], ['sep', 'ons', 11.5], ['sep', 'ez', 11.5], ['sep', 'ent', 7], ['adv', 'e', 9], ['adv', 'ent', 6]] });
+const GRAM_ACC_SAMEKEEP = Object.freeze([0.12, 0.4]);
+/* P2, sujet il/elle/ils/elles/je et noms sans adjectif collé au verbe : minoritaires, sinon « le donneur est le mot juste avant » gagne (tu, nous, vous sont déjà collés) */
+const GRAM_ACC_P2 = Object.freeze({ pron: 0.08, bare: 0.05 });
+const GRAM_ACC_WILD = Object.freeze(['loup', 'renard', 'hibou', 'herisson', 'ecureuil', 'elephant', 'oiseau', 'feuille', 'herbe']); // jamais « le loup de ma voisine », « la feuille de notre frère pousse »
+const GRAM_ACC_MODS = Object.freeze({ adjgn: [['neg', 0.12], ['advA', 0.2], ['advI', 0.1]], nomgn: [['neg', 0.12], ['advA', 0.2], ['advI', 0.1]], adj: [['advA', 0.2], ['advI', 0.12]],
+  cn: [['advA', 0.2], ['advI', 0.12]], coord: [['advA', 0.2], ['advI', 0.12]], sep: [['pron', 0.5], ['pronneg', 0.2], ['neg', 0.3]], adv: [] }); // « Les chats aussi dorment », sans second adverbe
+/* sujet voulu : personne tirée de la fin (e : je, il/elle ou singulier ; ent : ils/elles ou pluriel) */
+function gramAccSubj(gab, ans) {
+  const num = ans === 'e' ? 's' : 'p';
+  const pron = (rng, v, ids) => { if (!v.sujets.includes('humain')) return null; const id = gramPick(rng, ids), pr = GRAM_PRON.find(x => x.id === id);
+    return { parts: [{ w: pr.w, nature: 'pron' }], idx: pr.idx, g: pr.genre, num: pr.idx >= 3 ? 'p' : 's', cls: ['humain'], ids: [], animal: false, pers: GRAM_PERS[pr.idx] }; };
+  const gn = (rng, v, t, ctx, shapes) => { const n = gramPick(rng, gramSubjCands(v, t, ctx)); if (!n) return null; const d = gramDetNum(rng, n, 'subj', ctx); if (gab === 'adv' && d.det === 'indef') d.det = 'def'; // « Le chat aussi dort », jamais « Un chat aussi »
+    return d.num === num ? gramFromGN(gramGN(rng, n, d, gramPick(rng, shapes), ctx)) : null; };
+  return (rng, v, t, ctx) => {
+    if (ans === 'es' || ans === 'ons' || ans === 'ez') return pron(rng, v, [{ es: 'tu', ons: 'nous', ez: 'vous' }[ans]]);
+    const ids = ans === 'e' ? ['je', 'il', 'elle'] : ['ils', 'elles'], r = gab === 'adj' || gab === 'sep' ? gramR(rng) : 1;
+    if (gab === 'adj') return r < GRAM_ACC_P2.pron ? pron(rng, v, ids) : gn(rng, v, t, ctx, r < GRAM_ACC_P2.pron + GRAM_ACC_P2.bare ? ['', 'av'] : ['ap', 'ap', 'avap']);
+    if (gab === 'sep') return r < 0.5 ? pron(rng, v, ids) : gn(rng, v, t, ctx, ['', '', 'av', 'ap']);
+    if (gab === 'coord') { const S = gramSubjCoord(rng, v, t, ctx); return S && S.parts.some(x => x.nature === 'nom' && gramNounOf(x.w).pl === x.w) && gramCoin(rng, 0.5) ? null : S; } // deux singuliers (« Le chat et la poule ») plus souvent : c'est le piège
+    if (gab === 'adv') return gn(rng, v, t, ctx, gab === 'adv' ? ['', 'av'] : ['']);
+    const S = gramSubjLong(rng, v, t, ctx, gramPick(rng, ['', 'av'])); if (!S || S.num !== num || GRAM_ACC_WILD.includes(S.ids[0]) || ctx.used.some((id, k) => k > 0 && ['homme', 'femme'].includes(id))) return null; // « la cousine des hommes »
+    const cn = gramNounOf(S.parts[S.parts.length - 1].w), same = (S.parts[S.parts.length - 1].w === cn.pl ? 'p' : 's') === num; // complément du nom de l'autre nombre deux fois sur trois : c'est le piège du palier
+    return same && !gramCoin(rng, 0.5) ? null : S;
+  };
+}
+/* phrases gardées moins souvent. P2 et P3 : les plus courtes. P1 : la dernière lettre du mot voisin ne doit pas donner la fin (« Le frère content », « La sœur contente » gardés plus souvent que « Le chat content », « La fille contente ») */
+function gramAccKeep(s) {
+  if (s.p > 1) return s.tokens.length < 4 ? 0.15 : s.tokens.length < 5 ? 0.5 : 1; // « Vous jouez. », « Tu le portes. », « Tu ne joues pas. » : vite répétées
+  if (s.gab === 'nomgn') return s.giver[0] === s.gap.id - 1 ? 0.4 : 1; // déterminant collé au nom : un peu moins souvent
+  const l = s.tokens[s.gap.id - 1].w.slice(-1); return s.ans === 'rien' ? (l === 'e' ? 1 : 0.2) : s.ans === 'e' ? (l === 'e' ? 0.3 : l === 'a' ? 0.12 : 1) : 1;
+}
+/* P1 : on impose au sujet ou au COD ce que demande la fin voulue (genre et nombre pour un adjectif, nom en -x ou -aux) ; sans cela, des centaines d'essais par phrase */
+function gramAccAim(rng, gab, want) {
+  if (want === 's' && gab === 'nomgn') return {};
+  const g = want === 'e' || want === 'es' ? 'f' : 'm', num = want === 'rien' || want === 'e' ? 's' : 'p';
+  const ok = gab === 'adjgn' ? n => n.genre === g : n => !!GRAM_ACC_NSTEM.get(n.id) && GRAM_ACC_NSTEM.get(n.id)[1] === want;
+  if (gramCoin(rng, gab === 'adjgn' ? 0.35 : 0.6)) return { obj: ok };
+  return { subj: (r, v, t, ctx) => { const n = gramPick(r, gramSubjCands(v, t, ctx).filter(ok)); if (!n) return null; const d = gramDetNum(r, n, 'subj', ctx);
+    return gab === 'adjgn' && d.num !== num ? null : gramFromGN(gramGN(r, n, d, gramPick(r, gab === 'adjgn' ? ['av', 'av', 'ap', 'ap', 'avap'] : ['', '', 'av', 'ap', 'avap']), ctx)); } };
+}
+function gramGenerateAcc(p, gab, rng = Math.random, avoid = '') { // gab null : tiré avec la fin (genGram)
+  if (![1, 2, 3].includes(p) || (gab !== null && !GRAM_GABS.acc[p].includes(gab))) throw new RangeError('Accorder, gabarit ou palier inconnus : P' + p + ' ' + gab);
+  const av = String(avoid || '').split('|'), rows = GRAM_ACC_MIX[p].filter(r => !gab || r[0] === gab);
+  const round = (r, n) => { // un gabarit et une fin voulus, puis au plus n phrases pour les trouver
+    const row = gramWeighted(r, rows.map(r => [r, r[2] * (r[1] === av[6] ? GRAM_ACC_SAMEKEEP[0] : r[1] === av[8] ? GRAM_ACC_SAMEKEEP[1] : 1)])), [g, want] = row;
+    const acc = p === 1 ? gramAccAim(r, g, want) : { verb: v => GRAM_ACC_VSTEM.has(v.id), subj: gramAccSubj(g, want), after: g === 'adv' ? [{ w: 'aussi', nature: 'adv' }] : null };
+    const sub = p === 3 ? g : gramCoin(r, GRAM_P2CCSV) ? 'ccsv' : gramPick(r, ['sv', 'svo', 'svcc']); let x = gramR(r), mod = 'none'; // forme tirée une fois : sa fréquence réelle est celle annoncée
+    for (const [k, q] of GRAM_ACC_MODS[g]) { if (x < q) { mod = k; break; } x -= q; } if (sub === 'ccsv' && mod === 'advI') mod = 'advA';
+    for (let i = 0; i < n; i++) {
+      const b = gramBuild(p, sub, null, r, mod, null, acc); if (!b || !gramAccSane(b)) continue;
+      const c = gramPick(r, gramAccHoles(b, g).filter(h => h.ans === want)); if (!c || !c.id) continue;
+      const full = c.stem + (want === 'rien' ? '' : want); if (b.tokens[c.id].w !== full) continue; // la forme écrite au lexique = radical + fin, sinon la phrase ne sert pas
+      if (av[0] === 'acc' && (b.text === av[5] || (av[2] === g && (c.stem === av[7] || (av[4] === b.vid && av[6] === want))))) continue;
+      const tokens = b.tokens.map(t => t.id === c.id ? Object.assign({}, t, { w: c.stem + '__' }) : t);
+      const s = { fam: 'acc', p, gab: g, key: ['acc', p, g, c.id, b.vid, b.text, want, c.stem, av[0] === 'acc' ? av[6] : ''].join('|'), tense: 'present', text: tokens.map((t, i) => (i && !t.glue ? ' ' : '') + t.w).join('') + '.', tokens,
+        gap: { id: c.id, stem: c.stem }, giver: c.giver.slice(), chips: p === 1 ? 'p1' : 'p23', ans: want, groups: b.groups, vid: b.vid };
+      if (gramR(r) < gramAccKeep(s)) return s;
+    }
+    return null;
+  };
+  for (let k = 0; k < 12; k++) { const s = round(rng, 400); if (s) return s; }
+  const fixed = gramLcg(p * 7919 + (gab || '').length * 104729 + 5); // rng dégénéré : tirage déterministe à graine fixe
+  for (let k = 0; k < 200; k++) { const s = round(fixed, 400); if (s) return s; }
+  throw new Error('Aucune phrase pour Accorder P' + p + ' ' + gab);
+}
+
 function gramGenerate(p, gab, target, rng = Math.random, avoid = '') {
-  if (!Object.prototype.hasOwnProperty.call(GRAM_GABS, p) || !GRAM_GABS[p].includes(gab) || !(p === 1 ? target === 'verb' : p === 2 ? target === 'subj' : p === 3 ? target === 'verb' || target === 'subj' : target === (p === 4 ? 'nat' : 'fn')))
+  if (!Number.isInteger(p) || !Object.prototype.hasOwnProperty.call(GRAM_GABS, p) || !GRAM_GABS[p].includes(gab) || !(p === 1 ? target === 'verb' : p === 2 ? target === 'subj' : p === 3 ? target === 'verb' || target === 'subj' : target === (p === 4 ? 'nat' : 'fn')))
     throw new RangeError('Gabarit ou cible inconnus : P' + p + ' ' + gab + ' ' + target);
   if (p > 3) return gramGenerateMark(p, gab, target, rng, avoid);
   const av = String(avoid || '').split('|');
@@ -379,6 +541,7 @@ function gramGenerate(p, gab, target, rng = Math.random, avoid = '') {
 }
 
 function genGram(fam, p, rng = Math.random, avoid = '') {
+  if (fam === 'acc') { if (![1, 2, 3].includes(p)) throw new RangeError('Accorder : palier hors 1..3 : ' + String(p)); return gramGenerateAcc(p, null, rng, avoid); }
   if (fam !== 'ana') throw new RangeError('Famille non jouable : ' + String(fam));
   if (!Number.isInteger(p) || p < 1 || p > 5) throw new RangeError('Palier hors 1..5 : ' + String(p));
   if (p > 3) return gramGenerate(p, gramPick(rng, GRAM_GABS[p]), p === 4 ? 'nat' : 'fn', rng, avoid);
