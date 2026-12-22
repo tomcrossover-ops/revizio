@@ -268,9 +268,9 @@ check('textes : contrôles par code (réel)', msgSuite(G) === 0, String(msgSuite
   const mk = store => make({ store: store || base() });
   let h = mk(); await h.wait(80); let T = h.t;
   check('API exposée', ['gramState', 'gramFinish', 'normGram', 'mergeGram', 'createGramRun'].every(k => typeof T[k] === 'function'));
-  check('constantes : série 5, passage 4, paliers jouables 3, maxP 5, r ≤ 4', T.GRAM_SERIES === 5 && T.GRAM_PASS === 4 && T.GRAM_LIVEP === 3 && T.GRAM_MAXP === 5 && T.GRAM_MAXR === 4);
+  check('constantes : série 5, passage 4, paliers jouables 5, maxP 5, r ≤ 4', T.GRAM_SERIES === 5 && T.GRAM_PASS === 4 && T.GRAM_LIVEP === 5 && T.GRAM_MAXP === 5 && T.GRAM_MAXR === 4);
   check('défauts : gramState neuf pour ana et acc, db.activity.gram = {}', J(T.gramState('ana')) === J({ p: 1, r: [], done: 0, mastered: false }) && J(T.gramState('acc')) === J(T.gramState('ana')) && J(T.db.activity.gram) === '{}', J(T.db.activity.gram));
-  for (const bad of [0, 4, 5, 1.5, '1', NaN, null, undefined, [1]]) { let ok = false; try { T.gramFinish('ana', bad, true); } catch (e) { ok = e.name === 'RangeError'; } check('gramFinish : palier ' + J(bad) + ' refusé', ok); }
+  for (const bad of [0, 6, -1, 1.5, 4.5, '1', NaN, null, undefined, [1]]) { let ok = false; try { T.gramFinish('ana', bad, true); } catch (e) { ok = e.name === 'RangeError'; } check('gramFinish : palier ' + J(bad) + ' refusé', ok); }
   for (const bad of ['geo', undefined, '', 'conv']) { let ok = false; try { T.gramState(bad); } catch (e) { ok = e.name === 'RangeError'; } check('gramState : famille ' + J(bad) + ' refusée', ok); }
   check('rien touché après les erreurs', J(T.db.activity.gram) === '{}' && T.db.activity.xp === 0);
   const play = (oks, p, fam) => { let r; for (const ok of oks) r = T.gramFinish(fam || 'ana', p || T.gramState(fam || 'ana').p, ok); return r; };
@@ -287,7 +287,7 @@ check('textes : contrôles par code (réel)', msgSuite(G) === 0, String(msgSuite
   h = mk(); await h.wait(80); T = h.t; r = T.gramFinish('ana', 3, true);
   check('essai libre P3 au palier 1 : continue, t [1], p inchangé, r inchangé', r.series === 'continue' && J(r.t) === '[1]' && r.p === 1 && J(T.gramState('ana').t) === J({ p: 3, r: [1] }) && J(T.gramState('ana').r) === '[]', J(r));
   r = play([1, 1, 1, 1].map(Boolean), 3);
-  check('essai libre P3 réussi (5/5) : passed, palier 3 validé → palier 4 débloqué (plafond LIVEP+1), t supprimé', r.series === 'passed' && r.p === 4 && J(r.t) === '[]' && T.gramState('ana').t === undefined && T.gramState('ana').p === 4 && T.gramState('ana').done === 5, J(r));
+  check('essai libre P3 réussi (5/5) : passed, palier 3 validé → palier 4 débloqué, t supprimé', r.series === 'passed' && r.p === 4 && J(r.t) === '[]' && T.gramState('ana').t === undefined && T.gramState('ana').p === 4 && T.gramState('ana').done === 5, J(r));
   h = mk(); await h.wait(80); T = h.t; r = play([1, 1, 0, 0, 1].map(Boolean), 2);
   check('essai libre P2 raté (3/5) : failed, t supprimé, rien d\'autre', r.series === 'failed' && r.p === 1 && T.gramState('ana').t === undefined && T.gramState('ana').p === 1 && T.gramState('ana').done === 5, J(r));
   h = mk(); await h.wait(80); T = h.t; play([1, 1, 1, 1].map(Boolean), 2); r = T.gramFinish('ana', 2, true);
@@ -298,12 +298,12 @@ check('textes : contrôles par code (réel)', msgSuite(G) === 0, String(msgSuite
   h = mk({ ...base(), activity: { days: [], gram: { ana: { p: 3, r: [1, 0], done: 9 } } } }); await h.wait(80); T = h.t;
   r = T.gramFinish('ana', 1, false); const st = T.gramState('ana');
   check('rejouer un palier plus bas ne touche ni p, ni r, ni t ; done avance', r.series === 'continue' && st.p === 3 && J(st.r) === '[1,0]' && st.t === undefined && st.done === 10 && J(r.r) === '[1,0]', J(st));
-  r = play([1, 1, 1].map(Boolean), 3); check('série P3 réussie : p plafonné à 4 (GRAM_LIVEP+1), pas de maîtrise', r.series === 'passed' && r.p === 4 && T.gramState('ana').mastered === false && T.gramState('ana').m === undefined && T.db.activity.gram.ana.m === undefined, J(r));
+  r = play([1, 1, 1].map(Boolean), 3); check('série P3 réussie : palier 4 débloqué, pas de maîtrise', r.series === 'passed' && r.p === 4 && T.gramState('ana').mastered === false && T.gramState('ana').m === undefined && T.db.activity.gram.ana.m === undefined, J(r));
   r = T.gramFinish('ana', 3, true);
   check('p = 4 : jouer P3 est un rejeu (rien ne bouge)', r.series === 'continue' && r.p === 4 && J(r.r) === '[]' && T.gramState('ana').p === 4);
   h = mk({ ...base(), activity: { days: [], gram: { ana: { p: 5, r: [], done: 40, m: true }, acc: { p: 4, r: [1], done: 2 } } } }); await h.wait(80); T = h.t;
   r = T.gramFinish('ana', 3, true);
-  check('sauvegarde plus récente (p = 5, m) : lue intacte, rejeu ne la dégrade pas', T.gramState('ana').p === 5 && T.gramState('ana').mastered === true && T.db.activity.gram.ana.m === true && T.gramState('ana').done === 41 && r.p === 5);
+  check('sauvegarde à p = 5, maîtrisée : lue intacte, rejeu ne la dégrade pas', T.gramState('ana').p === 5 && T.gramState('ana').mastered === true && T.db.activity.gram.ana.m === true && T.gramState('ana').done === 41 && r.p === 5);
   check('acc p = 4 conservé par la migration', T.gramState('acc').p === 4 && J(T.gramState('acc').r) === '[1]');
   h = mk(); await h.wait(80); T = h.t; const xp0 = T.db.activity.xp; T.gramFinish('ana', 1, true); const xp1 = T.db.activity.xp; T.gramFinish('ana', 1, false);
   check('XP : réussite comptée, échec non ; l\'effort compte (objectif du jour)', xp1 > xp0 && T.db.activity.xp === xp1 && T.questState().qs >= 2, xp0 + ' ' + xp1);

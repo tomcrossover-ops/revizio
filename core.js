@@ -233,7 +233,7 @@ function mergeGeo(a, b) { return mergeSeries(a, b, ['pts', 'dds', 'par', 'bis', 
 function convEmpty(c) { return !c || typeof c !== 'object' || Array.isArray(c) || !Object.keys(c).length; }
 function normConv(c) { return convEmpty(c) ? {} : normSeries({ conv: c }, ['conv'], 5, 4).conv || {}; }
 function mergeConv(a, b) { return mergeSeries({ conv: convEmpty(a) ? undefined : a }, { conv: convEmpty(b) ? undefined : b }, ['conv'], 5, 4).conv || {}; }
-/* Atelier de grammaire : familles ana et acc, 5 paliers dès la 3.47 (le lot 1 n'en joue que 3), au plus 4 résultats en cours (série de 5 = GRAM_SERIES - 1, vérifié par tests/t95.js).
+/* Atelier de grammaire : familles ana et acc, 5 paliers (tous jouables depuis la 3.48), au plus 4 résultats en cours (série de 5 = GRAM_SERIES - 1, vérifié par tests/t95.js).
    Même forme que geo (une entrée par famille) ; une famille inconnue (sauvegarde d'une version future) n'est pas conservée, comme pour calc et geo. */
 function normGram(g) { return normSeries(g, ['ana', 'acc'], 5, 4); }
 function mergeGram(a, b) { return mergeSeries(a, b, ['ana', 'acc'], 5, 4); }

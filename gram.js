@@ -413,17 +413,28 @@ function genGram(fam, p, rng = Math.random, avoid = '') {
    Noyau : le 1ᵉʳ nom du groupe sujet, ou chaque nom AVANT le complément du nom d'un sujet coordonné (présence d'un mot de nature conj). Les codes subj-is-verb, subj-is-cplt, subj-partial-coord, subj-missing-cn, subj-only-cn et subj-incomplete
    s'ajoutent à la liste du plan (verb-tool-word et subj-tool-word : décision du contrôleur). Phrase mal formée (cible inconnue, groupe vide) : TypeError.
 
-   ÉTAT : GRAM_SERIES = 5 (série), GRAM_PASS = 4 (réussites pour passer), GRAM_LIVEP = 3 (paliers jouables au lot 1), GRAM_MAXP = 5, GRAM_MAXR = 4 ; db.activity.gram[fam] = { p, r, done, m?, t? } pour fam ∈ GRAM_FAMS
+   RUN À CHOIX (paliers 4 et 5 ; lot 2, tâche 2)
+   createGramChoiceRun(sentence) → { layout:{ tokens:[{ id, w, glue }], mark:[ids], kind:'nat'|'fn', options:[{ id, label }] }, choose(id), validate(), active(), state(), done(), result() }
+   - layout : les mots, les ids de la cible (mark), la liste FIXE des puces (GRAM_NATS ou GRAM_FNS, gelées). Jamais la réponse, ni nature, ni fonction, ni clé (la clé contient la réponse).
+   - choose(id) : choisit une puce, à la place de la précédente ; renvoie true si elle est choisie. Idempotent : retoucher la même puce la laisse choisie. Id inconnu ou question finie : false, rien ne change.
+   - validate(), active(), state(), done(), result() : comme createGramRun ; reveal et state().selected portent des ids de PUCES. Revalider la même puce fausse compte comme 2ᵉ échec : c'est à l'écran de l'empêcher (failKey).
+   - TypeError si la phrase est mal formée, ou si ans ne correspond pas à l'annotation de la cible (nature du mot ; fonction du groupe).
+   Diagnostics : gramDiagnose(sentence, puce) → code calculé sur la PAIRE (réponse donnée, bonne réponse), sans ordre ; 1ʳᵉ règle vraie de GRAM_NRULES / GRAM_FRULES, '…-other' en dernier (les autres s'excluent).
+     nat-det-vs-pron n'est déclaré que pour un mot qui peut être les deux (GRAM_DETPRON). LE CODE DÉSIGNE LA PAIRE, DONC LA RÉPONSE : l'écran ne doit pas le mettre dans le DOM.
+   Messages : une question à se poser, vraie pour CETTE phrase ; le nom de la bonne réponse n'y figure jamais (tests/t99.js) ; il n'arrive qu'avec explain.
+
+   ÉTAT : GRAM_SERIES = 5 (série), GRAM_PASS = 4 (réussites pour passer), GRAM_LIVEP = 5 (paliers jouables : tous depuis la 3.48), GRAM_MAXP = 5, GRAM_MAXR = 4 ; db.activity.gram[fam] = { p, r, done, m?, t? } pour fam ∈ GRAM_FAMS
    (même forme que geo et que conv, normalisée dans migrate et fusionnée dans applyBackup par core.js : normGram / mergeGram). Cette section est la seule de gram.js qui lit `db`.
-   Le palier débloqué plafonne à GRAM_LIVEP + 1 (= 4 : « Bientôt » à l'écran) ; la maîtrise `m` n'est atteignable qu'à p = GRAM_MAXP. Un p = 4 ou 5 lu dans une sauvegarde plus récente reste intact.
+   Le palier débloqué plafonne à GRAM_MAXP ; la maîtrise `m` n'est atteignable que par une série réussie jouée à p = GRAM_MAXP.
    ===================================================================================================================== */
-const GRAM_SERIES = 5, GRAM_PASS = 4, GRAM_LIVEP = 3, GRAM_MAXP = 5, GRAM_MAXR = GRAM_SERIES - 1, GRAM_FAMS = Object.freeze(['ana', 'acc']); // core.js (normGram) en garde des littéraux (5, 4, ['ana','acc']) : tests/t95.js
-const GRAM_Q = Object.freeze({ verb: 'Touche le verbe (tous les mots qui le forment).', subj: 'Touche le sujet du verbe. Pose-toi la question : Qui est-ce qui … ?' });
+const GRAM_SERIES = 5, GRAM_PASS = 4, GRAM_LIVEP = 5, GRAM_MAXP = 5, GRAM_MAXR = GRAM_SERIES - 1, GRAM_FAMS = Object.freeze(['ana', 'acc']); // core.js (normGram) en garde des littéraux (5, 4, ['ana','acc']) : tests/t95.js
+const GRAM_Q = Object.freeze({ verb: 'Touche le verbe (tous les mots qui le forment).', subj: 'Touche le sujet du verbe. Pose-toi la question : Qui est-ce qui … ?',
+  nat: 'Quelle est la nature du mot marqué ?', fn: 'Quelle est la fonction du groupe marqué ?' });
 
 /* contexte d'analyse : rôle de chaque mot (subj | verb | cplt | tool), noyaux, mots du complément du nom */
 function gramCtx(s, sel) {
   if (!s || !Array.isArray(s.tokens) || !s.groups || !Array.isArray(s.groups.subj) || !Array.isArray(s.groups.verb) || !s.groups.subj.length || !s.groups.verb.length) throw new TypeError('Phrase mal formée');
-  if (s.target !== 'verb' && s.target !== 'subj') throw new TypeError('Cible inconnue : ' + String(s.target));
+  if (!Object.prototype.hasOwnProperty.call(GRAM_Q, s.target)) throw new TypeError('Cible inconnue : ' + String(s.target));
   const role = Object.create(null); s.tokens.forEach(t => { role[t.id] = 'tool'; });
   (s.groups.cplts || []).forEach(g => g.forEach(i => { role[i] = 'cplt'; })); s.groups.subj.forEach(i => { role[i] = 'subj'; }); s.groups.verb.forEach(i => { role[i] = 'verb'; });
   const tok = Object.create(null); s.tokens.forEach(t => { tok[t.id] = t; });
@@ -459,6 +470,7 @@ const GRAM_SRULES = [
   ['subj-incomplete', () => true]
 ];
 function gramDiagnose(s, selection) {
+  if (s && (s.target === 'nat' || s.target === 'fn')) return gramChoiceDiagnose(s, selection);
   const sel = [...new Set((Array.isArray(selection) ? selection : []).filter(Number.isInteger))].sort((a, b) => a - b), c = gramCtx(s, sel);
   if (gramSameSet(sel, s.target === 'verb' ? c.V : c.SU)) return { ok: true };
   return { ok: false, code: (s.target === 'verb' ? GRAM_VRULES : GRAM_SRULES).find(r => r[1](c))[0] };
@@ -502,6 +514,7 @@ function gramQtext(s, c) {
 const gramQuestion = (s, c) => 'Qui est-ce qui ' + gramQtext(s, c) + ' ?';
 const gramIsPrep = (c, ids) => ids.length > 0 && ids.every(i => c.nat(i) === 'prep' || c.nat(i) === 'prep+det');
 function gramMsg(s, code, selection) {
+  if (s && (s.target === 'nat' || s.target === 'fn')) return s.target === 'nat' ? gramNatMsg(s, code, selection) : gramFnMsg(s, code, selection);
   const c = gramCtx(s, selection), w = '« ' + gramWords(s, c.sel) + ' »', Q = gramQuestion(s, c);
   const toolIds = c.sel.filter(i => c.role[i] === 'tool'), negs = toolIds.filter(i => GRAM_NEGW.includes(c.tok[i].w.toLowerCase())).map(i => c.tok[i].w), advs = toolIds.filter(i => !GRAM_NEGW.includes(c.tok[i].w.toLowerCase())).map(i => c.tok[i].w);
   const toolText = tail => [negs.length ? gramQuote(negs) + (negs.length > 1 ? ' font' : ' fait') + ' partie de « ne … pas », qui encadre le verbe ' + tail + '.' : '',
@@ -537,6 +550,7 @@ function gramMsg(s, code, selection) {
 }
 /* explication après le 2ᵉ échec : la bonne réponse et la façon de la trouver (calculée depuis les groupes de CETTE phrase ; « ne … pas » et adverbes cités seulement s'ils y sont) */
 function gramExplain(s) {
+  if (s && (s.target === 'nat' || s.target === 'fn')) return s.target === 'nat' ? gramNatExplain(s) : gramFnExplain(s);
   const c = gramCtx(s, []), vw = gramWords(s, c.V), sw = gramWords(s, c.SU), tools = s.tokens.filter(t => c.role[t.id] === 'tool').map(t => t.w);
   const neg = tools.some(x => GRAM_NEGW.includes(x.toLowerCase())), advs = tools.filter(x => !GRAM_NEGW.includes(x.toLowerCase()));
   if (s.target === 'verb') return 'Le verbe est « ' + vw + ' ». ' + (c.V.length > 1 ? 'Au passé composé il est formé de deux mots (l’auxiliaire et le participe)' + (tools.length ? ', même si d’autres mots s’y glissent' : '') + '. ' : 'C’est le mot qui change quand on change le temps (hier, demain). ')
@@ -547,6 +561,7 @@ function gramExplain(s) {
 
 function createGramRun(sentence) {
   gramCtx(sentence, []); // refuse une phrase mal formée
+  if (sentence.target !== 'verb' && sentence.target !== 'subj') throw new TypeError('Cible à choix : voir createGramChoiceRun');
   const s = JSON.parse(JSON.stringify(sentence)), // copie : aucune référence vivante à la phrase de l'appelant
      ids = s.tokens.map(t => t.id), want = (s.target === 'verb' ? s.groups.verb : s.groups.subj).slice().sort((a, b) => a - b), sel = [], errors = [];
   let status = 'pending', tries = 0, over = false;
@@ -576,6 +591,196 @@ function createGramRun(sentence) {
   return run;
 }
 
+/* ---------- Paliers 4 et 5 : diagnostics et messages des réponses à choix ---------- */
+const GRAM_DETPRON = Object.freeze(['le', 'la', 'les', 'l’', 'leur']); // déterminant devant un nom, pronom devant un verbe
+/* ce que précise un adverbe : une fréquence, un moment, ou (encore, déjà : ni l'un ni l'autre à coup sûr) le verbe */
+const gramAdvWhat = (w, c) => ['souvent', 'toujours', 'parfois'].includes(w) ? 'à quelle fréquence cela se passe' : ['encore', 'déjà'].includes(w) ? 'le sens du verbe ' + c.q(c.V) : 'à quel moment cela se passe';
+const gramPair = (c, u, v) => (c.x === u && c.a === v) || (c.x === v && c.a === u);
+/* c = { x: réponse donnée, a: bonne réponse, w: mot marqué en minuscules } ; 1ʳᵉ règle vraie (tableaux modifiables exprès : tests/t99.js) */
+const GRAM_NRULES = [
+  ['nat-det-vs-pron', c => gramPair(c, 'det', 'pron') && GRAM_DETPRON.includes(c.w)],
+  ['nat-adj-vs-nom', c => gramPair(c, 'adj', 'nom')],
+  ['nat-verbe-vs-nom', c => gramPair(c, 'verbe', 'nom')],
+  ['nat-adv-vs-adj', c => gramPair(c, 'adv', 'adj')],
+  ['nat-prep-vs-det', c => gramPair(c, 'prep', 'det')],
+  ['nat-other', () => true]
+];
+const GRAM_FRULES = [
+  ['fn-cod-vs-ccl', c => gramPair(c, 'cod', 'ccl')],
+  ['fn-cod-vs-cct', c => gramPair(c, 'cod', 'cct')],
+  ['fn-attr-vs-cod', c => gramPair(c, 'attr', 'cod')],
+  ['fn-ccl-vs-cct', c => gramPair(c, 'ccl', 'cct')],
+  ['fn-sujet-vs-cod', c => gramPair(c, 'sujet', 'cod')],
+  ['fn-other', () => true]
+];
+const gramOptions = kind => kind === 'nat' ? GRAM_NATS : GRAM_FNS;
+/* contexte d'une phrase à choix ; refuse une cible incohérente avec les annotations (jamais de réponse fausse à cause d'une phrase mal construite) */
+function gramMarkCtx(s) {
+  const tgt = s && Array.isArray(s.tgt) ? s.tgt : [], c = gramCtx(s, tgt), cplts = s.groups.cplts || [], cfn = s.groups.cfn || [];
+  const k = cplts.findIndex(g => gramSameSet(g, tgt)), i = tgt[0];
+  if (!tgt.length || tgt.some(id => !c.tok[id]) || !gramOptions(s.target).some(o => o.id === s.ans)
+    || !(s.target === 'nat' ? tgt.length === 1 && c.nat(i) === s.ans : s.ans === 'sujet' ? gramSameSet(tgt, s.groups.subj) : k >= 0 && cfn[k] === s.ans)) throw new TypeError('Cible incohérente');
+  const q = ids => '« ' + gramWords(s, ids) + ' »', grp = [s.groups.subj, s.groups.verb, ...cplts].find(g => g.includes(i)) || [i], after = grp.filter(id => id > i);
+  return Object.assign(c, { q, i, w: c.tok[i].w.toLowerCase(), W: q(tgt), grp, after, attr: grp.length === 1 && c.nat(i) === 'adj', isSubj: s.groups.subj.includes(i),
+    noun: after.find(id => c.nat(id) === 'nom'), // nom qui suit dans le même groupe (déterminant, préposition)
+    adjNoun: [i + 1, i - 1].find(id => grp.includes(id) && c.nat(id) === 'nom'), // nom que l'adjectif qualifie : toujours son voisin (juste après, sinon juste avant)
+    inv: s.groups.subj[0] > c.V[0] });
+}
+function gramChoiceDiagnose(s, x) {
+  const c = gramMarkCtx(s); if (!gramOptions(s.target).some(o => o.id === x)) throw new TypeError('Réponse inconnue : ' + String(x));
+  if (x === s.ans) return { ok: true };
+  return { ok: false, code: (s.target === 'nat' ? GRAM_NRULES : GRAM_FRULES).find(r => r[1]({ x, a: s.ans, w: c.w }))[0] };
+}
+const GRAM_THINGS = 'une personne, un animal, une chose, un lieu ou un moment';
+/* accord à essayer pour que cet adjectif change vraiment de forme : nombre d'abord, genre si le nombre ne se voit pas (« heureux », « gros ») */
+function gramAgree(w) {
+  const a = GRAM_ADJ.find(x => [x.ms, x.fs, x.mp, x.fp].includes(w)); if (!a) return 'au pluriel';
+  if (w === a.ms && w === a.mp) return 'féminin';
+  return w === a.mp || w === a.fp ? 'au singulier' : 'au pluriel';
+}
+/* critère de la réponse DONNÉE (vrai en général) ; le nom de la bonne réponse `a` n'y figure pas */
+const GRAM_NATCRIT = Object.freeze({
+  det: a => 'Un déterminant est un petit mot comme un, la ou mes' + (a === 'nom' ? '.' : ', placé devant un nom.'),
+  nom: () => 'Devant un nom, on peut mettre un, la, des ou mes.',
+  adj: () => 'Un adjectif dit comment est une personne, un animal ou une chose.',
+  verbe: () => 'Un verbe change de forme quand on le conjugue.',
+  pron: a => 'Un pronom remplace ' + (a === 'nom' ? 'un autre groupe de mots' : 'un nom') + ' (il, elle, nous…).',
+  adv: a => a === 'prep' ? 'Un adverbe (souvent, hier…) n’introduit pas d’autres mots.' : 'Un adverbe s’écrit toujours de la même façon (souvent, hier…).',
+  prep: () => 'Une préposition introduit d’autres mots (dans la cour, de mon voisin).'
+});
+/* question qui mène à la BONNE réponse, sans la nommer */
+function gramNatAsk(s, c) {
+  const M = 'Le mot ' + c.W, V = c.q(c.V);
+  switch (s.ans) {
+    case 'det': return M + ' accompagne-t-il le nom ' + c.q([c.noun]) + ' ? Indique-t-il si ce nom est au singulier ou au pluriel ?';
+    case 'nom': return M + ' désigne-t-il ' + GRAM_THINGS + ' ?';
+    case 'adj': return M + ' dit-il comment est ' + (c.attr ? 'le sujet ' + c.q(c.SU) : c.q([c.adjNoun])) + ' ?';
+    case 'verbe': return c.V.length > 1 ? 'Regarde ' + V + ' : ces deux mots vont ensemble. Le mot marqué est ' + c.W + '. Dis la phrase au présent ou au futur : que deviennent ces deux mots ?'
+      : 'Dis la phrase à un autre temps (passé, présent ou futur) : le mot ' + c.W + ' change-t-il ?';
+    case 'pron': {
+      if (!c.isSubj) return M + ' est juste devant ' + c.q([c.i + 1]) + '. Remplace-t-il un nom qu’on n’a pas écrit ?';
+      const who = { je: 'la personne qui parle', 'j’': 'la personne qui parle', nous: 'les personnes qui parlent', tu: 'la personne à qui l’on parle', vous: 'la ou les personnes à qui l’on parle' }[c.w];
+      if (who) return M + ' désigne-t-il ' + who + ' ?';
+      return 'Peut-on mettre à la place de ' + c.W + ' un nom avec son déterminant, comme ' + ({ elle: 'la fille', ils: 'les garçons', elles: 'les filles' }[c.w] || 'le garçon') + ' ?';
+    }
+    case 'adv': {
+      const ne = c.w === 'pas' && s.tokens.find(t => /^n(e|’)$/i.test(t.w));
+      if (ne) return M + ' va avec ' + c.q([ne.id]) + ' : que changent ces deux mots au sens de la phrase ?';
+      return M + ' précise-t-il ' + gramAdvWhat(c.w, c) + ' ? S’écrit-il toujours de la même façon ?';
+    }
+    default: return 'Regarde ce qui suit : ' + c.q(c.after) + '. Le mot ' + c.W + ' sert-il à relier ' + (c.after.length > 1 ? 'ces mots' : 'ce mot') + ' au reste de la phrase ?';
+  }
+}
+function gramNatMsg(s, code, x) {
+  const c = gramMarkCtx(s), a = s.ans, M = 'Le mot ' + c.W;
+  switch (code) {
+    case 'nat-det-vs-pron': return 'Regarde ce qui vient juste après ' + c.W + ' : ' + c.q(a === 'det' ? c.after.filter(id => id <= c.noun) : [c.i + 1]) + '. ' + M + ' accompagne-t-il un nom, ou remplace-t-il un nom qu’on n’a pas écrit ?';
+    case 'nat-adj-vs-nom': return a === 'adj' ? M + ' désigne-t-il une personne, un animal ou une chose, ou dit-il comment est ' + (c.attr ? 'le sujet ' + c.q(c.SU) : c.q([c.adjNoun])) + ' ?'
+      : M + ' dit-il comment est quelqu’un ou quelque chose, ou désigne-t-il ' + GRAM_THINGS + ' ?';
+    case 'nat-verbe-vs-nom': return a === 'verbe' ? (c.V.length > 1 ? '' : 'Un nom ne change pas quand on change le temps de la phrase. ') + gramNatAsk(s, c)
+      : 'Dis la phrase à un autre temps (passé, présent ou futur) : le mot ' + c.W + ' change-t-il ? Désigne-t-il ' + GRAM_THINGS + ' ?';
+    case 'nat-adv-vs-adj': return a === 'adj' ? 'Un adverbe s’écrit toujours de la même façon. Avec un ' + (c.attr ? 'sujet ' + gramAgree(c.w) : 'nom ' + gramAgree(c.w) + ' à la place de ' + c.q([c.adjNoun])) + ', le mot ' + c.W + ' changerait-il ?'
+      : 'Un adjectif s’accorde avec un nom (petit, petite, petits). ' + M + ' peut-il changer ainsi, ou s’écrit-il toujours de la même façon ?';
+    case 'nat-prep-vs-det': {
+      if (a === 'det') { const pl = c.tok[c.noun].w, n = GRAM_NOUNS.find(y => y.pl === pl && y.sg !== pl), many = !!n || /^(les|des|[mts]es|[nv]os|leurs|ces)$/.test(c.w);
+        return 'Une préposition ne s’accorde pas avec le nom. Remplace ' + c.q([c.noun]) + ' par un nom au ' + (many ? 'singulier' : 'pluriel') + ' : le mot ' + c.W + ' changerait-il ?'; }
+      const d = c.after.length && c.nat(c.after[0]) === 'det' ? c.after[0] : -1;
+      return d >= 0 ? 'Regarde ce qui suit ' + c.W + ' : dans ' + c.q(c.after) + ', il y a déjà un déterminant, ' + c.q([d]) + '. ' + M + ' accompagne-t-il un nom, ou sert-il à relier ces mots au reste de la phrase ?'
+        : 'Un déterminant change avec le nom (un, une, des). ' + M + ' peut-il changer ainsi, ou sert-il seulement à introduire ' + c.q(c.after) + ' ?';
+    }
+    default:
+      if (a === 'verbe' && x === 'prep' && c.w === 'a') return 'Attention, a et à se ressemblent. Remplace ' + c.W + ' par « avait » : la phrase a-t-elle encore un sens ?';
+      if (a === 'prep' && x === 'verbe' && c.w === 'à') return 'Attention, a et à se ressemblent. Remplace ' + c.W + ' par « avait » : la phrase a-t-elle encore un sens ?';
+      return GRAM_NATCRIT[x](a) + ' ' + gramNatAsk(s, c);
+  }
+}
+/* mot interrogatif du COD : qui (nom de personne), quoi, « qui ou quoi » pour un pronom (le nom remplacé n'est pas écrit) */
+function gramCodQ(c) {
+  const id = c.sel.find(i => c.nat(i) === 'nom'), n = id !== undefined && GRAM_NOUNS.find(y => y.sg === c.tok[id].w || y.pl === c.tok[id].w);
+  return id === undefined ? 'qui ou quoi' : n && n.classe === 'humain' ? 'qui' : 'quoi';
+}
+function gramFnMsg(s, code, x) {
+  const c = gramMarkCtx(s), a = s.ans, G = (c.sel.length > 1 ? 'Le groupe ' : 'Le mot ') + c.W, g = G[0].toLowerCase() + G.slice(1), Q = gramQuestion(s, c), v = gramWords(s, c.V), ask = w => '« ' + v + ' ' + w + ' ? »';
+  const ccq = x === 'ccl' ? 'où ?' : 'quand ?', ccn = x === 'ccl' ? 'Un CC de lieu' : 'Un CC de temps';
+  if (a === 'cod') {
+    const o = gramCodQ(c), pron = c.sel.length === 1 && c.nat(c.i) === 'pron';
+    if (x === 'attr') return 'L’attribut dit comment est le sujet, avec le verbe être. Quel est le verbe de cette phrase ? ' + G + ' répond-il à la question ' + ask(o) + ' ?';
+    if (x === 'sujet') return 'Pose la question : ' + Q + ' ' + G + ' répond-il à cette question, ou à la question ' + ask(o) + ' ?';
+    return pron ? G + ' remplace un nom qu’on n’a pas écrit. Ce nom répondrait-il à la question ' + ask(ccq.slice(0, -2)) + ' ou à la question ' + ask(o) + ' ?'
+      : 'Pose deux questions après le verbe : ' + ask(o) + ' et ' + ask(ccq.slice(0, -2)) + '. À laquelle ' + g + ' répond-il ? Peut-on le remplacer par le, la, l’ ou les ?';
+  }
+  if (a === 'ccl' || a === 'cct') {
+    if (x === 'cod') return 'Un COD répond à la question qui ? ou quoi ? posée après le verbe. ' + G + ' répond-il à l’une de ces questions, ou à une autre : où ? quand ?';
+    if (x === 'attr') return 'L’attribut dit comment est le sujet, avec le verbe être. ' + G + ' dit-il comment est le sujet, ou répond-il à une autre question : où ? quand ?';
+    if (x === 'sujet') return 'Pose la question : ' + Q + ' ' + G + ' répond-il à cette question, ou à une autre : où ? quand ?';
+    return 'Pose les deux questions : où ? et quand ? À laquelle ' + g + ' répond-il ?';
+  }
+  if (a === 'attr') {
+    if (x === 'cod') return 'Regarde le verbe : ' + c.q(c.V) + '. Est-ce une action faite sur quelqu’un ou sur quelque chose ? ' + G + ' désigne-t-il une autre personne ou une autre chose, ou dit-il comment est le sujet ?';
+    if (x === 'sujet') return 'Le sujet dit de qui ou de quoi on parle. ' + G + ' dit-il de qui ou de quoi on parle, ou comment est cette personne, cet animal ou cette chose ?';
+    return ccn + ' répond à la question ' + ccq + ' ' + G + ' répond-il à cette question, ou dit-il comment est le sujet ?';
+  }
+  /* bonne réponse : sujet */
+  const own = 'Pose aussi cette question : ' + Q + ' ' + G + ' y répond-il ?';
+  if (x === 'cod') return 'Un COD répond à la question qui ? ou quoi ? posée après le verbe. ' + own + (c.inv ? ' Attention : un groupe placé après le verbe n’est pas toujours un COD.' : '');
+  return (x === 'attr' ? 'Un attribut dit comment est quelqu’un ou quelque chose, avec le verbe être.' : ccn + ' répond à la question ' + ccq) + ' ' + own;
+}
+/* explications (2ᵉ échec) : la bonne réponse et ce qui la prouve dans CETTE phrase */
+function gramNatExplain(s) {
+  const c = gramMarkCtx(s), W = c.W, V = c.q(c.V), verb = GRAM_IX.verb[s.vid], inf = verb ? ' ' + verb.inf : '';
+  switch (s.ans) {
+    case 'det': return W + ' est un déterminant : il accompagne le nom ' + c.q([c.noun]) + ' et indique s’il est au singulier ou au pluriel.' + (GRAM_DETPRON.includes(c.w) ? ' Devant un verbe, ce serait un pronom.' : '');
+    case 'nom': { const b = c.grp.includes(c.i - 1) && c.nat(c.i - 1) === 'adj' ? c.i - 2 : c.i - 1, d = c.grp.includes(b) && c.nat(b) === 'det' ? b : undefined; // son propre déterminant (« du fermier » n'en montre pas)
+      return W + ' est un nom : un nom désigne ' + GRAM_THINGS + '.' + (d !== undefined ? ' Ici, il a un déterminant : ' + c.q([d]) + '.' : ''); }
+    case 'adj': return W + ' est un adjectif : il dit comment est ' + (c.attr ? 'le sujet ' + c.q(c.SU) + ', même s’il en est séparé par le verbe ' + V + ', et il s’accorde avec lui.' : c.q([c.adjNoun]) + ' et il s’accorde avec ce nom.');
+    case 'verbe':
+      if (c.V.length < 2) return W + ' est un verbe : c’est ' + (inf ? 'le verbe' + inf + ', conjugué' : 'un mot conjugué') + '. Il change quand on change le temps de la phrase.';
+      return c.i === c.V[0] ? W + ' est un verbe : c’est l’auxiliaire ' + (verb && verb.aux === 'etre' ? 'être' : 'avoir') + '. Avec le participe passé ' + c.q([c.V[1]]) + ', il forme le passé composé.'
+        : W + ' est un verbe : c’est le participe passé' + (inf ? ' du verbe' + inf : '') + '. Avec l’auxiliaire ' + c.q([c.V[0]]) + ', il forme le passé composé.';
+    case 'pron': return c.isSubj ? W + ' est un pronom personnel : c’est le sujet du verbe ' + V + '. Il désigne une ou plusieurs personnes sans employer de nom.'
+      : W + ' est un pronom : il remplace un nom qu’on n’a pas écrit et il est placé devant le verbe ' + V + '.' + (GRAM_DETPRON.includes(c.w) ? ' Devant un nom, ce serait un déterminant.' : '');
+    case 'adv': { const ne = c.w === 'pas' && s.tokens.find(t => /^n(e|’)$/i.test(t.w));
+      return W + ' est un adverbe : ' + (ne ? 'avec ' + c.q([ne.id]) + ', il met la phrase à la forme négative' : 'il précise ' + gramAdvWhat(c.w, c)) + '. Il s’écrit toujours de la même façon.'; }
+    default: return W + ' est une préposition : elle introduit ' + c.q(c.after) + ' et relie ' + (c.after.length > 1 ? 'ces mots' : 'ce mot') + ' au reste de la phrase. Elle ne s’accorde jamais.';
+  }
+}
+function gramFnExplain(s) {
+  const c = gramMarkCtx(s), W = c.W, V = c.q(c.V), v = gramWords(s, c.V);
+  switch (s.ans) {
+    case 'sujet': return gramQuestion(s, c) + ' La réponse est ' + W + ' : c’est le sujet du verbe ' + V + '.' + (c.inv ? ' Ici, le sujet est placé après le verbe.' : '');
+    case 'cod': return c.sel.length === 1 && c.nat(c.i) === 'pron' ? W + ' est le COD du verbe ' + V + ' : c’est un pronom, il remplace un nom qui répondrait à la question « ' + v + ' qui ou quoi ? ».'
+      : W + ' est le COD du verbe ' + V + ' : ce groupe répond à la question « ' + v + ' ' + gramCodQ(c) + ' ? ». On peut le remplacer par le, la, l’ ou les, placé devant le verbe.';
+    case 'ccl': return W + ' est un CC de lieu : ce groupe répond à la question où ? et précise le lieu.';
+    case 'cct': return W + ' est un CC de temps : ' + (c.sel.length > 1 ? 'ce groupe' : 'ce mot') + ' répond à la question quand ? et précise le moment.';
+    default: return W + ' est un attribut du sujet : avec le verbe être (' + V + '), ce mot dit comment est le sujet ' + c.q(c.SU) + '.';
+  }
+}
+
+function createGramChoiceRun(sentence) {
+  if (!sentence || (sentence.target !== 'nat' && sentence.target !== 'fn')) throw new TypeError('Cible sans choix : voir createGramRun');
+  gramMarkCtx(sentence); // refuse une phrase mal formée ou une réponse incohérente
+  const s = JSON.parse(JSON.stringify(sentence)), options = gramOptions(s.target), errors = [];
+  let status = 'pending', tries = 0, over = false, pick = null;
+  return {
+    layout: { tokens: s.tokens.map(t => ({ id: t.id, w: t.w, glue: !!t.glue })), mark: s.tgt.slice(), kind: s.target, options },
+    choose(id) { if (over || !options.some(o => o.id === id)) return false; pick = id; return true; },
+    validate() {
+      if (over) return { status: 'ignored' };
+      if (pick === null) return { status: 'refused', code: 'empty', msg: 'Choisis d’abord une réponse.' };
+      const d = gramDiagnose(s, pick);
+      if (d.ok) { status = 'ok'; over = true; return { status: 'ok' }; }
+      tries++; errors.push({ code: d.code });
+      const msg = gramMsg(s, d.code, pick);
+      if (tries >= 2) { over = true; status = 'revealed'; pick = s.ans; return { status: 'revealed', code: d.code, msg, explain: gramExplain(s), reveal: [s.ans] }; }
+      status = 'wrong'; return { status: 'wrong', code: d.code, msg };
+    },
+    active: () => over ? null : { kind: s.target, question: GRAM_Q[s.target] },
+    state: () => ({ status, selected: pick === null ? [] : [pick], tries }),
+    done: () => over,
+    result: () => ({ ok: over && errors.length === 0, errors: errors.map(e => ({ code: e.code })) })
+  };
+}
+
 /* ---------- État : paliers et séries (seule section qui lit `db`) ---------- */
 function gramCheckFam(fam) { if (!GRAM_FAMS.includes(fam)) throw new RangeError('Famille inconnue : ' + String(fam)); }
 function gramState(fam) {
@@ -590,11 +795,11 @@ function gramState(fam) {
 /* Une question terminée au palier `p` (1..GRAM_LIVEP ; ok = aucune erreur). Retourne { series, p, r, t } (p, r après coup ; t = résultats de l'essai libre au palier joué, [] sinon).
    Mêmes règles que convFinish / geoFinish (3.44.3) : série du palier débloqué = GRAM_SERIES questions, ≥ GRAM_PASS réussies → 'passed' et palier suivant, sinon 'failed' (r repart à []) ;
    essai libre (p > palier débloqué) : résultats dans t ; série d'essai réussie → palier p validé (p + 1 débloqué), ratée → t supprimé, rien d'autre ne bouge ; rejeu d'un palier plus bas : seul `done` avance.
-   PLAFOND : le palier débloqué ne dépasse jamais GRAM_LIVEP + 1 (palier « Bientôt ») ; `m` seulement quand la série réussie est jouée à p = GRAM_MAXP (inatteignable au lot 1). */
+   PLAFOND : le palier débloqué ne dépasse jamais GRAM_MAXP ; `m` seulement quand la série réussie (normale ou d'essai libre, comme calcFinish et geoFinish) est jouée à p = GRAM_MAXP. */
 function gramFinish(fam, p, ok) {
   gramCheckFam(fam);
   if (!Number.isInteger(p) || p < 1 || p > GRAM_LIVEP) throw new RangeError('Palier hors 1..' + GRAM_LIVEP + ' : ' + String(p));
-  const cur = gramState(fam), top = Math.min(GRAM_MAXP, GRAM_LIVEP + 1); ok = !!ok;
+  const cur = gramState(fam); ok = !!ok;
   onQuizAnswered(ok); markActivity(); // XP quizOk si réussi ; l'effort compte pour l'objectif du jour et la série (une seule fois par appel)
   if (!db.activity.gram || typeof db.activity.gram !== 'object' || Array.isArray(db.activity.gram)) db.activity.gram = {};
   const next = { p: cur.p, r: cur.r.slice(), done: cur.done + 1 };
@@ -606,11 +811,11 @@ function gramFinish(fam, p, ok) {
     if (next.r.length >= GRAM_SERIES) {
       const good = next.r.reduce((a, b) => a + b, 0);
       next.r = [];
-      if (good >= GRAM_PASS) { series = 'passed'; if (cur.p >= GRAM_MAXP) next.m = true; else next.p = Math.min(top, cur.p + 1); } else series = 'failed';
+      if (good >= GRAM_PASS) { series = 'passed'; if (cur.p >= GRAM_MAXP) next.m = true; else next.p = cur.p + 1; } else series = 'failed';
     }
   } else if (p > cur.p) { // essai libre
     series = trialStep(cur, next, p, ok, GRAM_SERIES, GRAM_PASS);
-    if (series === 'passed') { next.r = []; next.p = Math.min(top, p + 1); }
+    if (series === 'passed') { next.r = []; if (p >= GRAM_MAXP) next.m = true; next.p = Math.min(GRAM_MAXP, p + 1); }
   } // palier plus bas : rejeu, seul `done` avance
   if (next.t && next.t.p <= next.p) delete next.t; // essai devenu sans objet
   db.activity.gram[fam] = next;
