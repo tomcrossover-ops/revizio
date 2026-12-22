@@ -252,5 +252,5 @@ check('adjectifs : chaque adjectif a au moins un nom de sa classe, et il y en a 
   check('harness.js et t3.js déclarent gramlex.js', /'convscreen\.js', 'gramlex\.js', ('gram\.js', )?('gramscreen\.js', )?'app\.js'/.test(harness) && /convscreen\.js,gramlex\.js,(gram\.js,)?(gramscreen\.js,)?app\.js/.test(t3));
   const code = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
   check('gramlex.js : données pures (ni DOM, ni stockage, ni aléa, ni fonction de conjugaison)', !/\b(document|window|localStorage|sessionStorage|navigator|Math\.random|db)\b/.test(code), '');
-  check('version inchangée (3.47) : core.js ligne 4 et sw.js ligne 1', /^const APP_VERSION = '3\.47'/.test(fs.readFileSync(dir + 'core.js', 'utf8').split('\n')[3]) && /^const VERSION = '3\.47'/.test(sw.split('\n')[0])); }
+  check('version inchangée (3.48) : core.js ligne 4 et sw.js ligne 1', /^const APP_VERSION = '3\.48'/.test(fs.readFileSync(dir + 'core.js', 'utf8').split('\n')[3]) && /^const VERSION = '3\.48'/.test(sw.split('\n')[0])); }
 done();

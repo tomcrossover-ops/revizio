@@ -709,9 +709,9 @@ function gramFnMsg(s, code, x) {
     /* pronom : on ne répond pas « les » à « aiment qui ? » ; c'est le nom remplacé qui répondrait */
     const who = pron ? 'ce nom' : g, rep = pron ? 'répondrait-il' : 'répond-il', intro = pron ? G + ' remplace un nom qu’on n’a pas écrit. ' : '';
     if (x === 'attr') return 'L’attribut dit comment est le sujet, avec le verbe être. Quel est le verbe de cette phrase ? ' + intro + 'Pose la question ' + ask(o) + ' : ' + who + ' y ' + rep + ' ?';
-    if (x === 'sujet') return !pron && GRAM_PLAIN.includes(s.vid) ? 'Pose la question ' + ask(o) + ' : ' + who + ' y ' + rep + ' ? Le sujet, lui, répond à la question : ' + Q // avoir, faire : Q contient déjà le groupe marqué
-      : intro + 'Pose deux questions : ' + Q + ' et ' + ask(o) + '. À laquelle ' + who + ' ' + rep + ' ?';
-    return intro + 'Pose deux questions après le verbe : ' + ask(o) + ' et ' + ask(ccq.slice(0, -2)) + '. À laquelle ' + who + ' ' + rep + ' ?' + (gramCodDef(c) ? ' Peut-on remplacer ce groupe par le, la, l’ ou les ?' : '');
+    if (x === 'sujet') return !pron && GRAM_PLAIN.includes(s.vid) ? 'Pose la question ' + ask(o) + ' : ' + who + ' y ' + rep + ' ? Le sujet, lui, répond à la question « ' + Q + ' ».' // avoir, faire : Q contient déjà le groupe marqué
+      : intro + 'Pose deux questions : « ' + Q + ' » et ' + ask(o) + '. À laquelle ' + who + ' ' + rep + ' ?';
+    return intro + 'Pose deux questions' + (pron ? '' : ' après le verbe') + ' : ' + ask(o) + ' et ' + ask(ccq.slice(0, -2)) + '. À laquelle ' + who + ' ' + rep + ' ?' + (gramCodDef(c) ? ' Peut-on remplacer ce groupe par le, la, l’ ou les ?' : '');
   }
   if (a === 'ccl' || a === 'cct') {
     if (x === 'cod') return 'Un COD répond à la question qui ? ou quoi ? posée après le verbe. ' + G + ' répond-il à l’une de ces questions, ou à une autre : où ? quand ?';
@@ -784,6 +784,12 @@ function createGramChoiceRun(sentence) {
     result: () => ({ ok: over && errors.length === 0, errors: errors.map(e => ({ code: e.code })) })
   };
 }
+
+/* Tirage pour l'écran : une phrase du palier p, jamais la même que la précédente, et son run. L'écran ne reçoit que le run : la phrase annotée et sa clé (qui contient la réponse en P4 et P5) ne sortent pas d'ici. */
+const gramNextRun = (() => {
+  let prev = '';
+  return (p, rng = Math.random) => { const s = genGram('ana', p, rng, prev); prev = s.key; return s.target === 'nat' || s.target === 'fn' ? createGramChoiceRun(s) : createGramRun(s); };
+})();
 
 /* ---------- État : paliers et séries (seule section qui lit `db`) ---------- */
 function gramCheckFam(fam) { if (!GRAM_FAMS.includes(fam)) throw new RangeError('Famille inconnue : ' + String(fam)); }
