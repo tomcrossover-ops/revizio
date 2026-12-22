@@ -13,7 +13,7 @@ const routes = [
   [/^\/conv$/, viewConv],
   [/^\/conv\/(.*)$/, p => viewConvRun(p)], // palier hors 1..5 ou mal écrit : retour au hub (viewConvRun)
   [/^\/gram$/, viewGram],
-  [/^\/gram\/(.*)$/, rest => { const m = /^ana\/(.*)$/.exec(rest); viewGramRun(m ? 'ana' : '', m ? m[1] : '') }], // famille inconnue, palier hors 1..5 ou mal écrit : retour au hub (viewGramRun)
+  [/^\/gram\/(.*)$/, rest => { const m = /^(ana|acc)\/(.*)$/.exec(rest); viewGramRun(m ? m[1] : '', m ? m[2] : '') }], // famille inconnue, palier hors 1..5 ou mal écrit : retour au hub (viewGramRun)
   [/^\/progress$/, viewProgress],
   [/^\/new(?:\?(.*))?$/, viewGenerate],
   [/^\/profile$/, viewProfile],
@@ -43,7 +43,7 @@ function route() {
   const path = location.hash.replace(/^#/, '') || '/';
   const area = /^\/(courses|new|import|course\/)/.test(path) ? 'courses' : /^\/(revise|library|card\/|subject\/|pack\/|review|daily|path\/|calcul|geo|conv|gram)/.test(path) ? 'revise' : path === '/progress' ? 'progress' : path === '/settings' || path === '/profile' ? 'settings' : 'home';
   syncAiUi();
-  document.body.classList.toggle('focus', /^\/(quiz\/|train\/|daily\/run$|daily\/quiz$|calcul\/(add|sub|mul|div)|geo\/(pts|dds|par|bis|pla)|conv\/[1-5]$|gram\/ana\/[1-5]$)/.test(path)); // pendant un exercice : pas de menu, un bouton Quitter
+  document.body.classList.toggle('focus', /^\/(quiz\/|train\/|daily\/run$|daily\/quiz$|calcul\/(add|sub|mul|div)|geo\/(pts|dds|par|bis|pla)|conv\/[1-5]$|gram\/(ana|acc)\/[1-5]$)/.test(path)); // pendant un exercice : pas de menu, un bouton Quitter
   if ((path.startsWith('/new') || path === '/import') && !hasAI()) { location.hash = '#/'; return; } // pages de création : réservées à l'IA
   document.querySelectorAll('nav a').forEach(a => { const on = a.dataset.nav === area; a.classList.toggle('active', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
   for (const [re, fn] of routes) {

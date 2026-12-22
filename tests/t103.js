@@ -154,6 +154,8 @@ const expected = (s, x) => {
   return s.gab === 'nomgn' || x === 'x' || x === 'aux' ? 'acc-other' : fa === 'f' ? 'acc-feminine-forgot' : 'acc-feminine-extra';
 };
 const FREE = new Set(['je', 'il', 'elle', 'tu', 'nous', 'vous', 'ils', 'elles', 'un', 'une', 'aucun mot ne commande l’accord']); // citations d'exemple, hors de la phrase
+/* un mot du message, hors citations et mot incomplet lui-même (« Qui est-ce qui saut__ ? »), qui commence par le radical du trou (« Regarde » pour « regard__ ») : il ferait croire à la réponse */
+const echo = (s, m) => (low(m.replace(/« [^»]* »|[^\s«]+__/g, ' ')).match(/[a-zà-ÿœ]+/g) || []).find(w => w.startsWith(low(s.gap.stem))) || '';
 const auditOne = (s, x, code, m, step, fail) => { // step : null = message d'erreur, 'giver' | 'ending' = explication
   const full = s.gap.stem + (s.ans === 'rien' ? '' : s.ans), ctx = s.text + ' [' + x + ' / ' + s.ans + '] ' + code + ' : ' + m, first = typeof x === 'number' || x === 'none';
   if (typeof m !== 'string' || m.length < 40) return fail('texte absent ou trop court', ctx);
@@ -170,6 +172,7 @@ const auditOne = (s, x, code, m, step, fail) => { // step : null = message d'err
   if (/« aussi »/.test(m) && x !== s.tokens.findIndex(t => t.w === 'aussi')) fail('« aussi » pris dans une question', ctx);
   if (step === null) {
     if (!m.includes('?')) fail('message sans question', ctx);
+    const near = echo(s, m); if (near) fail('mot du message qui commence par le radical du trou', near + ' :: ' + ctx);
     const bare = m.replace(/un gâteau, des gâteaux ; un cheval, des chevaux/, ''); if (!(s.ans === 'rien' || full === s.gap.stem) && new RegExp('(^|[^a-zà-ÿœ])' + full + '(?![a-zà-ÿœ_-])', 'i').test(bare.replace(/« [^»]* »/g, q => s.tokens.some(t => t.id !== s.gap.id && low(t.w) === low(q.slice(2, -2))) || noun(q.slice(2, -2)) ? '' : q))) fail('mot complet donné', ctx);
     if (!first && new RegExp('« ' + s.ans + ' »').test(m)) fail('bonne fin donnée', ctx);
     if (!first && /se termine par|on écrit|on ajoute /i.test(m)) fail('règle donnée trop tôt', ctx);
@@ -200,7 +203,7 @@ const sweep = (g, n) => { const bad = {}, codes = {}, combos = new Set(), fail =
 const textSuite = g => { const T = (s, x) => { try { return g.gramMsg(s, g.gramDiagnose(s, x).code, x); } catch (e) { return ''; } }, X = (s, st) => { try { return g.gramExplain(s, st); } catch (e) { return ''; } }, has = (m, ...a) => a.every(x => m.includes(x)); return [
   ['donneur, adjectif : quel nom décrit-il ?', has(T(A1, 0), '« Les » accompagne le nom', '« noir__ » est un adjectif : quel nom décrit-il ?')],
   ['donneur, nom : le petit mot placé devant', has(T(N2, 0), 'quel déterminant (', 's’il y en a un seul ou plusieurs ?') && [N1, N2, N5, N6].every(s => { const m = T(s, s.gap.id), l = (m.match(/\(([^)]*)…\)/) || [])[1] || ''; return l.split(', ').length > 3 && !l.split(', ').includes(low(s.tokens[s.giver[0]].w)); })],
-  ['adjectif touché : il s’accorde lui aussi, et la question ne l’admet plus', [T(N5, 1), T(N5, 3), T(N1, 1)].every(m => has(m, 'est un adjectif : il s’accorde lui aussi avec le nom', 'quel déterminant (') && !/petit mot/.test(m))],
+  ['adjectif touché : il ne commande pas l’accord, et la question ne l’admet plus', [T(N5, 1), T(N5, 3), T(N1, 1)].every(m => has(m, 'est un adjectif : il s’accorde avec le nom qu’il décrit, il ne commande pas l’accord.', 'quel déterminant (') && !/petit mot|aussi/.test(m)) && [[V1, 0], [fx('La|det|s fille|nom|s joyeuse|adj|s chant+e|verbe|v', 2, 'adj', [1], 'chanter'), 2]].every(([s, x]) => !/lui aussi/.test(T(s, x)))],
   ['complément du nom cité en entier', has(T(V1, 4), '« voisin »', '« de mon voisin »', 'Qui est-ce qui saut__ ?')],
   ['question : négation et pronom COD gardés, verbe incomplet', has(T(V3, 2), '« les »', 'Qui est-ce qui ne les regard__ pas ?')],
   ['question : être au singulier, « n’est » mais « ne sera »', has(T(T4, 1), 'Qui est-ce qui n’est pas content__ ?') && has(T(T2, 2), 'relie deux noms', 'Qui est-ce qui ne sera pas content__ ?') ],
@@ -224,6 +227,7 @@ const textSuite = g => { const T = (s, x) => { try { return g.gramMsg(s, g.gramD
   ['explication 2, participe avec être : on part du participe', has(X(E2, 'ending'), 'Le participe passé est « allé » : on n’y ajoute rien', 'fin « é »') && !/On n’ajoute rien/.test(X(E2, 'ending')) && has(X(E1, 'ending'), 'Le participe passé est « tombé »', 'on écrit « tombées »')],
   ['explication 2, avoir : invariable même au féminin pluriel', has(X(H1, 'ending'), 'ne s’accorde pas avec le sujet', '« mangé »', 'même si le sujet « Les filles » est au féminin pluriel')]
 ]; };
+check('texte : le contrôle du radical voit « Regarde », « cherche », pas une citation', echo({ gap: { stem: 'regard' } }, 'Regarde l’auxiliaire') === 'regarde' && echo({ gap: { stem: 'cherch' } }, 'S’il s’accorde ici, cherche le mot.') === 'cherche' && echo({ gap: { stem: 'cherch' } }, '« cherch__ » est le verbe') === '');
 // « regard__ » : le mot « Regarde » dans un message écrirait la réponse (trouvé par l'audit)
 check('texte : jamais « Regarde » quand le trou est « regard__ » au présent', ['e', 'es', 'ez'].every(x => !/regarde(?!r)/i.test(G.gramMsg(fx('Les|det|s chiens|nom|s regard+ent|verbe|v la|det|cod balle|nom|cod', 2, 'adj', [1], 'regarder'), x === 'e' ? 'acc-plural-forgot' : 'acc-person-wrong', x))));
 textSuite(G).forEach(([n, ok]) => check('texte : ' + n, ok));

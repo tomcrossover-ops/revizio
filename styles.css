@@ -756,10 +756,17 @@ html .gchips button.gc .mk,
 html .gsent button.gw .mk { font-size: .8rem; font-weight: 900; line-height: 1; }
 html .gchips button.gc:disabled,
 html .gsent button.gw:disabled { opacity: 1; cursor: default; }
+/* Accorder : le mot incomplet a un contour visible, un texte gras et son libellé écrit dessous (pas la couleur seule) ; avant les états, qui changent son contour */
+html .gsent button.gw.gap { flex-direction: column; gap: 1px; padding: 5px 16px 4px; border-color: var(--text); font-weight: 800; }
+.gsent .gap .gl { color: var(--text); font-size: .72rem; font-weight: 700; line-height: 1.1; white-space: nowrap; }
+html .gsent button.gw.gap .mk { position: absolute; top: 3px; right: 4px; } /* marque dans le coin : le mot incomplet ne change pas de taille */
 html .gchips button.gc.sel,
 html .gsent button.gw.sel { border-color: var(--link); background: color-mix(in srgb, var(--primary) 12%, var(--card)); text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 4px; text-decoration-color: var(--link); }
 html .gchips button.gc.ko,
 html .gsent button.gw.ko { border-style: dashed; border-color: var(--ko); background: color-mix(in srgb, var(--ko) 14%, var(--card)); text-decoration: underline wavy; text-decoration-thickness: 2px; text-decoration-color: var(--ko); }
+html .gsent button.gw.gap.sel, html .gsent button.gw.gap.ko { text-decoration-line: none; } /* souligné sur le mot seul : le libellé reste lisible */
+.gsent .gap.sel .wt { text-decoration: underline 3px var(--link); text-underline-offset: 4px; }
+.gsent .gap.ko .wt { text-decoration: underline wavy 2px var(--ko); }
 html .gchips button.gc.ok,
 html .gsent button.gw.ok { border-color: var(--ok); border-width: 3px; background: color-mix(in srgb, var(--ok) 16%, var(--card)); }
 html .gchips button.gc.rev,
@@ -772,7 +779,9 @@ html .gsent button.gw:focus-visible { outline: 3px solid var(--link); outline-of
 .gsent .gmark .g1 { white-space: nowrap; }
 .gsent .gmark .mk { margin-right: 3px; color: var(--link); font-size: .85em; } /* reste en ligne : inline-block permettrait une coupure dans « l’▸oiseau » */
 .gchips { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 0 0 14px; }
+.gchips[hidden] { display: none; } /* Accorder : les puces n'apparaissent qu'à l'étape 2 */
 html .gchips button.gc { font-size: 1rem; padding: 4px 12px; border-color: var(--muted); } /* contour ≥ 3:1 dans tous les thèmes */
+html .gchips button.gc.gn { font-size: .92rem; } /* « Aucun mot ne commande l’accord » sur une ligne à 320 px */
 html .gchips button.gc.ok, html .gchips button.gc.rev { padding: 3px 11px; } /* bordure de 3 px : même taille */
 html .gchips button.gc .mk { position: absolute; top: 3px; right: 4px; font-size: .72rem; } /* marque dans le coin : une puce choisie ne change pas de taille, les autres ne bougent pas */
 .gram-run .gact { display: flex; justify-content: center; margin: 0 0 8px; }

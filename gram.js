@@ -108,7 +108,7 @@ const gramChips = a => Object.freeze(a.map(([id, label]) => Object.freeze({ id, 
 const GRAM_NATS = gramChips([['det', 'déterminant'], ['nom', 'nom'], ['adj', 'adjectif'], ['verbe', 'verbe'], ['pron', 'pronom'], ['adv', 'adverbe'], ['prep', 'préposition']]);
 const GRAM_FNS = gramChips([['sujet', 'sujet'], ['cod', 'COD'], ['ccl', 'CC de lieu'], ['cct', 'CC de temps'], ['attr', 'attribut du sujet']]);
 /* puces de la famille Accorder (fins de mot), ordre FIXE, identiques à chaque question d'un palier (P2 et P3 : p23) */
-const GRAM_ACC_RIEN = [['rien', 'rien (pas de lettre)']];
+const GRAM_ACC_RIEN = [['rien', 'rien à ajouter']];
 const GRAM_ACC_CHIPS = Object.freeze({ p1: gramChips([...GRAM_ACC_RIEN, ['e', 'e'], ['s', 's'], ['es', 'es'], ['x', 'x'], ['aux', 'aux']]), p23: gramChips([['e', 'e'], ['es', 'es'], ['ons', 'ons'], ['ez', 'ez'], ['ent', 'ent']]),
   p4: gramChips([...GRAM_ACC_RIEN, ['e', 'e'], ['s', 's'], ['es', 'es']]), p5: gramChips([['é', 'é'], ['ée', 'ée'], ['és', 'és'], ['ées', 'ées']]) });
 const GRAM_ADV = Object.freeze(['souvent', 'toujours', 'déjà', 'encore']); // entre auxiliaire et participe (« ont souvent joué »)
@@ -710,6 +710,7 @@ function genGram(fam, p, rng = Math.random, avoid = '') {
      Étape 1 : acc-giver-none (mot touché avec avoir) › -receiver (le mot incomplet) › -det (P1, déterminant du nom donneur) › -cn (complément du nom du sujet) › -neighbour (mot juste avant ou après le trou) › -other (dont « Aucun mot… » avec être).
      Étape 2 : acc-avoir-trap › acc-person-wrong (verbe, sauf e / ent à la 3ᵉ personne) › acc-plural-forgot › acc-plural-extra (le nombre passe avant le genre) › acc-other (nom : autre marque du pluriel ; adjectif : x, aux) › acc-feminine-forgot › acc-feminine-extra.
    Messages : la fin n'est jamais donnée au 1ᵉʳ échec, ni par explain de l'étape 1 ; « Qui est-ce qui saut__ ? » garde donc le mot incomplet. P5, étape 1 : même texte avec être et avec avoir.
+     Aucun mot d'un message, hors citation, ne commence par le radical du trou (jamais « Regarde », « cherche »…) : tests/t103.js.
 
    ÉTAT : GRAM_SERIES = 5 (série), GRAM_PASS = 4 (réussites pour passer), GRAM_LIVEP = 5 (paliers jouables : tous depuis la 3.48), GRAM_MAXP = 5, GRAM_MAXR = 4 ; db.activity.gram[fam] = { p, r, done, m?, t? } pour fam ∈ GRAM_FAMS
    (même forme que geo et que conv, normalisée dans migrate et fusionnée dans applyBackup par core.js : normGram / mergeGram). Cette section est la seule de gram.js qui lit `db`.
@@ -1136,7 +1137,7 @@ function gramAccWho(c) {
   const alive = c.heads.some(i => c.nat(i) === 'pron' || ['humain', 'animal'].includes(gramNounOf(T[i].w).classe));
   return (alive ? 'Qui est-ce qui ' : 'Qu’est-ce qui ') + out + ' ?';
 }
-const gramAccAux = c => 'Regarde l’auxiliaire ' + c.q(c.T[c.verb[0]].w) + ' : est-ce le verbe être ou le verbe avoir ? Avec lequel des deux le participe passé s’accorde-t-il avec le sujet ?';
+const gramAccAux = c => 'Observe l’auxiliaire ' + c.q(c.T[c.verb[0]].w) + ' : est-ce le verbe être ou le verbe avoir ? Avec lequel des deux le participe passé s’accorde-t-il avec le sujet ?';
 /* étape 1 : la question à se poser (P1 à P4) */
 function gramAccAsk(c) {
   if (c.s.gab === 'adjgn') return c.G + ' est un adjectif : quel nom décrit-il ?';
@@ -1157,7 +1158,7 @@ function gramAccNumQ(c) {
   return 'Le mot qui commande l’accord est ' + c.giver + det + '. Ce ' + (c.pron ? 'pronom' : 'nom') + ' est-il au singulier ou au pluriel ?';
 }
 function gramAccGenQ(c) {
-  if (c.coord) return 'Regarde les deux noms, ' + c.giver + ' : y a-t-il un nom masculin parmi eux ?';
+  if (c.coord) return 'Observe les deux noms, ' + c.giver + ' : y a-t-il un nom masculin parmi eux ?';
   return c.pron ? 'Le pronom ' + c.giver + ' est-il masculin ou féminin ?' : 'Devant le nom ' + c.q(gramNounOf(c.T[c.g].w).sg) + ', dit-on « un » ou « une » ?';
 }
 function gramAccMsg(s, code, x) {
@@ -1167,10 +1168,10 @@ function gramAccMsg(s, code, x) {
     if (s.p === 5) { // même texte avec être et avec avoir : dire lequel des deux, ou qu'il y a un accord, répondrait à la question du palier
       if (x === 'none' || c.heads.includes(x)) return gramAccAux(c);
       return W + (x === c.gap ? ' est le mot incomplet : il ne se commande pas lui-même. ' : c.cn.includes(x) ? ' est dans le groupe ' + c.q(gramWords(s, c.cn)) + ', qui complète un autre nom. ' : ' n’est pas le mot principal du sujet. ')
-        + gramAccAux(c) + ' S’il s’accorde ici, cherche le mot principal du sujet.';
+        + gramAccAux(c) + ' S’il s’accorde ici, trouve le mot principal du sujet.';
     }
     const ask = gramAccAsk(c);
-    if (c.nat(x) === 'adj' && x !== c.gap && !c.cn.includes(x)) return W + ' est un adjectif : il s’accorde lui aussi avec le nom qu’il décrit. ' + ask;
+    if (c.nat(x) === 'adj' && x !== c.gap && !c.cn.includes(x)) return W + ' est un adjectif : il s’accorde avec le nom qu’il décrit, il ne commande pas l’accord. ' + ask;
     switch (code) {
       case 'acc-giver-receiver': return 'Tu as touché le mot incomplet : trouve le mot qui le commande. ' + ask;
       case 'acc-giver-det': return W + ' accompagne le nom, mais un adjectif s’accorde avec un nom, pas avec un déterminant. ' + ask;

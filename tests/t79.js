@@ -5,12 +5,12 @@ const fs = require('fs'), path = require('path');
 const rd = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
 const css = rd('styles.css');
 
-/* ---------- version 3.48 partout ---------- */
+/* ---------- version 3.49 partout ---------- */
 const core = rd('core.js'), sw = rd('sw.js');
-check('core.js ligne 4 : APP_VERSION 3.48', /^const APP_VERSION = '3\.48'/.test(core.split('\n')[3]), core.split('\n')[3]);
-check('sw.js ligne 1 : VERSION 3.48', /^const VERSION = '3\.48'/.test(sw.split('\n')[0]), sw.split('\n')[0]);
-check('tests/t2.js attend 3.48', /Version installée : 3\\\.48/.test(rd('tests/t2.js')) && /version affichée 3\.48/.test(rd('tests/t2.js')));
-check('tests/t68.js : motif 3.48', /3\\\.48/.test(rd('tests/t68.js')));
+check('core.js ligne 4 : APP_VERSION 3.49', /^const APP_VERSION = '3\.49'/.test(core.split('\n')[3]), core.split('\n')[3]);
+check('sw.js ligne 1 : VERSION 3.49', /^const VERSION = '3\.49'/.test(sw.split('\n')[0]), sw.split('\n')[0]);
+check('tests/t2.js attend 3.49', /Version installée : 3\\\.49/.test(rd('tests/t2.js')) && /version affichée 3\.49/.test(rd('tests/t2.js')));
+check('tests/t68.js : motif 3.49', /3\\\.49/.test(rd('tests/t68.js')));
 
 /* ---------- scripts déclarés ---------- */
 const assets = (sw.match(/const ASSETS = \[([^\]]*)\]/) || [])[1] || '', html = rd('index.html');

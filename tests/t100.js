@@ -110,10 +110,10 @@ const lcg = seed => { let s = seed >>> 0; return () => { s = (Math.imul(s, 16645
     h.$('#gagain').click(); check('… lance P5 (adresse, chip, puces de fonction)', h.w.location.hash === '#/gram/ana/5' && h.last.p === 5 && /Question 1 \/ 5/.test(h.$('.atl-series').textContent) && h.$$('.gc').length === 5);
     fail2(h); next(h); t = series(h, true, 4);
     check('P5 réussi (4 sur 5) : « Palier 5 validé ! », « Maîtrisé ✔ », pas de palier 6, « Rejouer »', /Score : 4 sur 5/.test(t) && /Série réussie/.test(t) && /Palier 5 validé !/.test(t) && /Maîtrisé ✔/.test(t) && !/Palier 6|palier 6|débloqué|bientôt/.test(t) && st(h).mastered && st(h).p === 5 && h.$('#gagain').textContent === 'Rejouer', t);
-    await h.go('#/'); check('tuile d\'accueil : « Maîtrisé ✔ »', /Maîtrisé ✔/.test(h.$('.atelier-tile[href="#/gram"]').textContent));
+    await h.go('#/'); check('tuile d\'accueil : « Analyser ✔ · Accorder : palier 1 »', /Analyser ✔ · Accorder : palier 1/.test(nb(h.$('.atelier-tile[href="#/gram"]').textContent)));
     await h.go('#/gram/ana/5'); t = series(h, false); check('série ratée après la maîtrise : elle reste acquise et le bilan le dit', st(h).mastered && /reste maîtrisé/.test(t), t); noErr(h, 'maîtrise'); }
   { const h = await open(5, 62), t = series(h, false); check('P5 raté : il en faut 4, « Rejouer », pas de maîtrise', /Score : 0 sur 5/.test(t) && /Il en faut 4/.test(t) && !st(h).mastered && !/Maîtrisé/.test(t) && h.$('#gagain').textContent === 'Rejouer', t); }
-  for (const [s, r, want] of [[4, [1, 0], 'Palier 4'], [5, [], 'Palier 5']]) { const h = await mk({ p: s, r, done: 20 }); check('tuile, p = ' + s + ' : « ' + want + ' »', h.$('.atelier-tile[href="#/gram"]').textContent.includes(want)); }
+  for (const [s, r, want] of [[4, [1, 0], 'Analyser : palier 4'], [5, [], 'Analyser : palier 5']]) { const h = await mk({ p: s, r, done: 20 }); check('tuile, p = ' + s + ' : « ' + want + ' »', nb(h.$('.atelier-tile[href="#/gram"]').textContent).includes(want)); }
 
   /* ---------- essai libre, rejeu, sortie, import ---------- */
   { const h = await open(5, 63, { p: 2, r: [1], done: 8 }); check('essai libre P5 : chip « Essai libre · 1 / 5 »', h.$('.atl-series').textContent === 'Essai libre · 1 / 5'); const t = series(h, false);

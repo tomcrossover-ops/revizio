@@ -1,5 +1,5 @@
-/* Atelier de grammaire, lot 1, tâche 4 : l'écran (gramscreen.js) — hub (Analyser, paliers 1 à 5, tous jouables depuis le lot 2), routes, tuile et ligne « Réviser », mode concentré,
-   phrase en mots-boutons, Valider, diagnostics, révélation au 2ᵉ échec, séries de 5, essai libre, rejeu, anti double-tap, Quitter, version 3.48.
+/* Atelier de grammaire, lot 1, tâche 4 : l'écran (gramscreen.js) — hub (Analyser, paliers 1 à 5 ; Accorder : t104.js), routes, tuile et ligne « Réviser », mode concentré,
+   phrase en mots-boutons, Valider, diagnostics, révélation au 2ᵉ échec, séries de 5, essai libre, rejeu, anti double-tap, Quitter, version 3.49.
    Aucune fuite de la solution dans le DOM (comparaison de deux phrases de même gabarit, attributs, focus, ordre) ; contrastes dans les 4 thèmes + Système ; pas de débordement à 320 px (texte de styles.css).
    L'écran de question des paliers 4 et 5 (puces) a son propre fichier : t100.js.
    jsdom : structure, états, libellés, écouteurs ; la mise en page réelle est contrôlée en Chromium file:// (voir le rapport de la tâche). Le test connaît la solution par window.__gramSpy (crochet de test du harnais) ; l'écran, lui, ne la lit pas. */
@@ -48,17 +48,17 @@ const lcg = seed => { let s = seed >>> 0; return () => { s = (Math.imul(s, 16645
   check('gramscreen.js existe, déclaré dans index.html (après gram.js, avant app.js), sw.js ASSETS, harness, t3',
     fs.existsSync(path.join(__dirname, '..', 'gramscreen.js')) && rd('index.html').indexOf('src="gramscreen.js"') > rd('index.html').indexOf('src="gram.js"') && rd('index.html').indexOf('src="gramscreen.js"') < rd('index.html').indexOf('src="app.js"')
     && /'gram\.js', 'gramscreen\.js', 'app\.js'/.test(rd('sw.js')) && /'gram\.js', 'gramscreen\.js', 'app\.js'/.test(rd('tests/harness.js')) && /gram\.js,gramscreen\.js,app\.js/.test(rd('tests/t3.js')));
-  check('version 3.48 : core.js ligne 4, sw.js ligne 1, t2, motif de t68', /^const APP_VERSION = '3\.48'/.test(rd('core.js').split('\n')[3]) && /^const VERSION = '3\.48'/.test(rd('sw.js').split('\n')[0])
-    && /Version installée : 3\\?\.48/.test(rd('tests/t2.js')) && /\^3\\\.48/.test(rd('tests/t68.js')));
+  check('version 3.49 : core.js ligne 4, sw.js ligne 1, t2, motif de t68', /^const APP_VERSION = '3\.49'/.test(rd('core.js').split('\n')[3]) && /^const VERSION = '3\.49'/.test(rd('sw.js').split('\n')[0])
+    && /Version installée : 3\\?\.49/.test(rd('tests/t2.js')) && /\^3\\\.49/.test(rd('tests/t68.js')));
   check('aucune autre version 3.46.2 dans les tests de version (t73/t78/t79/t84/t87/t88/t91)', ['t73', 't78', 't79', 't84', 't87', 't88', 't91'].every(t => !/(APP_VERSION|VERSION) = '3\\?\.46/.test(rd('tests/' + t + '.js'))));
   { const iG = css.indexOf('/* ---------- Atelier de grammaire (3.47)'), iC = css.indexOf('/* ---------- Atelier de calcul');
     check('CSS : le bloc de grammaire est AVANT « Atelier de calcul » (qui reste après 80 % du fichier : t67)', iG > 0 && iG < iC && iC / css.length > 0.8, iG + ' ' + iC + ' ' + css.length); }
   check('aucun <input>, <textarea>, <select>, contenteditable dans gramscreen.js', !/<input|<textarea|<select|contenteditable|createElement\(['"](input|textarea|select)/i.test(scr));
   { const code = scr.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
-    const banned = /\.(groups|nature|qv|vid|gab|tense|key|cplts|cfn|subj|verb|code|errors|ans|tgt|reveal)\b|\[\s*['"`](groups|nature|qv|key|code|errors|ans|tgt|reveal)['"`]\s*\]|[{,]\s*(code|errors|ans|tgt|reveal|key|groups)\s*(?:[:,}][^=;]*)?\}?\s*=\s*(?:run|r|res|s)\b|\bexpected\b/;
-    check('AUCUNE FUITE (source) : gramscreen.js ne lit ni l\'annotation (groupes, nature, réponse, cible), ni la clé de phrase, ni le code d\'erreur, ni reveal', !banned.test(code), (code.match(banned) || [])[0]);
-    check('… contre-épreuve : le motif voit chaque lecture interdite', ['r.code', 'res.errors', 's.ans', 's.tgt', 'r.reveal', 's.key', "r['code']", 'const { code } = run.validate()', 'const { status, code } = r;'].every(x => banned.test(x)) && !/JSON\.stringify|Object\.(values|entries|keys)/.test(code));
-    check('gramscreen.js : la phrase annotée n\'y entre jamais (tirage par gramNextRun, ni genGram ni diagnostic direct)', /gramNextRun\(p\)/.test(code) && !/genGram|createGram|gramDiagnose|gramMsg|gramExplain/.test(code)); }
+    const banned = /\.(groups|nature|qv|vid|gab|tense|key|cplts|cfn|subj|verb|code|errors|ans|giver|tgt|reveal)\b|\[\s*['"`](groups|nature|qv|key|code|errors|ans|giver|tgt|reveal)['"`]\s*\]|[{,]\s*(code|errors|ans|giver|tgt|reveal|key|groups)\s*(?:[:,}][^=;]*)?\}?\s*=\s*(?:run|r|res|s)\b|\bexpected\b/;
+    check('AUCUNE FUITE (source) : gramscreen.js ne lit ni l\'annotation (groupes, nature, réponse, donneur, cible), ni la clé de phrase, ni le code d\'erreur, ni reveal', !banned.test(code), (code.match(banned) || [])[0]);
+    check('… contre-épreuve : le motif voit chaque lecture interdite', ['r.code', 'res.errors', 's.ans', 's.giver', 's.tgt', 'r.reveal', 's.key', "r['code']", 'const { code } = run.validate()', 'const { status, code } = r;'].every(x => banned.test(x)) && !/JSON\.stringify|Object\.(values|entries|keys)/.test(code));
+    check('gramscreen.js : la phrase annotée n\'y entre jamais (tirage par gramNextRun, ni genGram ni diagnostic direct)', /gramNextRun\(p, undefined, fam\)/.test(code) && !/genGram|createGram|gramDiagnose|gramMsg|gramExplain/.test(code)); }
 
   /* ---------- tuile d'accueil et ligne « Réviser » ---------- */
   let h = await mk(); noErr(h, 'accueil');
@@ -69,28 +69,28 @@ const lcg = seed => { let s = seed >>> 0; return () => { s = (Math.imul(s, 16645
   { const a = h.$$('#app a.btn').find(x => x.getAttribute('href') === '#/gram');
     check('Réviser : bouton « 🔤 Atelier de grammaire » vers #/gram', !!a && /🔤 Atelier de grammaire/.test(a.textContent), a && a.textContent); }
   { const subs = [];
-    for (const [o, want] of [[undefined, 'Commence ici'], [{ p: 2, r: [1], done: 6 }, 'Palier 2'], [{ p: 1, r: [1, 0], done: 2 }, 'Palier 1'], [{ p: 3, r: [], done: 14 }, 'Palier 3'], [{ p: 4, r: [], done: 20 }, 'Palier 4'], [{ p: 5, r: [], done: 40 }, 'Palier 5'], [{ p: 5, r: [], done: 40, m: true }, 'Maîtrisé ✔']]) {
-      const hh = await mk(o ? gst(o) : base()); subs.push([hh.t.gramTileSub(), want]); }
+    for (const [o, want] of [[undefined, 'Commence ici'], [{ p: 2, r: [1], done: 6 }, 'Analyser : palier 2 · Accorder : palier 1'], [{ p: 1, r: [1, 0], done: 2 }, 'Analyser : palier 1 · Accorder : palier 1'], [{ p: 3, r: [], done: 14 }, 'Analyser : palier 3 · Accorder : palier 1'], [{ p: 4, r: [], done: 20 }, 'Analyser : palier 4 · Accorder : palier 1'], [{ p: 5, r: [], done: 40 }, 'Analyser : palier 5 · Accorder : palier 1'], [{ p: 5, r: [], done: 40, m: true }, 'Analyser ✔ · Accorder : palier 1']]) {
+      const hh = await mk(o ? gst(o) : base()); subs.push([nb(hh.t.gramTileSub()), want]); }
     check('gramTileSub : ' + subs.map(x => x.join(' → ')).join(' ; '), subs.every(([a, b]) => a === b), J(subs)); }
 
   /* ---------- hub ---------- */
   h = await mk(); await h.go('#/gram'); noErr(h, 'hub');
-  { const lis = h.$$('.vpals li'), txt = $app(h).textContent.replace(/\s+/g, ' ');
+  { const lis = h.$$('[data-fam="ana"] .vpals li'), txt = $app(h).textContent.replace(/\s+/g, ' ');
     check('hub : titre, famille Analyser, 5 paliers, plus aucun « Bientôt »', h.$('h1').textContent === 'Atelier de grammaire' && /Analyser/.test(txt) && lis.length === 5 && !/bientôt/i.test($app(h).innerHTML) && /La nature des mots/.test(lis[3].textContent) && /Les fonctions des groupes/.test(lis[4].textContent), txt);
     check('hub : P1 palier courant, P2 à P5 essai libre (comme conv), liens #/gram/ana/1..5, aucun palier désactivé', lis.map(l => l.querySelector('a') && l.querySelector('a').getAttribute('href')).join() === '#/gram/ana/1,#/gram/ana/2,#/gram/ana/3,#/gram/ana/4,#/gram/ana/5' && /Palier courant/.test(lis[0].textContent) && lis.slice(1).every(l => /Essai libre/.test(l.textContent)) && !h.$('.vpals button'));
-    check('hub : la famille Accorder (acc) n\'apparaît pas, ni de champ de saisie', !/Accorder|acc\b/i.test(txt) && !h.$('#app input, #app textarea, #app select'));
+    check('hub : deux familles (Analyser, Accorder), 10 paliers (détail d\'Accorder : t104) ; aucun champ de saisie', h.$$('.gram-card').length === 2 && h.$$('.vpals li').length === 10 && /Accorder/.test(txt) && !h.$('#app input, #app textarea, #app select'));
     check('hub : barre de série (0 / 5), « Commencer » vers le palier 1, noms accessibles commençant par le texte visible', /0 \/ 5/.test(txt) && h.$('a.btn[href="#/gram/ana/1"]') && lis.every(l => { const e = l.querySelector('a, button'), a = e.getAttribute('aria-label'); return a.startsWith(e.querySelector('.pn').textContent + ', ' + e.querySelector('.pt').textContent); }));
     check('hub : mode normal (pas de mode concentré), menu visible', !h.w.document.body.classList.contains('focus')); }
   { const hh = await mk(gst({ p: 3, r: [1, 1], done: 12 })); await hh.go('#/gram');
-    const lis = hh.$$('.vpals li');
+    const lis = hh.$$('[data-fam="ana"] .vpals li');
     check('hub p = 3 : P1 P2 validés, P3 courant (série 2 sur 5), P4 et P5 essai libre', /Validé/.test(lis[0].textContent) && /Validé/.test(lis[1].textContent) && /Palier courant/.test(lis[2].textContent) && lis.slice(3).every(l => /Essai libre/.test(l.textContent)) && /2 \/ 5/.test($app(hh).textContent)); }
   for (const o of [{ p: 4, r: [1], done: 20 }, { p: 5, r: [1, 0], done: 30 }, { p: 5, r: [], done: 40, m: true }]) {
-    const hh = await mk(gst(o)); await hh.go('#/gram'); const lis = hh.$$('.vpals li'), txt = $app(hh).textContent.replace(/\s+/g, ' '), chip = hh.$('.gram-card .chip').textContent;
+    const hh = await mk(gst(o)); await hh.go('#/gram'); const lis = hh.$$('[data-fam="ana"] .vpals li'), txt = $app(hh).textContent.replace(/\s+/g, ' '), chip = hh.$('.gram-card .chip').textContent;
     check('hub, état p = ' + o.p + (o.m ? ' maîtrisé' : '') + ' : paliers du dessous validés, ' + (o.m ? 'P5 « Maîtrisé ✔ »' : 'P' + o.p + ' courant') + ', « Commencer » vers P' + o.p, lis.slice(0, o.p - 1).every(l => /Validé/.test(l.textContent) && l.querySelector('a')) && (o.m ? /Maîtrisé ✔/ : /Palier courant/).test(lis[o.p - 1].textContent)
       && chip === (o.m ? 'Maîtrisé ✔' : 'Palier ' + o.p + ' sur 5') && !!hh.$('a.btn[href="#/gram/ana/' + o.p + '"]') && txt.includes(o.r.length + ' / 5') && !/bientôt/i.test(txt), txt); }
 
   /* ---------- routes ---------- */
-  for (const bad of ['#/gram/ana/44', '#/gram/ana/4/', '#/gram/ana/5x', '#/gram/ana/05', '#/gram/ana/0', '#/gram/ana/6', '#/gram/ana/x', '#/gram/ana/03', '#/gram/ana/3/', '#/gram/ana/', '#/gram/ana', '#/gram/acc/1', '#/gram/zzz', '#/gram/ana/-1', '#/gram/ana/1e0']) {
+  for (const bad of ['#/gram/ana/44', '#/gram/ana/4/', '#/gram/ana/5x', '#/gram/ana/05', '#/gram/ana/0', '#/gram/ana/6', '#/gram/ana/x', '#/gram/ana/03', '#/gram/ana/3/', '#/gram/ana/', '#/gram/ana', '#/gram/acc/6', '#/gram/acc', '#/gram/zzz', '#/gram/ana/-1', '#/gram/ana/1e0']) {
     const hh = await mk(gst({ p: 4, r: [], done: 20 })); await hh.go(bad); await hh.wait(40);
     check('route ' + bad + ' → retour au hub (aucun exercice, pas de mode concentré)', hh.w.location.hash === '#/gram' && hh.$('h1').textContent === 'Atelier de grammaire' && !hh.$('#grun') && !hh.w.document.body.classList.contains('focus'), hh.w.location.hash + ' ' + hh.$('h1').textContent);
   }
@@ -98,7 +98,7 @@ const lcg = seed => { let s = seed >>> 0; return () => { s = (Math.imul(s, 16645
     check('route #/gram/ana/' + p + ' : exercice, mode concentré (body.focus), zone « Réviser » gardée', !!hh.$('#grun') && hh.w.document.body.classList.contains('focus') && /^Grammaire · P\d$/.test(hh.$('h1').textContent) && hh.$('h1').textContent.endsWith(String(p))); }
   { const hh = await mk(); await hh.go('#/gram/ana/1'); await hh.go('#/gram');
     check('retour au hub : le mode concentré est retiré', !hh.w.document.body.classList.contains('focus') && !hh.$('#grun')); }
-  check('app.js : mode concentré seulement pour gram/ana/1..5 (pas le hub), zone Réviser', /gram\\\/ana\\\/\[1-5\]\$/.test(appSrc) && /conv\|gram\)/.test(appSrc));
+  check('app.js : mode concentré seulement pour gram/ana/1..5 et gram/acc/1..5 (pas le hub), zone Réviser', /gram\\\/\(ana\|acc\)\\\/\[1-5\]\$/.test(appSrc) && /conv\|gram\)/.test(appSrc));
 
   /* ---------- question : structure, accessibilité, aucune fuite ---------- */
   h = await mk(); await h.go('#/gram/ana/1'); noErr(h, 'question P1');
@@ -184,8 +184,8 @@ const lcg = seed => { let s = seed >>> 0; return () => { s = (Math.imul(s, 16645
     noErr(hh, 'série réussie p' + p);
   }
   { const hh = await mk(gst({ p: 3, r: [], done: 0 }), 4242); await hh.go('#/gram/ana/3'); series(hh, 'ok'); await hh.go('#/gram');
-    const lis = hh.$$('.vpals li');
-    check('après la réussite du palier 3 : le hub montre P4 « Palier courant » (jouable), sous-titre de la tuile « Palier 4 »', st(hh).p === 4 && /Palier courant/.test(lis[3].textContent) && !!lis[3].querySelector('a') && hh.t.gramTileSub() === 'Palier 4'); }
+    const lis = hh.$$('[data-fam="ana"] .vpals li');
+    check('après la réussite du palier 3 : le hub montre P4 « Palier courant » (jouable), sous-titre de la tuile « Analyser : palier 4 »', st(hh).p === 4 && /Palier courant/.test(lis[3].textContent) && !!lis[3].querySelector('a') && /^Analyser : palier 4 ·/.test(nb(hh.t.gramTileSub()))); }
   { const hh = await mk(gst({ p: 2, r: [], done: 0 }), 99); await hh.go('#/gram/ana/2'); const txt = series(hh, 'ko');
     check('série ratée (0 sur 5) : « Série terminée », score, il en faut 4, « Rejouer », palier inchangé, série remise à zéro', /Série terminée/.test(txt) && /Score : 0 sur 5/.test(txt) && /Il en faut 4 pour passer/.test(txt) && hh.$('#gagain').textContent === 'Rejouer' && st(hh).p === 2 && J(st(hh).r) === '[]' && st(hh).done === 5, txt + J(st(hh)));
     hh.$('#gagain').click(); check('« Rejouer » : nouvelle série au même palier, question 1 / 5', /Question 1 \/ 5/.test(hh.$('.atl-series').textContent) && hh.last.p === 2); }

@@ -18,7 +18,7 @@ const GABS = { 1: ['adjgn', 'nomgn'], 2: ['adj'], 3: ['cn', 'coord', 'sep', 'adv
 /* ---------- (a) puces, gabarits ---------- */
 check('GRAM_ACC_CHIPS : ids, libellés et ordre fixes, gelés', !!G.GRAM_ACC_CHIPS && Object.isFrozen(G.GRAM_ACC_CHIPS) &&
   J(Object.fromEntries(Object.entries(G.GRAM_ACC_CHIPS).map(([k, a]) => [k, a.map(x => x.id)]))) === J({ p1: ENDS[1], p23: ENDS[2], p4: ['rien', 'e', 's', 'es'], p5: ['é', 'ée', 'és', 'ées'] }) &&
-  Object.values(G.GRAM_ACC_CHIPS).every(a => Object.isFrozen(a) && a.every(x => Object.isFrozen(x) && x.label === (x.id === 'rien' ? 'rien (pas de lettre)' : x.id))));
+  Object.values(G.GRAM_ACC_CHIPS).every(a => Object.isFrozen(a) && a.every(x => Object.isFrozen(x) && x.label === (x.id === 'rien' ? 'rien à ajouter' : x.id))));
 check('GRAM_GABS.acc : P1 adjgn, nomgn ; P2 adj ; P3 cn, coord, sep, adv', !!G.GRAM_GABS.acc && PS.every(p => J([...G.GRAM_GABS.acc[p]]) === J(GABS[p])));
 let ready = !!G.gramGenerateAcc; try { PS.forEach(p => G.genGram('acc', p, lcg(1))); } catch (e) { ready = false; }
 check('genGram accepte acc, paliers 1 à 3', ready); if (!ready) { done(); return; }
