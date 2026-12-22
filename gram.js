@@ -406,6 +406,8 @@ const GRAM_ACC_NSTEM = new Map(GRAM_NOUNS.map(n => { for (const [sg, pl] of [[''
    de canard à lac : l'autre puce donne un verbe (tu canardes, dessines, jardines…), impossible après « les » mais mot français tout de même. Table complète, nom par nom : tests/t101.js */
 const GRAM_ACC_TWIN = new Set([...GRAM_NOUNS.filter(n => { const x = GRAM_ACC_NSTEM.get(n.id); return x && GRAM_ACC_CHIPS.p1.some(c => c.id !== x[1] && GRAM_NOUNS.some(y => y.pl === x[0] + c.id)); }).map(n => n.id), 'lapin', 'renard', 'loup', 'elephant', 'sapin', 'pre', 'vent', 'entraineur', 'poire', 'pomme', 'trousse',
   'canard', 'fleur', 'biscuit', 'haricot', 'dessin', 'jardin', 'lac', 'travail', 'train']); // traves (poutres), traines (orthographe rectifiée de traînes)
+/* noms écartés du trou parce que l'écran les écrit (« Quel mot commande… », « Suite de mots ») : la réponse serait affichée. Ils restent ailleurs dans les phrases. Contrôle : tous les radicaux possibles, tests/t104.js */
+const GRAM_ACC_ECHO = new Set(['mot']);
 /* couleurs d'un aliment, d'une plante ou d'un arbre : seulement celles qu'on voit (« une orange bleue », « un arbre bleu » : absurde) */
 const GRAM_ACC_COLOR = Object.freeze({ pomme: 'rouge jaune vert', poire: 'jaune vert', banane: 'jaune vert', haricot: 'vert rouge blanc', raisin: 'vert blanc', salade: 'vert', pain: 'blanc', fromage: 'blanc', chocolat: 'blanc',
   fleur: 'rouge jaune bleu', tulipe: 'rouge jaune', feuille: 'rouge jaune vert', herbe: 'jaune vert', arbre: 'vert', buisson: 'vert', sapin: 'vert', chene: 'vert' });
@@ -520,7 +522,7 @@ function gramAccHoles(s, gab) {
   [subj, ...cplts.filter((g, k) => cfn[k] === 'cod' && g.length > 1)].forEach(g => {
     const at = g.find(i => T[i].nature === 'nom'); if (at === undefined) return; // pronom sujet
     const n = gramNounOf(T[at].w), num = T[at].w === n.pl ? 'p' : 's';
-    if (gab === 'nomgn') { const i = at, x = GRAM_ACC_NSTEM.get(n.id); if (num === 'p' && x && !GRAM_ACC_TWIN.has(n.id) && T[g[0]].w.toLowerCase() !== 'de') out.push({ id: i, stem: x[0], ans: x[1], giver: [g[0]] }); return; }
+    if (gab === 'nomgn') { const i = at, x = GRAM_ACC_NSTEM.get(n.id); if (num === 'p' && x && !GRAM_ACC_TWIN.has(n.id) && !GRAM_ACC_ECHO.has(n.id) && T[g[0]].w.toLowerCase() !== 'de') out.push({ id: i, stem: x[0], ans: x[1], giver: [g[0]] }); return; }
     g.filter(i => T[i].nature === 'adj').forEach(i => { const a = gramAdjOf(T[i].w); if (GRAM_ACC_ASTEM.has(a.id) && gramAccFree(a, s, i, g)) out.push({ id: i, stem: GRAM_ACC_ASTEM.get(a.id), ans: GRAM_ACC_AEND[n.genre + num] || 'rien', giver: [at] }); });
   });
   return out;

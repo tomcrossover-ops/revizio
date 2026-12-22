@@ -6,7 +6,7 @@ const fs = require('fs'), path = require('path'), vm = require('vm');
 const { makeChecker } = require('./gramcheck'), { makeChecker3 } = require('./gramcheck3');
 const dir = path.join(__dirname, '..') + '/', cpu0 = process.cpuUsage();
 const LEX = fs.readFileSync(dir + 'gramlex.js', 'utf8'), SRC = fs.readFileSync(dir + 'gram.js', 'utf8');
-const load = src => vm.runInNewContext(LEX + '\n' + src + '\n;({ genGram, gramGenerateAcc: typeof gramGenerateAcc === "undefined" ? null : gramGenerateAcc, GRAM_GABS, GRAM_ACC_CHIPS: typeof GRAM_ACC_CHIPS === "undefined" ? null : GRAM_ACC_CHIPS, GRAM_ACC_NSTEM, GRAM_ACC_ASTEM, GRAM_ACC_TWIN,' +
+const load = src => vm.runInNewContext(LEX + '\n' + src + '\n;({ genGram, gramGenerateAcc: typeof gramGenerateAcc === "undefined" ? null : gramGenerateAcc, GRAM_GABS, GRAM_ACC_CHIPS: typeof GRAM_ACC_CHIPS === "undefined" ? null : GRAM_ACC_CHIPS, GRAM_ACC_NSTEM, GRAM_ACC_ASTEM, GRAM_ACC_TWIN, GRAM_ACC_ECHO,' +
   ' GRAM_NOUNS, GRAM_ADJ, GRAM_VERBS, GRAM_DET, GRAM_PRON, GRAM_CC, GRAM_THEMES })', {});
 const G = load(SRC), C = makeChecker3(G), gcheck = makeChecker(G);
 const lcg = seed => { let s = seed >>> 0; return () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; }; };
@@ -74,6 +74,7 @@ const twins = g => { const bad = [];
   const bad = twins(G), used = new Set(S[1].filter(s => s.gab === 'nomgn').map(s => s.gap.stem)), useda = new Set(S[1].filter(s => s.gab === 'adjgn').map(s => s.gap.stem));
   check('noms et adjectifs admis en P1 : tous classés au dictionnaire, aucune autre puce ne donne un autre mot', bad.length === 0, bad.join(' | '));
   const out = [...used].filter(x => !NOMS[x] || /[nv]/.test(NOMS[x])).concat([...useda].filter(x => !ADJS.includes(x))); check('phrases P1 tirées : aucun radical hors de la table ou ambigu', out.length === 0, out.join());
+  check('noms écrits par l\'écran : « mot » seulement, jamais un trou (table figée)', JSON.stringify([...G.GRAM_ACC_ECHO]) === '["mot"]' && !used.has('mot') && S[1].some(s => s.tokens.some(t => /^mots?$/.test(t.w))));
   check('table : un seul pluriel par nom, et le générateur n\'écarte aucun nom sans raison', Object.values(NOMS).every(c => /^[fnvR-]{6}$/.test(c) && c.split('R').length === 2) &&
     G.GRAM_NOUNS.filter(n => G.GRAM_ACC_TWIN.has(n.id)).every(n => /[nv]/.test(NOMS[G.GRAM_ACC_NSTEM.get(n.id)[0]] || '')));
 }

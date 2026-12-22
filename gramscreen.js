@@ -12,7 +12,7 @@
    - Accorder : le mot incomplet (« radical__ ») porte le libellé visible « mot incomplet » (pas la couleur seule) ; l'écran suit run.state() = { step, steps } : le mot qui commande l'accord reste marqué pendant l'étape 2, les puces
      n'apparaissent qu'à cette étape. Le bouton « Aucun mot ne commande l’accord » suit layout.noGiver, constante du palier (P5) : présent, au même endroit, à toutes ses questions. Révélation à l'étape 1 : explication et « Continuer » (#gstep),
      puis l'étape 2. À chaque changement d'étape : failKey vidé, garde anti double-tap relancée, focus sur le nouvel énoncé.
-     Aucun texte fixe de l'écran ne contient un mot qui commence comme un mot incomplet possible (jamais « regarde », « cherche », « lettre », ni « phrase », d'où « Suite de mots ») : tests/t104.js ;
+     Aucun texte fixe de l'écran ne contient un mot qui commence comme un mot incomplet possible (jamais « regarde », « cherche », « lettre », ni « phrase », d'où « Suite de mots » ; « mot » est écarté des trous par gram.js) : tests/t104.js ;
    - sélection : aria-pressed + souligné + coche ✓ (pas la couleur seule) ; « Valider » (désactivé sans sélection) ; après un échec la MÊME sélection ne se revalide pas (Valider reste désactivé
      jusqu'à ce que l'élève la change) ; le message de diagnostic est dans une zone aria-live ; au 2ᵉ échec les bons mots sont marqués (!) et l'explication s'affiche avec « Continuer » ;
    - un exercice terminé = un seul appel à gramFinish ; quitter en cours d'exercice ne compte pas ; garde anti double-tap de 0,45 s après l'apparition d'un contrôle ;
@@ -146,6 +146,8 @@ function gramStart(fam, p, carry, focus) {
     inst.hold = false; inst.failKey = ''; inst.last = null; inst.question = q.question; inst.tg = Date.now(); // les puces apparaissent : garde anti double-tap
     $('#gprompt').textContent = gramNb(q.question); $('#gchips').hidden = false; $('#gact').innerHTML = valid;
     paint(); $('#gprompt').focus({ preventScroll: true }); see($('#gact')); // le nouvel énoncé est lu, puis Tab mène aux puces
+    const bar = document.querySelector('.topbar'), low = bar ? bar.getBoundingClientRect().bottom + 8 : 8, top = $('#gprompt').getBoundingClientRect().top; // énoncé caché sous la barre du haut : on le montre si Valider reste visible
+    if (top < low && $('#gact').getBoundingClientRect().bottom + low - top <= window.innerHeight) document.documentElement.scrollTop += top - low;
   };
 
   /* ---- fin d'une question : un seul gramFinish ---- */
@@ -153,7 +155,7 @@ function gramStart(fam, p, carry, focus) {
     inst.finished = true;
     const res = run.result(), before = gramState(fam), isSeries = p === before.p, isFree = p > before.p;
     let fin;
-    try { fin = gramFinish(fam, p, res.ok); } catch (e) { toast('Cet exercice ne peut plus être enregistré.'); location.hash = '#/gram'; return; }
+    try { fin = gramFinish(fam, p, res.ok); } catch (e) { toast('Cette question ne peut plus être enregistrée.'); location.hash = '#/gram'; return; }
     const after = gramState(fam), good = before.r.reduce((a, b) => a + b, 0) + (res.ok ? 1 : 0), cnt = inst.n + 1, localGood = inst.good + (res.ok ? 1 : 0);
     const tried = isFree && !isSeries;
     const recap = isSeries || tried ? fin.series !== 'continue' : cnt >= GRAM_SERIES;
@@ -241,7 +243,8 @@ function gramStart(fam, p, carry, focus) {
     }
     if (acc) { // une réponse par étape atteinte ; la bonne réponse seulement une fois révélée
       label = 'Ma réponse';
-      answer = 'mot incomplet : « ' + words([L.gap]) + ' »' + parts().map((s, i) => { if (i > step()) return ''; const mine = inst.given[i] || answerOf(s, i);
+      answer = 'mot incomplet : « ' + words([L.gap]) + ' »' + parts().map((s, i) => { if (i > (inst.hold ? 0 : step())) return ''; // étape 2 pas encore montrée : elle n'est pas citée
+        const mine = inst.given[i] || answerOf(s, i);
         return ' ; ' + (i ? 'fin du mot' : 'mot qui commande l’accord') + ', ' + (mine ? 'réponse de l’élève : « ' + mine + ' »' : 'aucune réponse choisie') + (s.status === 'revealed' ? ', bonne réponse affichée : « ' + answerOf(s, i) + ' »' : ''); }).join('');
     }
     reportSave({ course: 'Atelier de grammaire', subject: 'Grammaire', type: 'gram', q: (acc ? 'Accorder, palier ' : 'Palier ') + p + ' (' + inst.question + ') : ' + text,

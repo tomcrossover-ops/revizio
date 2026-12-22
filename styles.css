@@ -759,7 +759,6 @@ html .gsent button.gw:disabled { opacity: 1; cursor: default; }
 /* Accorder : le mot incomplet a un contour visible, un texte gras et son libellé écrit dessous (pas la couleur seule) ; avant les états, qui changent son contour */
 html .gsent button.gw.gap { flex-direction: column; gap: 1px; padding: 5px 16px 4px; border-color: var(--text); font-weight: 800; }
 .gsent .gap .gl { color: var(--text); font-size: .72rem; font-weight: 700; line-height: 1.1; white-space: nowrap; }
-html .gsent button.gw.gap .mk { position: absolute; top: 3px; right: 4px; } /* marque dans le coin : le mot incomplet ne change pas de taille */
 html .gchips button.gc.sel,
 html .gsent button.gw.sel { border-color: var(--link); background: color-mix(in srgb, var(--primary) 12%, var(--card)); text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 4px; text-decoration-color: var(--link); }
 html .gchips button.gc.ko,
@@ -783,6 +782,8 @@ html .gsent button.gw:focus-visible { outline: 3px solid var(--link); outline-of
 html .gchips button.gc { font-size: 1rem; padding: 4px 12px; border-color: var(--muted); } /* contour ≥ 3:1 dans tous les thèmes */
 html .gchips button.gc.gn { font-size: .92rem; } /* « Aucun mot ne commande l’accord » sur une ligne à 320 px */
 html .gchips button.gc.ok, html .gchips button.gc.rev { padding: 3px 11px; } /* bordure de 3 px : même taille */
+html .gsent button.gw .mk { position: absolute; top: 2px; right: 2px; font-size: .68rem; } /* idem pour les mots : la phrase ne se recompose pas sous le doigt */
+html .gsent button.gw.ok, html .gsent button.gw.rev { padding: 3px 7px; } /* bordure de 3 px : même taille */
 html .gchips button.gc .mk { position: absolute; top: 3px; right: 4px; font-size: .72rem; } /* marque dans le coin : une puce choisie ne change pas de taille, les autres ne bougent pas */
 .gram-run .gact { display: flex; justify-content: center; margin: 0 0 8px; }
 .gram-run .gact .gvalid, .gram-run .gact .btn { min-width: 160px; min-height: 48px; font-size: 1.05rem; touch-action: manipulation; }
