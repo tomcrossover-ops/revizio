@@ -296,7 +296,7 @@ check('P1–P2 : un seul verbe d\'un mot, pronoms sujets présents', [1, 2].ever
 }
 
 /* ---------- (f) RangeError ---------- */
-check('RangeError : palier hors 1..3, famille autre que « ana »', [0, 4, 5, 1.5, '1', null, undefined].every(p => rangeErr(() => genGram('ana', p))) && rangeErr(() => genGram('acc', 1)) && rangeErr(() => genGram('x', 2)) && rangeErr(() => gramGenerate(1, 'inv', 'verb', Math.random, '')) && rangeErr(() => gramGenerate(3, 'pc', 'cod', Math.random, '')));
+check('RangeError : palier hors 1..5, famille autre que « ana »', [0, 6, -1, 1.5, '1', null, undefined].every(p => rangeErr(() => genGram('ana', p))) && rangeErr(() => genGram('acc', 1)) && rangeErr(() => genGram('x', 2)) && rangeErr(() => gramGenerate(1, 'inv', 'verb', Math.random, '')) && rangeErr(() => gramGenerate(3, 'pc', 'cod', Math.random, '')));
 
 /* ---------- pureté, déterminisme, repli ---------- */
 check('gram.js : aucun accès au DOM ni au stockage', !/\b(document|window|localStorage|sessionStorage|indexedDB|navigator)\b/.test(SRC));
