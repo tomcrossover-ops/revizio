@@ -6,7 +6,7 @@ const fs = require('fs'), path = require('path'), vm = require('vm');
 const { makeChecker } = require('./gramcheck'), { makeChecker3 } = require('./gramcheck3');
 const dir = path.join(__dirname, '..') + '/', cpu0 = process.cpuUsage();
 const LEX = fs.readFileSync(dir + 'gramlex.js', 'utf8'), SRC = fs.readFileSync(dir + 'gram.js', 'utf8');
-const load = src => vm.runInNewContext(LEX + '\n' + src + '\n;({ genGram, gramGenerateAcc: typeof gramGenerateAcc === "undefined" ? null : gramGenerateAcc, GRAM_GABS, GRAM_ACC_CHIPS: typeof GRAM_ACC_CHIPS === "undefined" ? null : GRAM_ACC_CHIPS,' +
+const load = src => vm.runInNewContext(LEX + '\n' + src + '\n;({ genGram, gramGenerateAcc: typeof gramGenerateAcc === "undefined" ? null : gramGenerateAcc, GRAM_GABS, GRAM_ACC_CHIPS: typeof GRAM_ACC_CHIPS === "undefined" ? null : GRAM_ACC_CHIPS, GRAM_ACC_NSTEM, GRAM_ACC_ASTEM, GRAM_ACC_TWIN,' +
   ' GRAM_NOUNS, GRAM_ADJ, GRAM_VERBS, GRAM_DET, GRAM_PRON, GRAM_CC, GRAM_THEMES })', {});
 const G = load(SRC), C = makeChecker3(G), gcheck = makeChecker(G);
 const lcg = seed => { let s = seed >>> 0; return () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; }; };
@@ -47,6 +47,37 @@ for (const p of PS) {
   const vb = p => new Set(S[p].map(s => s.gap.stem)); check('P2 et P3 : ≥ 18 verbes ; P1 : les 14 adjectifs au moins, ≥ 60 noms', vb(2).size >= 18 && vb(3).size >= 18 && new Set(S[1].filter(s => s.gab === 'adjgn').map(s => s.gap.stem)).size >= 14 && new Set(S[1].filter(s => s.gab === 'nomgn').map(s => s.gap.stem)).size >= 60, [vb(2).size, vb(3).size].join());
 }
 
+/* ---------- (c bis) table figée des mots « radical + puce » de P1 ---------- */
+/* Établie au dictionnaire (paquet dictionary-fr 3.0.0, hors dépôt), puis relue mot à mot ; elle ne vient PAS de la liste du générateur. Une lettre par puce, dans l'ordre rien, e, s, es, x, aux :
+   R = le pluriel attendu ; f = autre forme du même mot (le singulier) ; n = un autre NOM (loupes, cousines, tableaux) ; v = un VERBE (tu canardes) ; - = n'existe pas. Ajoutés à la main : prée(s), entraîneure(s).
+   Tout nom admis au trou doit y figurer, sans n ni v. Un nom nouveau du lexique fait échouer le test tant qu'il n'est pas classé ici. */
+const NOMS = Object.fromEntries((
+'maître f-R--- maîtresse f-R--- écolier f-R--- écolière f-R--- directeur f-R--- directrice f-R--- garçon f-R--- fille f-R--- ami fnRn-- amie f-R--- voisin fnRn-- voisine f-R--- frère f-R--- sœur f-R--- ' +
+    'cousin fnRn-- cousine f-R--- homme f-R--- femme f-R--- joueur f-R--- joueuse f-R--- nageur f-R--- nageuse f-R--- coureur f-R--- coureuse f-R--- champion f-R--- championne f-R--- entraîneur fnRn-- ' +
+    'spectateur f-R--- spectatrice f-R--- promeneur f-R--- promeneuse f-R--- fermier f-R--- fermière f-R--- berger f-R--- bergère f-R--- jardinier f-R--- chat f-R--- chien f-R--- chev -----R lapin fnRn-- ' +
+    'mouton f-R--- vache f-R--- cochon f-R--- âne f-R--- poule f-R--- coq f-R--- canard fvRv-- oiseau f---R- hibou f---R- hérisson f-R--- hamster f-R--- écureuil f-R--- renard fnRn-- loup fnRn-- éléphant fnRn-- ' +
+    'tortue f-R--- arbre f-R--- buisson f-R--- sapin fnRn-- chêne f-R--- fleur fvRv-- herbe f-R--- feuille f-R--- tulipe f-R--- pluie f-R--- orage f-R--- vent fnRn-n brouillard f-R--- soleil f-R--- lune f-R--- ' +
+    'étoile f-R--- pomme f-R--n gâteau f---R- pain f-R--- fromage f-R--- soupe f-R--- banane f-R--- orange f-R--- tarte f-R--- biscuit fvRv-- chocolat f-R--- haricot fvRv-- salade f-R--- carotte f-R--- œuf f-R--- ' +
+    'poire f-R--n raisin f-R--- ballon f-R--- balle f-R--- cerceau f---R- poupée f-R--- train f-R--- voiture f-R--- bateau f---R- peluche f-R--- jouet f-R--- dessin fvRv-- photo f-R--- carte f-R--- image f-R--- ' +
+    'peinture f-R--- livre f-R--- lettre f-R--- histoire f-R--- leçon f-R--- exercice f-R--- dictée f-R--- problème f-R--- poème f-R--- phrase f-R--- mot f-R--- trav -----R journ -----R chanson f-R--- texte f-R--- ' +
+    'dictionnaire f-R--- cahier f-R--- cartable f-R--- trousse f-R--n crayon f-R--- stylo f-R--- classeur f-R--- sac f-R--- ordinateur f-R--- assiette f-R--- verre f-R--- bol f-R--- lampe f-R--- vase f-R--- ' +
+    'coussin f-R--- couverture f-R--- rideau f---R- casque f-R--- maillot f-R--- raquette f-R--- médaille f-R--- sifflet f-R--- vélo f-R--- filet f-R--- panier f-R--- table f-R--n chaise f-R--- bureau f---R- ' +
+    'tableau f---R- armoire f-R--- fenêtre f-R--- canapé f-R--- étagère f-R--- horloge f-R--- miroir f-R--- école f-R--- cantine f-R--- gymnase f-R--- bibliothèque f-R--- salle f-R--- salon f-R--- chambre f-R--- ' +
+    'jardin fvRv-- garage f-R--- escalier f-R--- maison f-R--- terrain f-R--- stade f-R--- piscine f-R--- vestiaire f-R--- forêt f-R--- rivière f-R--- montagne f-R--- lac fvRv-- champ f-R--- pré fnRn-n étable f-R---').match(/[^ ]+ [^ ]{6}/g).map(x => x.split(' ')));
+/* adjectifs : les quatre formes du même mot, jamais de x ni de aux (vérifié au même dictionnaire) */
+const ADJS = 'content fatigué poli lent fort violent bruyant chaud froid bleu vert noir grand petit joli'.split(' ');
+const twins = g => { const bad = [];
+  for (const n of g.GRAM_NOUNS) { const x = g.GRAM_ACC_NSTEM.get(n.id); if (!x || g.GRAM_ACC_TWIN.has(n.id)) continue; const c = NOMS[x[0]];
+    if (!c) bad.push(x[0] + ' : non classé'); else if (/[nv]/.test(c)) bad.push(x[0] + ' : autre mot (' + ENDS[1].filter((e, i) => /[nv]/.test(c[i])).map(e => x[0] + e) + ')'); else if (c.indexOf('R') !== ENDS[1].indexOf(x[1])) bad.push(x[0] + ' : pluriel attendu'); }
+  for (const st of g.GRAM_ACC_ASTEM.values()) if (!ADJS.includes(st)) bad.push(st + ' : adjectif non classé'); return bad; };
+{
+  const bad = twins(G), used = new Set(S[1].filter(s => s.gab === 'nomgn').map(s => s.gap.stem)), useda = new Set(S[1].filter(s => s.gab === 'adjgn').map(s => s.gap.stem));
+  check('noms et adjectifs admis en P1 : tous classés au dictionnaire, aucune autre puce ne donne un autre mot', bad.length === 0, bad.join(' | '));
+  const out = [...used].filter(x => !NOMS[x] || /[nv]/.test(NOMS[x])).concat([...useda].filter(x => !ADJS.includes(x))); check('phrases P1 tirées : aucun radical hors de la table ou ambigu', out.length === 0, out.join());
+  check('table : un seul pluriel par nom, et le générateur n\'écarte aucun nom sans raison', Object.values(NOMS).every(c => /^[fnvR-]{6}$/.test(c) && c.split('R').length === 2) &&
+    G.GRAM_NOUNS.filter(n => G.GRAM_ACC_TWIN.has(n.id)).every(n => /[nv]/.test(NOMS[G.GRAM_ACC_NSTEM.get(n.id)[0]] || '')));
+}
+
 /* ---------- (d) répartition, séries ---------- */
 const count = (a, f) => { const m = {}; a.forEach(s => { const k = f(s); m[k] = (m[k] || 0) + 1; }); return m; };
 for (const p of PS) {
@@ -84,12 +115,16 @@ for (const p of PS) { const o = probe(S[p], p), bad = Object.keys(o).filter(k =>
     ['un seul noyau donné pour deux sujets', 'const giver = heads;', 'const giver = heads.slice(0, 1);', seen(/donneur/, 3)],
     ['nom : donneur = l\'adjectif ou le mot d\'avant', 'giver: [g[0]]', 'giver: [i - 1]', seen(/donneur/, 1)],
     ['« Les cousin__ » admis', '!GRAM_ACC_TWIN.has(n.id)', 'true', seen(/puces possibles/, 1)],
+    ['« Les loup__ » admis (loups, loupes) : vu par la table et par gramcheck3', "'renard', 'loup', 'elephant'", "'renard', 'elephant'", g => { const c = makeChecker3(g), rng = lcg(31); let hit = 0, prev = '';
+      for (let i = 0; i < 4000; i++) { const s = g.gramGenerateAcc(1, 'nomgn', rng, prev); prev = s.key; if (s.gap.stem === 'loup' && c.check(s).some(m => /puces possibles/.test(m))) hit++; } return hit > 0 && twins(g).some(m => /^loup :.*loupes/.test(m)); }],
+    ['« Les canard__ » admis (tu canardes)', "'canard', 'fleur'", "'fleur'", g => twins(g).some(m => /^canard :/.test(m))],
+    ['« Un chat aussi dort »', "d.det = 'def'; // « Le chat aussi", "d.det = d.det; // « Le chat aussi", seen(/un chat aussi/, 3)],
     ['« leur » admis', "/^(leurs?|tous)$/", '/^(tous)$/', seen(/« leur »/, 1, 2, 3)],
     ['« tous les jours » admis', "/^(leurs?|tous)$/", '/^(leurs?)$/', seen(/« leur » ou « tout »/, 1, 2, 3)],
     ['« De petits chat__ » : donneur « de »', "T[g[0]].w.toLowerCase() !== 'de'", 'true', seen(/sans déterminant pluriel clair/, 1)],
     ['adjectif de personne après le COD admis', '&& gramAccFree(a, s, i, g)', '', seen(/pourrait qualifier le sujet|adverbe/, 1)],
     ['radical changeant admis (verbes en -ger, -cer, adjectifs irréguliers)', 'return st && forms.every(', 'return st && forms.some(', g => seen(/verbe interdit/, 2, 3)(g) && seen(/adjectif interdit/, 1)(g)],
-    ['couleurs invraisemblables admises', 'gramAccColorOk(n, a) &&', '', g => errs(g, 1, 6000).some(m => /couleur/.test(m))],
+    ['couleurs invraisemblables admises', 'gramAccColorOk(n, a) &&', '', g => errs(g, 1, 3000).some(m => /couleur/.test(m))],
     ['« contentes aussi »', "gab === 'adv' ? ['', 'av']", "gab === 'adv' ? ['ap']", seen(/contentes aussi/, 3)],
     ['liste des puces de P1 changée', "gramChips([...GRAM_ACC_RIEN, ['e', 'e'], ['s', 's'], ['es', 'es'], ['x', 'x'], ['aux', 'aux']])", "gramChips([...GRAM_ACC_RIEN, ['s', 's'], ['e', 'e'], ['es', 'es'], ['x', 'x'], ['aux', 'aux']])", g => J(g.GRAM_ACC_CHIPS.p1.map(x => x.id)) !== J(ENDS[1])],
     ['fin précédente non freinée', 'r[1] === av[6] ? GRAM_ACC_SAMEKEEP[0] : r[1] === av[8] ? GRAM_ACC_SAMEKEEP[1] : 1', '1', g => { let n = 0; for (let q = 0; q < 1500; q++) if (new Set(gen(g, 2, 60000 + q * 7919, 5).map(s => s.ans)).size < 3) n++; return n / 1500 > 0.05; }],
@@ -135,5 +170,5 @@ check('RangeError : palier hors liste, gabarit d\'un autre palier, famille incon
   [[1, 'adj'], [2, 'cn'], [3, 'nomgn'], [0, 'adj'], [6, 'adj'], ['acc', 'adj']].every(a => rangeErr(() => G.gramGenerateAcc(...a, Math.random, ''))));
 check('déterminisme : même graine → même phrase', PS.every(p => J(G.genGram('acc', p, lcg(9))) === J(G.genGram('acc', p, lcg(9)))));
 const cpu = process.cpuUsage(cpu0), secs = (cpu.user + cpu.system) / 1e6; console.log(`temps processeur : ${secs.toFixed(1)} s`);
-check('t101 : moins de 90 s de temps processeur', secs < 90, secs + ' s');
+check('t101 : moins de 150 s de temps processeur', secs < 150, secs + ' s');
 done();

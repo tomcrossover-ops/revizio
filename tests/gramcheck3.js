@@ -13,7 +13,7 @@ exports.makeChecker3 = function makeChecker3({ GRAM_NOUNS: N, GRAM_ADJ: A, GRAM_
   /* adjectifs admis au trou : ceux qui s'écrivent X, Xe, Xs, Xes */
   const ADJS = ['content', 'fatigué', 'poli', 'lent', 'fort', 'violent', 'bruyant', 'chaud', 'froid', 'bleu', 'vert', 'noir', 'grand', 'petit', 'joli'];
   /* pluriels qui existent HORS du lexique et s'écrivent « nom du lexique + es » (« Les lapin__ » : lapines) ou « + aux » (« Les poire__ » : poireaux) */
-  const FRERES = ['poireaux', 'pommeaux', 'trousseaux', 'tableaux', 'lapines', 'renardes', 'éléphantes', 'sapines', 'prées', 'cousines', 'voisines', 'amies', 'ventes', 'chattes'];
+  const FRERES = ['poireaux', 'pommeaux', 'trousseaux', 'tableaux', 'lapines', 'renardes', 'loupes', 'entraîneures', 'éléphantes', 'sapines', 'prées', 'cousines', 'voisines', 'amies', 'ventes', 'chattes'];
   const TETE = [/^(souvent|parfois) /, /^(dans|sur|sous|devant|derrière) (la |le |l’ )[a-zàâéèêîôûœ-]+ /, /^à (l’ école|la cantine|la maison|midi) /, /^au (gymnase|stade|printemps|bord du chemin) /,
     /^le (matin|soir|mercredi|samedi) /, /^pendant (la récréation|les vacances) /, /^avant le repas /, /^en hiver /, /^(aujourd’hui|ce matin|ce soir|maintenant) /];
   const nouns = new Map(); N.forEach(n => { nouns.set(n.sg, { g: n.genre, num: 's' }); nouns.set(n.pl, { g: n.genre, num: 'p' }); });
@@ -96,7 +96,8 @@ exports.makeChecker3 = function makeChecker3({ GRAM_NOUNS: N, GRAM_ADJ: A, GRAM_
         else if (nouns.has(w)) { if (!own) heads.push(i); } else if (T[at(i)].nature !== 'det' && !adjs.has(w)) err('mot inattendu dans le sujet : ' + w); });
       if (heads.length !== cut.length + 1) return E.concat('noyaux du sujet : ' + S.join(' '));
       if (own && cut.length) err('complément du nom et « et » ensemble'); // « le chien de mon frère et le chat » : qui avec qui ?
-      const last = heads[heads.length - 1]; if (own && adjs.has(S[S.length - 1])) err('adjectif après le complément du nom'); if (aussi && S.length - 1 !== last) err('« contentes aussi »');
+      const last = heads[heads.length - 1]; if (own && adjs.has(S[S.length - 1])) err('adjectif après le complément du nom'); if (aussi && S.length - 1 !== last) err('« contentes aussi »'); if (aussi && ['un', 'une', 'des', 'de'].includes(S[0])) err('« un chat aussi »');
+      if (own && S.filter(w => /^grands?-/.test(w)).length > 1) err('grand-parent de grand-parent');
       pers = cut.length || nouns.get(S[heads[0]]).num === 'p' ? 5 : 2; giver = heads.map(at);
       const kind = own ? 'cn' : cut.length ? 'coord' : null; if (s.p === 2 && kind) err('P2 : sujet trop long'); if (kind && s.gab !== kind) err('gabarit : ' + s.gab + ' au lieu de ' + kind);
       if (cut.length && s.ans !== 'ent') err('sujets coordonnés : pluriel');

@@ -390,8 +390,10 @@ const GRAM_ACC_VSTEM = new Map(GRAM_VERBS.map(v => [v.id, gramStem(v.forms.prese
 const GRAM_ACC_ASTEM = new Map(GRAM_ADJ.map(a => [a.id, gramStem([a.ms, a.fs, a.mp, a.fp], Object.values(GRAM_ACC_AEND))]).filter(x => x[1]));
 /* noms au pluriel : [radical, fin] ; -aux seulement pour -al, -ail (« chev__ », « trav__ ») */
 const GRAM_ACC_NSTEM = new Map(GRAM_NOUNS.map(n => { for (const [sg, pl] of [['', 's'], ['', 'x'], ['al', 'aux'], ['ail', 'aux']]) { const st = gramStem([n.sg, n.pl], [sg, pl]); if (st) return [n.id, [st, pl]]; } return null; }).filter(Boolean));
-/* noms écartés du trou : une AUTRE puce donnerait aussi un nom pluriel (« Les cousin__ » : cousins ou cousines) ; féminins calculés dans le lexique, plus ce qui n'y est pas (lapine, renarde, éléphante, sapine, prée, vente ; poireaux, pommeaux, trousseaux) */
-const GRAM_ACC_TWIN = new Set([...GRAM_NOUNS.filter(n => { const x = GRAM_ACC_NSTEM.get(n.id); return x && GRAM_ACC_CHIPS.p1.some(c => c.id !== x[1] && GRAM_NOUNS.some(y => y.pl === x[0] + c.id)); }).map(n => n.id), 'lapin', 'renard', 'elephant', 'sapin', 'pre', 'vent', 'poire', 'pomme', 'trousse']);
+/* noms écartés du trou : une AUTRE puce donnerait aussi un nom pluriel (« Les cousin__ » : cousins ou cousines) ; féminins calculés dans le lexique, plus ce qui n'y est pas (lapine, renarde, loupe, éléphante, sapine, prée, vente, entraîneure ; poireaux, pommeaux, trousseaux) ;
+   dernière ligne : l'autre puce donne un verbe (tu canardes, dessines, jardines…), impossible après « les » mais mot français tout de même. Table complète, nom par nom : tests/t101.js */
+const GRAM_ACC_TWIN = new Set([...GRAM_NOUNS.filter(n => { const x = GRAM_ACC_NSTEM.get(n.id); return x && GRAM_ACC_CHIPS.p1.some(c => c.id !== x[1] && GRAM_NOUNS.some(y => y.pl === x[0] + c.id)); }).map(n => n.id), 'lapin', 'renard', 'loup', 'elephant', 'sapin', 'pre', 'vent', 'entraineur', 'poire', 'pomme', 'trousse',
+  'canard', 'fleur', 'biscuit', 'haricot', 'dessin', 'jardin', 'lac']);
 /* couleurs d'un aliment, d'une plante ou d'un arbre : seulement celles qu'on voit (« une orange bleue », « un arbre bleu » : absurde) */
 const GRAM_ACC_COLOR = Object.freeze({ pomme: 'rouge jaune vert', poire: 'jaune vert', banane: 'jaune vert', haricot: 'vert rouge blanc', raisin: 'vert blanc', salade: 'vert', pain: 'blanc', fromage: 'blanc', chocolat: 'blanc',
   fleur: 'rouge jaune bleu', tulipe: 'rouge jaune', feuille: 'rouge jaune vert', herbe: 'jaune vert', arbre: 'vert', buisson: 'vert', sapin: 'vert', chene: 'vert' });
@@ -407,13 +409,16 @@ const GRAM_ACC_MOOD = Object.freeze(['content', 'heureux', 'joyeux', 'calme', 's
 /* phrase admise pour Accorder : ni « leur(s) » ni « tous », et un sens qui tient (relecture de 600 phrases : voir l'en-tête, SENS) */
 function gramAccSane(s) {
   const T = s.tokens, W = T.map(t => t.w.toLowerCase()), { subj, verb, cplts, cfn } = s.groups; if (W.some(w => /^(leurs?|tous)$/.test(w))) return false;
-  const adjs = T.filter(t => t.nature === 'adj').map(t => gramAdjOf(t.w.toLowerCase()).id); if (adjs.includes('petit') && adjs.includes('long')) return false;
+  const adjs = T.filter(t => t.nature === 'adj').map(t => gramAdjOf(t.w.toLowerCase()).id); if (adjs.includes('long') && (adjs.includes('petit') || adjs.includes('grand'))) return false;
+  if (W.includes('vent') && adjs.includes('petit')) return false; // « le petit vent est violent »
   const nounsIn = g => g.filter(i => T[i].nature === 'nom').map(i => gramNounOf(W[i])).filter(Boolean), at = f => cplts[cfn.indexOf(f)] || null;
   if (!T.every((t, i) => { if (t.nature !== 'adj') return true; const a = gramAdjOf(W[i]);
     return (s.vid === 'etre' && i > verb[0] ? nounsIn(subj) : [i - 1, i + 1].filter(k => T[k] && T[k].nature === 'nom').slice(0, 1).map(k => gramNounOf(W[k]))).every(n => gramAccAdjOk(n, a)); })) return false;
   const S = nounsIn(subj), O = at('cod') && nounsIn(at('cod'))[0], oDet = at('cod') && W[at('cod')[0]], beast = S.length > 0 && S[0].classe === 'animal', place = at('ccl') ? gramWords(s, at('ccl')).toLowerCase() : '', freq = W.some(w => GRAM_FREQ.includes(w));
   if (beast && O && (['ecrit', 'image', 'chose', 'meuble'].includes(O.classe) || /^(son|sa|ses)$/.test(oDet) || (O.classe === 'jouet' && s.vid === 'attraper' && !['chat', 'chien'].includes(S[0].id)))) return false; // « le lapin cherche la photo », « le canard cherche ses raisins »
   if (S.length > 1 && T.some(t => t.nature === 'conj') && S.some(n => ['astre', 'meteo'].includes(n.classe))) return false; // « le soleil et l’étoile brillent »
+  if (beast && O && ['loup', 'renard'].includes(O.id) && ['aimer', 'chercher'].includes(s.vid) && !['loup', 'renard'].includes(S[0].id)) return false; // « les poules aiment les loups »
+  if (O && ((s.vid === 'laver' && O.id === 'elephant') || (s.vid === 'ecrire' && O.id === 'journal'))) return false;
   if (place === 'sous la table' && S.some(n => n.classe === 'humain' && !['garcon', 'fille'].includes(n.id))) return false;
   switch (s.vid) {
     case 'aimer': return !(at('ccl') || at('cct')) && !W.includes('souvent') && !W.includes('parfois') && !(O && /^(une?|des|de)$/.test(oDet)); // « Nous aimons un frère le mercredi »
@@ -476,7 +481,7 @@ function gramAccSubj(gab, ans) {
     if (gab === 'sep') return r < 0.5 ? pron(rng, v, ids) : gn(rng, v, t, ctx, ['', '', 'av', 'ap']);
     if (gab === 'coord') { const S = gramSubjCoord(rng, v, t, ctx); return S && S.parts.some(x => x.nature === 'nom' && gramNounOf(x.w).pl === x.w) && gramCoin(rng, 0.5) ? null : S; } // deux singuliers (« Le chat et la poule ») plus souvent : c'est le piège
     if (gab === 'adv') return gn(rng, v, t, ctx, gab === 'adv' ? ['', 'av'] : ['']);
-    const S = gramSubjLong(rng, v, t, ctx, gramPick(rng, ['', 'av'])); if (!S || S.num !== num || GRAM_ACC_WILD.includes(S.ids[0]) || ctx.used.some((id, k) => k > 0 && ['homme', 'femme'].includes(id))) return null; // « la cousine des hommes »
+    const S = gramSubjLong(rng, v, t, ctx, gramPick(rng, ['', 'av'])); if (!S || S.num !== num || GRAM_ACC_WILD.includes(S.ids[0]) || ctx.used.some((id, k) => k > 0 && ['homme', 'femme'].includes(id)) || ctx.used.every(id => /^grand-/.test(id))) return null; // « la cousine des hommes », « la grand-mère de mon grand-père »
     const cn = gramNounOf(S.parts[S.parts.length - 1].w), same = (S.parts[S.parts.length - 1].w === cn.pl ? 'p' : 's') === num; // complément du nom de l'autre nombre deux fois sur trois : c'est le piège du palier
     return same && !gramCoin(rng, 0.5) ? null : S;
   };
