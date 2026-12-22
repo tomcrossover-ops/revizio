@@ -695,6 +695,22 @@ function genGram(fam, p, rng = Math.random, avoid = '') {
      nat-det-vs-pron n'est déclaré que pour un mot qui peut être les deux (GRAM_DETPRON). LE CODE DÉSIGNE LA PAIRE, DONC LA RÉPONSE : l'écran ne doit pas le mettre dans le DOM.
    Messages : une question à se poser, vraie pour CETTE phrase ; le nom de la bonne réponse n'y figure jamais (tests/t99.js) ; il n'arrive qu'avec explain.
 
+   RUN À DEUX ÉTAPES (famille Accorder, paliers 1 à 5 ; lot 3, tâche 3)
+   createGramAccRun(sentence) → { layout:{ tokens:[{ id, w, glue }], gap:id, noGiver:boolean, options:[{ id, label }] }, toggleGiver(id), chooseNone(), choose(id), validate(), active(), state(), done(), result() }
+   - Étape 1 'giver' (quel mot commande l'accord ?), puis étape 2 'ending' (quelle fin ?). active() → { kind, question } de l'étape courante, null à la fin ; questions fixes (GRAM_ACC_Q).
+   - layout.noGiver : CONSTANTE de palier (vrai à toutes les questions de P5 : le bouton « Aucun mot ne commande l’accord » est présent), jamais Sentence.noGiver, qui est la solution. options : puces fixes du palier, gelées.
+   - toggleGiver(id) : un seul mot choisi, le dernier touché ; le retoucher le désélectionne ; renvoie true s'il est choisi. chooseNone() : seulement si layout.noGiver ; remplace le mot choisi. choose(id) : puce de l'étape 2, idempotent.
+     Hors de leur étape, ou avec un id inconnu : false, rien ne change.
+   - validate() valide l'étape courante : 'ok' ou 'revealed' (2ᵉ échec DE L'ÉTAPE) → étape suivante, ou fin de la question ; 'wrong' (choix gardé) ; 'refused' (rien choisi, non compté) ; 'ignored' (question finie).
+     Un second appel aussitôt après la fin de l'étape 1 est donc 'refused'. Revalider le même choix faux compte comme 2ᵉ échec : à l'écran de l'empêcher (failKey). reveal : ids du donneur ([] : aucun) ou [puce].
+   - state() → { step: 0 | 1 | 2 (finie), steps:[{ kind, status:'pending'|'wrong'|'ok'|'revealed', selected:[ids de mots, ou puce], none:boolean, tries } × 2] } ; none = « Aucun mot… » choisi ou révélé ; une fois révélée, selected = la bonne réponse
+     (les DEUX noyaux d'un sujet coordonné ; si l'élève en a touché un, seulement celui-là).
+   - result() : au plus 4 erreurs ; ok vrai ssi aucune, aux deux étapes. TypeError si trou, donneur ou fin contredisent les annotations.
+   Diagnostics : gramDiagnose(sentence, x), x = id d'un mot ou 'none' (étape 1), ou id de puce (étape 2) ; 1ʳᵉ règle vraie de GRAM_AGRULES / GRAM_AERULES. LE CODE DÉSIGNE SOUVENT LA RÉPONSE : l'écran ne le lit pas.
+     Étape 1 : acc-giver-none (mot touché avec avoir) › -receiver (le mot incomplet) › -det (P1, déterminant du nom donneur) › -cn (complément du nom du sujet) › -neighbour (mot juste avant ou après le trou) › -other (dont « Aucun mot… » avec être).
+     Étape 2 : acc-avoir-trap › acc-person-wrong (verbe, sauf e / ent à la 3ᵉ personne) › acc-plural-forgot › acc-plural-extra (le nombre passe avant le genre) › acc-other (nom : autre marque du pluriel ; adjectif : x, aux) › acc-feminine-forgot › acc-feminine-extra.
+   Messages : la fin n'est jamais donnée au 1ᵉʳ échec, ni par explain de l'étape 1 ; « Qui est-ce qui saut__ ? » garde donc le mot incomplet.
+
    ÉTAT : GRAM_SERIES = 5 (série), GRAM_PASS = 4 (réussites pour passer), GRAM_LIVEP = 5 (paliers jouables : tous depuis la 3.48), GRAM_MAXP = 5, GRAM_MAXR = 4 ; db.activity.gram[fam] = { p, r, done, m?, t? } pour fam ∈ GRAM_FAMS
    (même forme que geo et que conv, normalisée dans migrate et fusionnée dans applyBackup par core.js : normGram / mergeGram). Cette section est la seule de gram.js qui lit `db`.
    Le palier débloqué plafonne à GRAM_MAXP ; la maîtrise `m` n'est atteignable que par une série réussie jouée à p = GRAM_MAXP.
@@ -742,6 +758,7 @@ const GRAM_SRULES = [
   ['subj-incomplete', () => true]
 ];
 function gramDiagnose(s, selection) {
+  if (s && s.fam === 'acc') return gramAccDiagnose(s, selection);
   if (s && (s.target === 'nat' || s.target === 'fn')) return gramChoiceDiagnose(s, selection);
   const sel = [...new Set((Array.isArray(selection) ? selection : []).filter(Number.isInteger))].sort((a, b) => a - b), c = gramCtx(s, sel);
   if (gramSameSet(sel, s.target === 'verb' ? c.V : c.SU)) return { ok: true };
@@ -786,6 +803,7 @@ function gramQtext(s, c) {
 const gramQuestion = (s, c) => 'Qui est-ce qui ' + gramQtext(s, c) + ' ?';
 const gramIsPrep = (c, ids) => ids.length > 0 && ids.every(i => c.nat(i) === 'prep' || c.nat(i) === 'prep+det');
 function gramMsg(s, code, selection) {
+  if (s && s.fam === 'acc') return gramAccMsg(s, code, selection);
   if (s && (s.target === 'nat' || s.target === 'fn')) return s.target === 'nat' ? gramNatMsg(s, code, selection) : gramFnMsg(s, code, selection);
   const c = gramCtx(s, selection), w = '« ' + gramWords(s, c.sel) + ' »', Q = gramQuestion(s, c);
   const toolIds = c.sel.filter(i => c.role[i] === 'tool'), negs = toolIds.filter(i => GRAM_NEGW.includes(c.tok[i].w.toLowerCase())).map(i => c.tok[i].w), advs = toolIds.filter(i => !GRAM_NEGW.includes(c.tok[i].w.toLowerCase())).map(i => c.tok[i].w);
@@ -821,7 +839,8 @@ function gramMsg(s, code, selection) {
   return M[code];
 }
 /* explication après le 2ᵉ échec : la bonne réponse et la façon de la trouver (calculée depuis les groupes de CETTE phrase ; « ne … pas » et adverbes cités seulement s'ils y sont) */
-function gramExplain(s) {
+function gramExplain(s, step) { // step ('giver' | 'ending') : Accorder seulement
+  if (s && s.fam === 'acc') return gramAccExplain(s, step);
   if (s && (s.target === 'nat' || s.target === 'fn')) return s.target === 'nat' ? gramNatExplain(s) : gramFnExplain(s);
   const c = gramCtx(s, []), vw = gramWords(s, c.V), sw = gramWords(s, c.SU), tools = s.tokens.filter(t => c.role[t.id] === 'tool').map(t => t.w);
   const neg = tools.some(x => GRAM_NEGW.includes(x.toLowerCase())), advs = tools.filter(x => !GRAM_NEGW.includes(x.toLowerCase()));
@@ -1057,10 +1076,173 @@ function createGramChoiceRun(sentence) {
   };
 }
 
-/* Tirage pour l'écran : une phrase du palier p, jamais la même que la précédente, et son run. L'écran ne reçoit que le run : la phrase annotée et sa clé (qui contient la réponse en P4 et P5) ne sortent pas d'ici. */
+/* ---------- Famille Accorder : run à deux étapes, diagnostics, messages (contrat : RUN À DEUX ÉTAPES, dans l'en-tête de la partie 2) ---------- */
+const GRAM_ACC_Q = Object.freeze({ giver: 'Quel mot commande l’accord du mot incomplet ? Touche-le.', ending: 'Choisis la fin du mot.' });
+/* genre et nombre que marque chaque puce (hors verbes) ; personnes avec lesquelles va chaque fin de verbe du 1ᵉʳ groupe au présent */
+const GRAM_ACC_MARK = Object.freeze({ rien: 'ms', e: 'fs', s: 'mp', es: 'fp', x: 'mp', aux: 'mp', 'é': 'ms', 'ée': 'fs', 'és': 'mp', 'ées': 'fp' });
+const GRAM_ACC_WITH = Object.freeze({ e: '« je », « il » ou « elle »', es: '« tu »', ons: '« nous »', ez: '« vous »', ent: '« ils » ou « elles »' });
+const GRAM_ACC_GN = Object.freeze({ ms: 'masculin singulier', fs: 'féminin singulier', mp: 'masculin pluriel', fp: 'féminin pluriel' });
+/* contexte ; refuse une phrase dont trou, donneur ou fin contredisent les annotations : on remet le mot entier et on redemande ses trous au calcul du générateur */
+function gramAccCtx(s) {
+  const bad = () => { throw new TypeError('Phrase à accorder incohérente'); };
+  if (!s || s.fam !== 'acc' || !Array.isArray(s.tokens) || !s.groups || !Array.isArray(s.groups.subj) || !Array.isArray(s.groups.verb) || !Array.isArray(s.groups.cplts) || !Array.isArray(s.groups.cfn) || !s.gap || !Array.isArray(s.giver) || !Object.prototype.hasOwnProperty.call(GRAM_ACC_CHIPS, s.chips)) bad();
+  const T = s.tokens, id = s.gap.id, stem = s.gap.stem, chips = GRAM_ACC_CHIPS[s.chips];
+  if (!T[id] || T.some((t, i) => t.id !== i) || T[id].w !== stem + '__' || !chips.some(o => o.id === s.ans) || (s.noGiver === true) !== (s.gab === 'pca') || (s.giver.length === 0) !== (s.gab === 'pca')) bad();
+  const full = stem + (s.ans === 'rien' ? '' : s.ans), whole = Object.assign({}, s, { tokens: T.map(t => t.id === id ? Object.assign({}, t, { w: full }) : t) });
+  if (!gramAccHoles(whole, s.gab).some(h => h.id === id && h.stem === stem && h.ans === s.ans && gramSameSet(h.giver, s.giver))) bad();
+  if (s.p === 2 || s.p === 3) { // le trou d'un verbe ne dit que sa forme écrite : on vérifie qu'elle va avec le sujet (personne du pronom, nombre du nom)
+    const w = T[s.giver[0]].w.toLowerCase().replace('j’', 'je'), pr = GRAM_PRON.find(x => x.w === w), k = pr ? '' : gramAccKey(T, s.groups.subj);
+    if (s.ans !== (pr ? GRAM_ACC_VEND[pr.idx] : k && k[1] === 'p' ? 'ent' : 'e')) bad();
+  }
+  const { subj, verb } = s.groups, nat = i => T[i].nature, cut = subj.findIndex(i => nat(i) === 'prep' || nat(i) === 'prep+det'), g = s.giver[0];
+  const show = i => nat(i) === 'pron' ? T[i].w.toLowerCase().replace('j’', 'je') : T[i].w, q = w => '« ' + w + ' »';
+  const ownDet = i => { let k = i - 1; while (T[k] && nat(k) === 'adj') k--; return T[k] && nat(k) === 'det' ? k : -1; };
+  return { s, T, nat, gap: id, G: q(T[id].w), full: q(full), chips, subj, verb, cn: cut < 0 ? [] : subj.slice(cut), heads: gramAccHeads(T, subj), g, coord: s.giver.length > 1, pron: s.giver.length === 1 && nat(g) === 'pron',
+    kind: s.gab === 'pca' ? 'avoir' : s.gab === 'nomgn' ? 'nom' : s.p === 2 || s.p === 3 ? 'verbe' : 'adj', q, show, ownDet, giver: s.giver.map(i => q(show(i))).join(' et '), subject: subj.length === 1 ? q(show(subj[0])) : q(gramWords(s, subj)) };
+}
+const gramAccPlural = e => e === 'ent' || (!!GRAM_ACC_MARK[e] && GRAM_ACC_MARK[e][1] === 'p');
+const gramAccGender = e => GRAM_ACC_MARK[e][0];
+/* précédence : la 1ʳᵉ règle vraie gagne (tableaux modifiables exprès : tests/t103.js). Étape 1 : c.x = id du mot touché, ou 'none' ; étape 2 : c.x = puce choisie, c.a = bonne puce */
+const GRAM_AGRULES = [
+  ['acc-giver-none', c => c.kind === 'avoir' && c.x !== 'none'],
+  ['acc-giver-receiver', c => c.x === c.gap],
+  ['acc-giver-det', c => c.s.gab === 'adjgn' && c.x === c.ownDet(c.g)],
+  ['acc-giver-cn', c => c.cn.includes(c.x)],
+  ['acc-giver-neighbour', c => c.x === c.gap - 1 || c.x === c.gap + 1],
+  ['acc-giver-other', () => true]
+];
+const GRAM_AERULES = [
+  ['acc-avoir-trap', c => c.kind === 'avoir'],
+  ['acc-person-wrong', c => c.kind === 'verbe' && !(gramPair(c, 'e', 'ent') && c.show(c.g) !== 'je')],
+  ['acc-plural-forgot', c => gramAccPlural(c.a) && !gramAccPlural(c.x)],
+  ['acc-plural-extra', c => !gramAccPlural(c.a) && gramAccPlural(c.x)],
+  ['acc-other', c => c.kind === 'nom' || c.x === 'x' || c.x === 'aux'],
+  ['acc-feminine-forgot', c => gramAccGender(c.a) === 'f'],
+  ['acc-feminine-extra', () => true]
+];
+/* x = id d'un mot ou 'none' : étape 1 ; id de puce : étape 2 */
+const gramAccIsGiver = x => Number.isInteger(x) || x === 'none';
+function gramAccDiagnose(s, x) {
+  const c = gramAccCtx(s), first = gramAccIsGiver(x);
+  if (first ? x !== 'none' && !c.T[x] : !c.chips.some(o => o.id === x)) throw new TypeError('Réponse inconnue : ' + String(x));
+  if (first ? (x === 'none' ? c.kind === 'avoir' : s.giver.includes(x)) : x === s.ans) return { ok: true }; // sujets coordonnés : l'un des deux noyaux suffit
+  return { ok: false, code: (first ? GRAM_AGRULES : GRAM_AERULES).find(r => r[1](Object.assign(c, { x, a: s.ans })))[0] };
+}
+/* « Qui est-ce qui saut__ ? », « Qui est-ce qui n’est pas content__ ? » : le mot incomplet reste incomplet (écrire « saute » donnerait la fin) ; être à la 3ᵉ personne du singulier */
+function gramAccWho(c) {
+  const { T, s, gap } = c, last = c.subj[c.subj.length - 1], be = s.p > 3 ? GRAM_IX.verb.etre.forms[s.tense === 'pc' ? 'present' : s.tense][2] : '';
+  const ids = T.map(t => t.id).filter(i => (i > last && i <= gap && T[i].w !== 'aussi') || (i === gap + 1 && T[i].w === 'pas'));
+  let out = ''; ids.forEach((i, k) => { let w = be && i === c.verb[0] ? be : T[i].w; if (/^n(e|’)$/.test(w) && be) w = GRAM_VOYELLE.test(be) ? 'n’' : 'ne'; out += (k && !out.endsWith('’') ? ' ' : '') + w; });
+  const alive = c.heads.some(i => c.nat(i) === 'pron' || ['humain', 'animal'].includes(gramNounOf(T[i].w).classe));
+  return (alive ? 'Qui est-ce qui ' : 'Qu’est-ce qui ') + out + ' ?';
+}
+const gramAccAux = c => 'Regarde l’auxiliaire ' + c.q(c.T[c.verb[0]].w) + ' : est-ce le verbe être ou le verbe avoir ? Avec lequel des deux le participe passé s’accorde-t-il avec le sujet ?';
+/* étape 1 : la question à se poser */
+function gramAccAsk(c) {
+  if (c.s.gab === 'adjgn') return c.G + ' est un adjectif : quel nom décrit-il ?';
+  if (c.s.gab === 'nomgn') return c.G + ' est un nom : quel petit mot, placé devant lui, indique s’il y en a un seul ou plusieurs ?';
+  return (c.kind === 'verbe' ? c.G + ' est le verbe : il' : 'Avec le verbe être, ' + c.G) + ' s’accorde avec le sujet. Pose-toi la question : ' + gramAccWho(c) + (c.coord ? ' Touche l’un des mots principaux de la réponse.' : ' Touche le mot principal de la réponse.');
+}
+/* étape 2 : ce que marque la fin choisie, puis la question sur le nombre ou le genre du donneur */
+function gramAccChosen(c) {
+  if (c.kind === 'verbe') return 'La fin ' + c.q(c.x) + ' va avec ' + GRAM_ACC_WITH[c.x] + '. ';
+  if (c.kind === 'nom') return 'Ta réponse ne marque pas le pluriel. ';
+  if (c.x === 'rien') return 'Sans lettre ajoutée, l’adjectif est au masculin singulier. ';
+  return 'La fin ' + c.q(c.x) + (c.x === 'x' || c.x === 'aux' ? ' marque le pluriel de certains mots. ' : ' va avec un mot ' + GRAM_ACC_GN[GRAM_ACC_MARK[c.x]] + '. ');
+}
+function gramAccNumQ(c) {
+  if (c.kind === 'nom') return 'Le déterminant ' + c.giver + ' commande la fin du nom : annonce-t-il le singulier ou le pluriel ?';
+  if (c.coord) return 'Deux noms commandent l’accord : ' + c.giver + '. Quand on parle des deux ensemble, est-ce du singulier ou du pluriel ?';
+  const d = c.pron ? -1 : c.ownDet(c.g), det = d >= 0 && !/^(de|d’)$/i.test(c.T[d].w) ? ', avec le déterminant ' + c.q(c.T[d].w) : ''; // jamais « Regarde » : ce serait la réponse de « regard__ »
+  return 'Le mot qui commande l’accord est ' + c.giver + det + '. Ce ' + (c.pron ? 'pronom' : 'nom') + ' est-il au singulier ou au pluriel ?';
+}
+function gramAccGenQ(c) {
+  if (c.coord) return 'Regarde les deux noms, ' + c.giver + ' : y a-t-il un nom masculin parmi eux ?';
+  return c.pron ? 'Le pronom ' + c.giver + ' est-il masculin ou féminin ?' : 'Devant le nom ' + c.q(gramNounOf(c.T[c.g].w).sg) + ', dit-on « un » ou « une » ?';
+}
+function gramAccMsg(s, code, x) {
+  const c = Object.assign(gramAccCtx(s), { x, a: s.ans });
+  if (gramAccIsGiver(x)) {
+    if (x === 'none' || c.kind === 'avoir') return gramAccAux(c);
+    const W = c.q(c.show(x)), ask = gramAccAsk(c);
+    switch (code) {
+      case 'acc-giver-receiver': return W + ' est le mot incomplet : c’est lui qui doit s’accorder. Il faut trouver le mot qui le commande. ' + ask;
+      case 'acc-giver-det': return W + ' accompagne le nom, mais un adjectif s’accorde avec un nom, pas avec un déterminant. ' + ask;
+      case 'acc-giver-cn': return W + ' est dans le groupe ' + c.q(gramWords(s, c.cn)) + ', qui complète un autre nom : lequel ? ' + ask;
+      case 'acc-giver-neighbour': return W + ' est juste ' + (x < c.gap ? 'avant' : 'après') + ' le mot incomplet, mais le mot voisin ne commande pas toujours l’accord. ' + ask;
+      default: return W + (c.nat(x) === 'conj' ? ' relie deux noms : il ne commande pas l’accord. ' : c.nat(x) === 'det' ? (s.p === 1 ? ' accompagne un autre nom. ' : c.subj.includes(x) ? ' accompagne un nom, mais ce n’est pas le mot principal du groupe. ' : ' accompagne un nom qui n’est pas le sujet. ') : ' ne commande pas cet accord. ') + ask;
+    }
+  }
+  switch (code) {
+    case 'acc-avoir-trap': return c.q(c.T[c.verb[0]].w) + ' est l’auxiliaire avoir. Avec avoir, que dit la règle : le participe passé s’accorde-t-il avec le sujet ?';
+    case 'acc-person-wrong': return gramAccChosen(c) + (c.pron ? 'Ici, le sujet est ' + c.giver + '. Quelle fin le verbe prend-il avec ce pronom ?'
+      : (x === 'es' ? 'Un verbe ne marque pas le pluriel comme un nom. ' : '') + 'Ici, le sujet est ' + c.subject + '. Par quel pronom peux-tu le remplacer : il, elle, ils ou elles ?');
+    case 'acc-plural-forgot': case 'acc-plural-extra': // le genre aussi est faux : seconde question
+      return gramAccChosen(c) + gramAccNumQ(c) + (c.kind === 'adj' && gramAccGender(x) !== gramAccGender(s.ans) ? ' Vérifie ensuite le genre. ' + gramAccGenQ(c) : '');
+    case 'acc-feminine-forgot': case 'acc-feminine-extra': return gramAccChosen(c) + 'Pense au genre. ' + gramAccGenQ(c);
+    default: return c.kind === 'nom' ? 'Tu as pensé au pluriel, mais tous les noms ne le forment pas de la même façon. Comment ce nom s’écrit-il au singulier ? Et comment se termine-t-il au pluriel ?'
+      : 'Tu as pensé au pluriel, mais ' + c.q(x) + ' ne sert que pour certains mots (un gâteau, des gâteaux ; un cheval, des chevaux). Quelles lettres ajoute-t-on à ' + c.q(s.gap.stem) + ' pour marquer le genre et le nombre ?';
+  }
+}
+/* explications (2ᵉ échec d'une étape) ; celle de l'étape 1 ne dit rien de la fin, encore à trouver */
+function gramAccExplain(s, step) {
+  const c = gramAccCtx(s), aux = s.p === 5 ? c.q(c.T[c.verb[0]].w) : '', k = c.kind === 'nom' || c.kind === 'avoir' ? null : c.s.gab === 'adjgn' ? null : gramAccKey(c.T, c.subj);
+  if (step === 'giver') {
+    if (c.kind === 'avoir') return aux + ' est le verbe avoir : avec avoir, le participe passé ne s’accorde pas avec le sujet. Ici, aucun mot ne commande l’accord.';
+    if (s.gab === 'adjgn') return 'C’est ' + c.giver + ' qui commande l’accord : l’adjectif ' + c.G + ' décrit ce nom et s’accorde avec lui.';
+    if (s.gab === 'nomgn') return 'C’est ' + c.giver + ' qui commande l’accord : ce déterminant accompagne le nom ' + c.G + ' et indique s’il y en a un seul ou plusieurs.';
+    const pc = s.p === 3 && c.T.find(t => t.id > c.subj[c.subj.length - 1] && t.id < c.gap && t.nature === 'pron');
+    return (c.kind === 'verbe' ? 'Le verbe s’accorde avec son sujet. ' : s.p === 4 ? 'Avec le verbe être, l’adjectif s’accorde avec le sujet. ' : aux + ' est le verbe être : avec être, le participe passé s’accorde avec le sujet. ')
+      + (c.pron ? 'Ici, le sujet est le pronom ' + c.giver + ' : c’est lui qui commande l’accord.' : 'Ici, le sujet est ' + c.subject + '. ' + (c.coord ? 'Les deux noms, ' + c.giver + ', commandent l’accord ensemble.' : 'Son mot principal est ' + c.giver + ' : c’est lui qui commande l’accord.'))
+      + (c.cn.length ? ' Le groupe ' + c.q(gramWords(s, c.cn)) + ' ne fait que compléter ce nom.' : '') + (pc ? ' ' + c.q(pc.w) + ' est un pronom COD, pas le sujet.' : '');
+  }
+  if (c.kind === 'avoir') { const key = gramAccKey(c.T, c.subj);
+    return aux + ' est le verbe avoir : avec avoir, le participe passé ne s’accorde pas avec le sujet. On écrit donc ' + c.full + (key && key !== 'ms' ? ', même si le sujet ' + c.subject + ' est au ' + GRAM_ACC_GN[key] : '') + '.'; }
+  if (c.kind === 'nom') { const n = c.q(gramNounOf(s.gap.stem + s.ans).sg), why = s.ans === 's' ? 'Au pluriel, on ajoute un s à ' + n : s.ans === 'aux' ? 'Comme beaucoup de noms en -al, ' + n + ' change sa fin en -aux au pluriel'
+      : /eau »$/.test(n) ? 'Les noms en -eau, comme ' + n + ', prennent un x au pluriel' : n + ' est un des quelques noms en -ou qui prennent un x au pluriel';
+    return 'Le déterminant ' + c.giver + ' annonce le pluriel. ' + why + ' : on écrit ' + c.full + '.'; }
+  if (c.kind === 'verbe') { const p = c.pron ? c.show(c.g) : { ms: 'il', fs: 'elle', mp: 'ils', fp: 'elles' }[k];
+    return (c.pron ? 'Le sujet est ' + c.giver + '. ' : 'On peut remplacer le sujet ' + c.subject + ' par ' + c.q(p) + '. ') + 'Au présent, avec ' + c.q(p) + ', un verbe comme ' + GRAM_IX.verb[s.vid].inf + ' se termine par ' + c.q(s.ans) + ' : on écrit ' + c.full + '.'; }
+  const m = GRAM_ACC_MARK[s.ans], what = s.p === 5 ? 'le participe passé' : 'l’adjectif';
+  const why = c.coord ? c.giver + ' : ces deux noms ensemble font un pluriel. ' + (m === 'fp' ? 'Tous les deux sont féminins, donc l’accord se fait au féminin pluriel' : c.s.giver.every(i => gramNounOf(c.T[i].w).genre === 'm') ? 'Tous les deux sont masculins, donc l’accord se fait au masculin pluriel' : 'L’un des deux est masculin, donc l’accord se fait au masculin pluriel')
+    : c.giver + ' est un ' + (c.pron ? 'pronom ' : 'nom ') + GRAM_ACC_GN[m] + ', donc ' + what + ' se met au ' + GRAM_ACC_GN[m];
+  return why + '. ' + { ms: 'On n’ajoute rien', fs: 'On ajoute un e pour le féminin', mp: 'On ajoute un s pour le pluriel', fp: 'On ajoute un e pour le féminin et un s pour le pluriel' }[m] + ' : on écrit ' + c.full + '.';
+}
+
+function createGramAccRun(sentence) {
+  gramAccCtx(sentence); // refuse une phrase incohérente
+  const s = JSON.parse(JSON.stringify(sentence)), ids = s.tokens.map(t => t.id), options = GRAM_ACC_CHIPS[s.chips], noGiver = s.p === 5, errors = []; // noGiver : constante de palier, JAMAIS s.noGiver (solution)
+  const steps = ['giver', 'ending'].map(kind => ({ kind, status: 'pending', pick: null, tries: 0 }));
+  let at = 0; const cur = () => steps[at] || null, on = kind => at < 2 && steps[at].kind === kind;
+  const picked = st => st.pick === null || st.pick === 'none' ? [] : Array.isArray(st.pick) ? st.pick.slice() : [st.pick];
+  return {
+    layout: { tokens: s.tokens.map(t => ({ id: t.id, w: t.w, glue: !!t.glue })), gap: s.gap.id, noGiver, options },
+    toggleGiver(id) { if (!on('giver') || !ids.includes(id)) return false; const st = cur(); st.pick = st.pick === id ? null : id; return st.pick === id; },
+    chooseNone() { if (!on('giver') || !noGiver) return false; cur().pick = 'none'; return true; },
+    choose(id) { const good = on('ending') && options.some(o => o.id === id); if (good) cur().pick = id; return good; },
+    validate() {
+      const st = cur(); if (!st) return { status: 'ignored' };
+      if (st.pick === null) return { status: 'refused', code: 'empty', msg: st.kind === 'giver' ? 'Touche d’abord un mot' + (noGiver ? ', ou le bouton « Aucun mot ne commande l’accord ».' : '.') : 'Choisis d’abord une fin.' };
+      const d = gramAccDiagnose(s, st.pick);
+      if (d.ok) { st.status = 'ok'; at++; return { status: 'ok' }; }
+      st.tries++; errors.push({ code: d.code });
+      const msg = gramAccMsg(s, d.code, st.pick);
+      if (st.tries < 2) { st.status = 'wrong'; return { status: 'wrong', code: d.code, msg }; }
+      st.status = 'revealed'; st.pick = st.kind === 'ending' ? s.ans : s.giver.length ? s.giver.slice() : 'none'; at++;
+      return { status: 'revealed', code: d.code, msg, explain: gramAccExplain(s, st.kind), reveal: st.kind === 'ending' ? [s.ans] : s.giver.slice() };
+    },
+    active: () => cur() ? { kind: cur().kind, question: GRAM_ACC_Q[cur().kind] } : null,
+    state: () => ({ step: at, steps: steps.map(st => ({ kind: st.kind, status: st.status, selected: picked(st), none: st.pick === 'none', tries: st.tries })) }),
+    done: () => at > 1,
+    result: () => ({ ok: at > 1 && errors.length === 0, errors: errors.map(e => ({ code: e.code })) })
+  };
+}
+
+/* Tirage pour l'écran : une phrase du palier p, jamais la même que la précédente, et son run. L'écran ne reçoit que le run : la phrase annotée et sa clé (qui contient la réponse en P4 et P5 d'Analyser et partout dans Accorder) ne sortent pas d'ici.
+   fam = 'ana' (défaut) ou 'acc' ; la phrase précédente est retenue par famille. */
 const gramNextRun = (() => {
-  let prev = '';
-  return (p, rng = Math.random) => { const s = genGram('ana', p, rng, prev); prev = s.key; return s.target === 'nat' || s.target === 'fn' ? createGramChoiceRun(s) : createGramRun(s); };
+  const prev = { ana: '', acc: '' };
+  return (p, rng = Math.random, fam = 'ana') => { const s = genGram(fam, p, rng, prev[fam]); prev[fam] = s.key; return fam === 'acc' ? createGramAccRun(s) : s.target === 'nat' || s.target === 'fn' ? createGramChoiceRun(s) : createGramRun(s); };
 })();
 
 /* ---------- État : paliers et séries (seule section qui lit `db`) ---------- */
