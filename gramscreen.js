@@ -142,11 +142,13 @@ function gramStart(p, carry, focus) {
     inst.recapInfo = { passed, nextP, title, good: gd, rejeu: !isSeries && !tried, happy: gd >= GRAM_PASS };
     paint();
     const q = $('.quit'); if (q) q.dataset.msg = 'Quitter ? Ta progression est enregistrée.';
-    const nm = run.state().selected.length, msg = res.ok ? 'Bravo, c’est juste !' : 'Ce n’est toujours pas ça : ' + (nm > 1 ? 'les mots marqués ! sont la bonne réponse. ' : 'le mot marqué ! est la bonne réponse. ') + r.explain;
-    setMsg(msg); const m = $('#gmsg'); if (m) m.classList.add(res.ok ? 'good' : 'rev');
+    const nm = run.state().selected.length; // 3 issues : juste du 1ᵉʳ coup ; juste au 2ᵉ essai (une erreur déjà comptée, pas d'explication) ; 2ᵉ échec (réponse révélée)
+    const msg = res.ok ? 'Bravo, c’est juste !' : r.status === 'ok' ? 'Bien vu, c’est juste cette fois ! Une erreur a déjà été comptée pour cette question.'
+      : 'Ce n’est toujours pas ça : ' + (nm > 1 ? 'les mots marqués ! sont la bonne réponse. ' : 'le mot marqué ! est la bonne réponse. ') + (r.explain || '');
+    setMsg(msg); const m = $('#gmsg'); if (m) m.classList.add(r.status === 'ok' ? 'good' : 'rev');
     inst.tg = Date.now();
     const act = $('#gact'); if (act) act.innerHTML = `<button type="button" class="btn" id="gnext">${recap ? 'Voir le bilan' : res.ok ? 'Suivant' : 'Continuer'}</button>`;
-    if (res.ok) sfx('good');
+    if (r.status === 'ok') sfx('good');
     const nb = $('#gnext'); if (nb && nb.focus) nb.focus({ preventScroll: true });
     if (m && m.scrollIntoView) { try { m.scrollIntoView({ block: 'nearest' }); } catch (e) { /* facultatif */ } }
   };
@@ -189,9 +191,9 @@ function gramStart(p, carry, focus) {
   /* « Signaler une erreur » : même mécanisme que les exercices (db.settings.reports, copiable depuis Réglages). Le bouton est le même à chaque question (aucun indice) ;
      le rapport contient la phrase affichée, le palier, ce que l'élève a touché et le dernier message vu : seulement ce que l'écran connaît déjà. */
   const report = b => {
-    const words = ids => L.tokens.filter(t => ids.includes(t.id)).map(t => t.w).join(' '), st = run.state(), text = L.tokens.map((t, i) => (i && !t.glue ? ' ' : '') + t.w).join('') + '.';
+    const words = ids => { let pv = null; return L.tokens.filter(t => ids.includes(t.id)).map(t => { const r = (pv ? (t.glue && pv.id === t.id - 1 ? '' : ' ') : '') + t.w; pv = t; return r; }).join(''); }, st = run.state(), text = L.tokens.map((t, i) => (i && !t.glue ? ' ' : '') + t.w).join('') + '.';
     reportSave({ course: 'Atelier de grammaire', subject: 'Grammaire', type: 'gram', q: 'Palier ' + p + ' (' + inst.question + ') : ' + text,
-      answer: (st.status === 'revealed' ? 'bonne réponse affichée : « ' : st.selected.length ? 'sélection de l’élève : « ' : 'rien de sélectionné (« ') + words(st.selected) + ' »', explanation: inst.shown });
+      label: st.status === 'revealed' ? 'Réponse affichée' : 'Ma réponse', answer: st.selected.length ? (st.status === 'revealed' ? 'bonne réponse affichée : « ' : 'sélection de l’élève : « ') + words(st.selected) + ' »' : 'rien de sélectionné', explanation: inst.shown });
     b.disabled = true; b.textContent = 'Merci, signalé ✔'; toast('Signalé : tu pourras l\'envoyer depuis Réglages.');
   };
   inst.root.addEventListener('click', e => {

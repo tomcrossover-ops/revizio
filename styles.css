@@ -741,7 +741,8 @@ html .gram-card button.vpal { width: 100%; box-sizing: border-box; font: inherit
 .gram-run .greport .reportbtn { min-height: 44px; min-width: 44px; }
 .vpal.soon { border-style: dotted; border-color: var(--muted); background: var(--bg); color: var(--muted); }
 html .gram-card button.vpal.soon:disabled { opacity: 1; cursor: default; }
-.gram-run .qtop .atl-title { flex: 1; min-width: 0; margin: 0; font-size: 1.05rem; }
+.gram-run .qtop { flex-wrap: wrap; } /* la puce « Essai libre · n / 5 » passe sous le titre à 320 px */
+.gram-run .qtop .atl-title { flex: 1 0 auto; min-width: 0; margin: 0; font-size: 1.05rem; }
 html[data-theme="systeme"] .gram-run .qtop .atl-title { font-size: .85rem; letter-spacing: .02em; }
 html[data-theme="anime"] .gram-run .qtop .atl-title { font-size: .92rem; letter-spacing: 0; }
 .gram-run .atl-series { flex: none; }

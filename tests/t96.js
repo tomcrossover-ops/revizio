@@ -18,7 +18,9 @@ const lcg = seed => { let s = seed >>> 0; return () => { s = (Math.imul(s, 16645
     await h.wait(60); return h;
   };
   const $app = h => h.$('#app');
-  const noErr = (h, name) => check('aucune erreur jsdom : ' + name, h.errors.length === 0, h.errors.join('|'));
+  const noErr = (h, name) => { check('aucune erreur jsdom : ' + name, h.errors.length === 0, h.errors.join('|'));
+    const txt = ($app(h) ? $app(h).textContent : '') + ' ' + J((h.t.db.settings.reports || [])); // jamais « undefined », « null » ni « NaN » dans un texte affiché ou un rapport enregistré
+    check('aucun « undefined » / « null » / « NaN » dans le texte affiché ni dans les rapports : ' + name, !/undefined|\bnull\b|NaN/.test(txt.replace(/"(?:[a-z]+)":null/g, '')), (txt.match(/.{0,40}(undefined|\bnull\b|NaN).{0,40}/) || [''])[0]); };
   const word = (h, i) => h.$('.gw[data-i="' + i + '"]');
   const tap = (h, ids) => ids.forEach(i => word(h, i).click());
   const solution = h => h.last.target === 'verb' ? h.last.groups.verb : h.last.groups.subj;
@@ -296,6 +298,15 @@ const lcg = seed => { let s = seed >>> 0; return () => { s = (Math.imul(s, 16645
     const L = Math.max(...widest), est = L * 0.62 * 17.9 + 2 * 8 + 2 * 2 + 16; // caractères × 0,62 em × 17,9 px + marges intérieures + marque
     check('320 px : le bloc de mots le plus long (' + L + ' caractères, ≈ ' + Math.round(est) + ' px) tient dans les 300 px utiles de la phrase', est <= 300, String(est)); }
   check('CSS 320 px : la phrase passe à la ligne, aucun élément n\'a de largeur fixe supérieure à 300 px ; les mots coupent en dernier recours (overflow-wrap)', !/\.gsent[^{]*\{[^}]*(?<![-a-z])width: ([3-9]\d\d|\d{4,})px/.test(css.slice(css.indexOf('Atelier de grammaire (3.47)'), css.indexOf('/* ---------- Atelier de calcul'))) && /overflow-wrap: anywhere/.test(rule('html .gsent button.gw .wt')) && /min-width: 0/.test(rule('.gram-run .qtop .atl-title')));
+  /* ---------- faux puis juste au 2ᵉ essai : « Bien vu » (jamais « toujours pas ça » ni « undefined ») ---------- */
+  { const hh = await mk(undefined, 31); await hh.go('#/gram/ana/1'); tap(hh, wrongs(hh).slice(0, 1)); hh.$('#gvalid').click(); const first = msg(hh);
+    tap(hh, wrongs(hh).slice(0, 1)); tap(hh, solution(hh)); hh.$('#gvalid').click(); const m2 = msg(hh);
+    check('faux puis juste : message « Bien vu, c’est juste cette fois ! Une erreur a déjà été comptée », pas « toujours pas », pas « undefined », « Continuer »', /^Bien vu, c’est juste cette fois ! Une erreur a déjà été comptée/.test(m2) && !/toujours pas|undefined/.test(m2) && first.length > 20 && hh.$('#gnext').textContent === 'Continuer' && hh.$('#gmsg').classList.contains('good') && !hh.$('#gmsg').classList.contains('rev'), m2);
+    check('faux puis juste : les mots sont marqués justes (✓), l’erreur est comptée (série [0])', hh.$$('.gw.ok').length === solution(hh).length && hh.$$('.gw.rev, .gw.ko').length === 0, '');
+    hh.$('#greport').click(); const rr = hh.t.db.settings.reports[0];
+    check('faux puis juste : le rapport garde le message sans « undefined » et dit « Ma réponse »', !!rr && /Bien vu/.test(rr.explanation) && !/undefined/.test(J(rr)) && rr.label === 'Ma réponse', J(rr));
+    nextQ(hh); for (let k = 0; k < 4; k++) { answerOk(hh); nextQ(hh); } check('faux puis juste : la question compte comme ratée (série 4 sur 5)', /Score : 4 sur 5/.test(hh.$('#grecap').textContent) && hh.t.gramState('ana').p === 2, hh.$('#grecap').textContent);
+    noErr(hh, 'faux puis juste'); }
   /* ---------- « Signaler une erreur » : même mécanisme que les exercices (db.settings.reports, visible et copiable dans Réglages) ---------- */
   { const hh = await mk(undefined, 21); await hh.go('#/gram/ana/1'); const b0 = hh.$('#greport');
     check('signalement : bouton « ⚠️ Signaler une erreur » présent dès la question, hors de la zone des mots et des actions, ≥ 44 px (CSS)', !!b0 && /Signaler une erreur/.test(b0.textContent) && b0.type === 'button' && !hh.$('#gsent').contains(b0) && !hh.$('#gact').contains(b0) && /\.gram-run \.greport \.reportbtn \{[^}]*min-height: 44px/.test(css), b0 && b0.outerHTML);
@@ -303,16 +314,19 @@ const lcg = seed => { let s = seed >>> 0; return () => { s = (Math.imul(s, 16645
     tap(hh, wrongs(hh).slice(0, 1)); hh.$('#gvalid').click(); const shown = msg(hh);
     hh.$('#greport').click();
     const rep = hh.t.db.settings.reports || [];
-    check('signalement : une entrée { course, subject, type gram, q = palier + énoncé + phrase, answer = sélection, explanation = message vu }', rep.length === 1 && rep[0].type === 'gram' && rep[0].subject === 'Grammaire' && rep[0].course === 'Atelier de grammaire' && rep[0].q.includes('Palier 1') && rep[0].q.includes(hh.last.text) && rep[0].q.includes(hh.t.GRAM_Q.verb) && /sélection de l’élève/.test(rep[0].answer) && rep[0].explanation === shown && shown.length > 20 && typeof rep[0].at === 'number', J(rep));
+    check('signalement : une entrée { course, subject, type gram, q = palier + énoncé + phrase, answer = sélection, explanation = message vu }', rep.length === 1 && rep[0].type === 'gram' && rep[0].subject === 'Grammaire' && rep[0].course === 'Atelier de grammaire' && rep[0].q.includes('Palier 1') && rep[0].q.includes(hh.last.text) && rep[0].q.includes(hh.t.GRAM_Q.verb) && /sélection de l’élève/.test(rep[0].answer) && rep[0].explanation === shown && shown.length > 20 && typeof rep[0].at === 'number' && rep[0].label === 'Ma réponse', J(rep));
     check('signalement : bouton désactivé, « Merci, signalé ✔ », aucun message de la question effacé', hh.$('#greport').disabled && /Merci, signalé/.test(hh.$('#greport').textContent) && msg(hh) === shown);
     hh.$('#greport').click(); check('signalement : un second clic ne double pas', (hh.t.db.settings.reports || []).length === 1);
     await hh.go('#/settings'); const rsec = hh.$$('#app h2').find(x => /Erreurs signalées/.test(x.textContent));
     check('signalement : visible dans Réglages (« Erreurs signalées 1 »), copiable comme les autres', !!rsec && /1/.test(rsec.textContent) && !!hh.$('#app #repcopy, #app [id^="rep"]'), rsec && rsec.textContent);
+    hh.t.db.settings.reports.push({ at: 1, course: 'C', subject: 'S', type: 'qcm', q: 'Q ?', answer: 'A', explanation: '' }); await hh.go('#/gram'); await hh.go('#/settings');
+    Object.defineProperty(hh.w.navigator, 'clipboard', { value: { writeText: async t => { hh.copied = t; } }, configurable: true }); hh.$('#repCopy').click(); await hh.wait(20);
+    check('Réglages (Copier la liste) : « Ma réponse » + « Message vu » pour la grammaire, « Réponse attendue » inchangé pour les autres', /Ma réponse : sélection de l’élève/.test(hh.copied) && /Message vu : /.test(hh.copied) && /Réponse attendue : A$/m.test(hh.copied) && !/Réponse attendue : sélection/.test(hh.copied), hh.copied);
     noErr(hh, 'signalement'); }
   { const hh = await mk(undefined, 22); await hh.go('#/gram/ana/2'); fail2(hh); const exp = msg(hh); hh.$('#greport').click(); const r = (hh.t.db.settings.reports || [])[0];
     check('signalement après la réponse révélée : answer = « bonne réponse affichée », explication = le message vu (explication comprise)', !!r && /bonne réponse affichée/.test(r.answer) && r.explanation === exp && exp.includes('Qui est-ce qui'), J(r)); }
   { const hh = await mk(undefined, 23); await hh.go('#/gram/ana/1'); hh.$('#greport').click(); const r = (hh.t.db.settings.reports || [])[0];
-    check('signalement avant toute action : rien de la solution (answer = « rien de sélectionné »), le DOM n\'a pas changé hors du bouton', !!r && /rien de sélectionné/.test(r.answer) && r.explanation === '' && !hh.$('.gw.sel, .gw.ok, .gw.ko, .gw.rev')); }
+    check('signalement avant toute action : rien de la solution (answer = « rien de sélectionné », sans parenthèse ouverte), le DOM n\'a pas changé hors du bouton', !!r && r.answer === 'rien de sélectionné' && r.explanation === '' && !hh.$('.gw.sel, .gw.ok, .gw.ko, .gw.rev')); }
   { const code = fs.readFileSync(path.join(__dirname, '..', 'gramscreen.js'), 'utf8'); check('signalement : gramscreen.js passe par reportSave (exercise.js), sans lire de groupe', /reportSave\(/.test(code) && /function reportSave/.test(rd('exercise.js'))); }
   noErr(h, 'ensemble');
   done();

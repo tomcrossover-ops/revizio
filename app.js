@@ -799,7 +799,7 @@ function viewSettings() {
   };
   const rc = document.getElementById('repCopy'), rx = document.getElementById('repClear');
   if (rc) rc.onclick = async () => {
-    const txt = db.settings.reports.map((r, i) => `${i + 1}. [${r.subject || '?'} / ${r.course || '?'}] ${r.q}\n   Réponse attendue : ${r.answer}`).join('\n');
+    const txt = db.settings.reports.map((r, i) => `${i + 1}. [${r.subject || '?'} / ${r.course || '?'}] ${r.q}\n   ${r.label || 'Réponse attendue'} : ${r.answer}${r.type === 'gram' && r.explanation ? `\n   Message vu : ${r.explanation}` : ''}`).join('\n');
     try { await navigator.clipboard.writeText(txt); toast('Liste copiée ✔'); } catch (e) { toast('Copie impossible : ' + e.message); }
   };
   if (rx) rx.onclick = () => { if (window.confirm('Vider la liste des erreurs signalées ?')) { db.settings.reports = []; save(); viewSettings(); } };

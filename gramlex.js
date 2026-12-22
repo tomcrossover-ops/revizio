@@ -162,10 +162,10 @@ const GRAM_ADJ = (() => {
     ['blanc', 'blanche', 'blancs', 'blanches', 'apres', [A, 'chose', 'jouet', 'meuble', 'aliment']],
     ['gris', 'grise', 'gris', 'grises', 'apres', [A, 'chose', 'jouet', 'meuble']],
     /* avant le nom */
-    ['grand', 'grande', 'grands', 'grandes', 'avant', [H, A, 'plante', 'arbre', 'chose', 'meuble', 'lieu', 'jouet', 'aliment', 'ecrit', 'meteo', 'image'], ['grand-pere', 'grand-mere', 'ami', 'amie']], // pas « petit ami / petite amie » (double sens)
-    ['petit', 'petite', 'petits', 'petites', 'avant', [H, A, 'plante', 'arbre', 'chose', 'meuble', 'lieu', 'jouet', 'aliment', 'ecrit', 'meteo', 'image'], ['grand-pere', 'grand-mere', 'ami', 'amie']], // pas « petit ami / petite amie » (double sens)
+    ['grand', 'grande', 'grands', 'grandes', 'avant', [H, A, 'plante', 'arbre', 'chose', 'meuble', 'lieu', 'jouet', 'aliment', 'ecrit', 'meteo', 'image'], ['grand-pere', 'grand-mere', 'ami', 'amie', 'homme', 'maitre']], // pas « grand ami/amie » ni « grand homme » (expressions figées, double sens)
+    ['petit', 'petite', 'petits', 'petites', 'avant', [H, A, 'plante', 'arbre', 'chose', 'meuble', 'lieu', 'jouet', 'aliment', 'ecrit', 'meteo', 'image'], ['grand-pere', 'grand-mere', 'ami', 'amie', 'maitre']], // pas « petit ami / petite amie » (double sens)
     ['joli', 'jolie', 'jolis', 'jolies', 'avant', [H, A, 'plante', 'arbre', 'chose', 'meuble', 'lieu', 'jouet', 'ecrit', 'astre', 'image']],
-    ['bon', 'bonne', 'bons', 'bonnes', 'avant', [H, A, 'aliment', 'ecrit'], ['ami', 'amie']], // pas « bonne amie » (double sens)
+    ['bon', 'bonne', 'bons', 'bonnes', 'avant', [H, A, 'aliment', 'ecrit'], ['ami', 'amie', 'soeur', 'femme']], // pas « bonne amie », « bonne sœur », « bonne femme » (expressions figées)
     ['gros', 'grosse', 'gros', 'grosses', 'avant', [A, 'plante', 'arbre', 'chose', 'meuble', 'jouet', 'aliment']],
     ['jeune', 'jeune', 'jeunes', 'jeunes', 'avant', [H, A, 'plante', 'arbre'], ['grand-pere', 'grand-mere']]
   ];

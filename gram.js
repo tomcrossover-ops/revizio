@@ -154,7 +154,7 @@ function gramGN(rng, n, d, shape, ctx) {
 /* adjectifs à forme de participe passé (« fatigué », participe de fatiguer, et toute forme égale à un participe d'un verbe du lexique) : jamais attribut après être (« sont fatigués » se lit comme un passé composé) */
 const GRAM_PPLIKE = Object.freeze(new Set([...GRAM_ADJ.filter(a => a.id === 'fatigué' || GRAM_VERBS.some(v => Object.values(v.pp).some(f => [a.ms, a.fs, a.mp, a.fp].includes(f)))).map(a => a.id)]));
 /* noyaux écartés d'un groupe « nom + complément du nom » (double sens : « les maîtresses du directeur », « le petit ami de la femme ») */
-const GRAM_NOCN = Object.freeze(['maitresse', 'ami', 'amie']);
+const GRAM_NOCN = Object.freeze(['maitresse', 'maitre', 'ami', 'amie']);
 const gramSubjCands = (v, t, ctx) => GRAM_NOUNS.filter(n => n.themes.includes(t) && v.sujets.includes(n.classe) && !(v.sujetsNon || []).includes(n.id) && !ctx.used.includes(n.id));
 /* sujet : { parts, idx (forme verbale), g ('m'|'f'|null), num, cls:[classes], ids, animal, pers (possessif du COD) } */
 const gramFromGN = gn => gn && { parts: gn.parts, idx: gn.num === 'p' ? 5 : 2, g: gn.g, num: gn.num, cls: [gn.n.classe], ids: [gn.n.id], animal: gn.n.classe === 'animal', pers: gn.num === 'p' ? 'ils' : 'il' };
@@ -400,6 +400,7 @@ function gramWords(s, ids) { let prev = null; return s.tokens.filter(t => ids.in
 const gramQuote = a => a.map(w => '« ' + w + ' »').join(', ');
 const GRAM_NEGW = Object.freeze(['ne', 'n’', 'pas']);
 const GRAM_CCTIME = Object.freeze(new Set(GRAM_CC.filter(c => c.kind === 'temps').map(c => c.w.replace(/'/g, '’').toLowerCase())));
+const GRAM_POSS3 = Object.freeze({ mon: 's', ma: 's', mes: 'p', ton: 's', ta: 's', tes: 'p', notre: 's', nos: 'p', votre: 's', vos: 'p', leur: 's', leurs: 'p' }); // possessifs d'une autre personne que « il » : n'existent pas dans la question
 const GRAM_PLAIN = Object.freeze(['etre', 'avoir', 'aller', 'faire']); // verbes dont la question « Qui est-ce qui est ? » resterait vide : on y ajoute ce qui suit le verbe
 /* texte de la question de la phrase : « Qui est-ce qui … ? ». Verbe à la 3ᵉ personne du singulier du même temps (qv, privé), négation et pronom COD gardés, suite du verbe pour être, avoir, aller, faire
    (attribut mis au masculin singulier, complément tel quel). Calculé depuis les annotations : fenêtre = entre le sujet et le verbe, verbe, mots-outils qui le suivent. */
@@ -420,8 +421,14 @@ function gramQtext(s, c) {
         out.push({ id: i, w }); });
     }
   }
+  /* possessifs de l'objet : la question est à la 3ᵉ personne du singulier (« a leurs lapins » → « a ses lapins ») */
+  out.forEach(t => { const k = GRAM_POSS3[t.w.toLowerCase()]; if (!k) return; const at = out.indexOf(t), nn = out.slice(at + 1).find(x => c.nat(x.id) === 'nom'), n = nn && GRAM_NOUNS.find(x => x.sg === nn.w || x.pl === nn.w), nx = out[at + 1];
+    if (k === 'p') t.w = 'ses'; else if (n) t.w = n.genre === 'f' && !(nx && GRAM_VOYELLE.test(nx.w) || (nx === nn && n.h === 'muet')) ? 'sa' : 'son'; });
+  /* « ne » / « n’ » selon le mot suivant (jamais « ne est ») */
+  const glue = out.map(t => c.tok[t.id].glue);
+  out.forEach((t, i) => { if (!/^n(e|’)$/i.test(t.w) || !out[i + 1]) return; const nx = out[i + 1], v = GRAM_VOYELLE.test(nx.w); t.w = v ? 'n’' : 'ne'; glue[i + 1] = v; });
   let prev = null;
-  return out.map(t => { const w = t.id === 0 ? t.w[0].toLowerCase() + t.w.slice(1) : t.w, r = (prev && c.tok[t.id].glue && prev.id === t.id - 1 ? '' : prev ? ' ' : '') + w; prev = t; return r; }).join('');
+  return out.map((t, i) => { const w = t.id === 0 ? t.w[0].toLowerCase() + t.w.slice(1) : t.w, r = (prev && glue[i] && prev.id === t.id - 1 ? '' : prev ? ' ' : '') + w; prev = t; return r; }).join('');
 }
 const gramQuestion = (s, c) => 'Qui est-ce qui ' + gramQtext(s, c) + ' ?';
 const gramIsPrep = (c, ids) => ids.length > 0 && ids.every(i => c.nat(i) === 'prep' || c.nat(i) === 'prep+det');
