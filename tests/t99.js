@@ -30,6 +30,9 @@ const n1 = i => fx(S1, 'nat', [i], 'regarder', 'regarde'), n2 = i => fx(S2, 'nat
 const f1 = t => fx(S1, 'fn', t, 'regarder', 'regarde'), f2 = t => fx(S2, 'fn', t, 'regarder', 'regarde'), f3 = t => fx(S3, 'fn', t, 'etre', 'est'), f4 = t => fx(S4, 'fn', t, 'jouer', 'joue');
 const throwsType = f => { try { f(); } catch (e) { return e.name === 'TypeError'; } return false; };
 
+/* double touche : run NEUF, deux fois la même puce (puis une 3ᵉ) ; une bascule la retirerait */
+const twice = g => { const r = g.createGramChoiceRun(n1(0)), st = J({ status: 'pending', selected: ['pron'], tries: 0 }); return r.choose('pron') === true && r.choose('pron') === true && J(r.state()) === st && r.choose('pron') === true && J(r.state()) === st; };
+
 /* ---------- (a) contrat ---------- */
 {
   let r = G.createGramChoiceRun(n1(0));
@@ -44,7 +47,7 @@ const throwsType = f => { try { f(); } catch (e) { return e.name === 'TypeError'
   check('aucune puce : refusé, jamais compté', v.status === 'refused' && v.code === 'empty' && v.msg.length > 10 && r.state().tries === 0 && J(r.result()) === J({ ok: false, errors: [] }) && !r.done());
   check('choose : id inconnu sans effet', [undefined, null, 0, 'zzz', 'sujet', 'cod', '__proto__', ['det']].every(x => r.choose(x) === false) && J(r.state().selected) === '[]');
   check('choose : une seule puce, la dernière touchée', r.choose('nom') === true && r.choose('pron') === true && J(r.state().selected) === '["pron"]');
-  check('double touche sur la même puce : elle reste choisie, aucun essai consommé', r.choose('pron') === true && r.choose('pron') === true && J(r.state()) === J({ status: 'pending', selected: ['pron'], tries: 0 }));
+  check('double touche sur la même puce (run neuf) : elle reste choisie, aucun essai consommé', twice(G));
   check('choose : id inconnu ne défait pas le choix', r.choose('zzz') === false && J(r.state().selected) === '["pron"]');
   v = r.validate();
   check('1ᵉʳ échec : wrong, code, msg ; ni reveal ni explain ; choix gardé', J(Object.keys(v).sort()) === '["code","msg","status"]' && v.status === 'wrong' && v.code === 'nat-det-vs-pron' && J(r.state()) === J({ status: 'wrong', selected: ['pron'], tries: 1 }) && !r.done());
@@ -105,7 +108,7 @@ const expected = (s, x) => { const k = [x, s.ans].sort().join(' '); return k ===
 
 /* ---------- (d) textes ---------- */
 const bad = {}, fail = (k, why) => { (bad[k] = bad[k] || []).push(why); }, combos = new Set(), codes = {}; let nMsg = 0;
-const EX = new Set(['avait']); // seule citation hors de la phrase : le test « a » / « avait »
+const LES_AUDIT = /le, la, l’ ou les/, EX = new Set(['avait']); // seule citation hors de la phrase : le test « a » / « avait »
 const audit = (s, x, code, m, explain) => {
   nMsg++; const ctx = s.text + ' [' + s.tgt.map(i => s.tokens[i].w).join(' ') + '] ' + x + ' → ' + s.ans + ' ' + code + ' : ' + m;
   if (typeof m !== 'string' || m.length < 30) return fail('texte absent ou trop court', ctx);
@@ -120,7 +123,10 @@ const audit = (s, x, code, m, explain) => {
     const flat = text.replace(/’/g, '’ '), ww = ' ' + w.replace(/’/g, '’ ').trim() + ' '; if (!flat.includes(ww)) fail('citation absente de la phrase', c[1] + ' :: ' + ctx); }
   const w = s.tgt.map(i => s.tokens[i]).map((t, i) => (i && !t.glue ? ' ' : '') + t.w).join(''), lbl = LBL[s.ans];
   if (!m.includes('« ' + w + ' »')) fail('le mot ou le groupe marqué n\'est pas cité', ctx);
+  if (explain && s.ans === 'cod' && LES_AUDIT.test(m) !== (s.tgt.length > 1 && !/^(un|une|des|de|d’)$/.test(s.tokens[s.tgt[0]].w))) fail('« le, la, les » : seulement et toujours pour un COD défini ou possessif', ctx);
   if (explain) { if (!m.includes(lbl)) fail('explication sans la bonne réponse', ctx); return; }
+  if (s.ans === 'cod') { const pr = s.tgt.length === 1; if (pr && /répond-il/.test(m)) fail('le pronom COD lui-même « répond » à une question', ctx); if (!pr && LES_AUDIT.test(m) && /^(un|une|des|de|d’)$/.test(s.tokens[s.tgt[0]].w)) fail('« le, la, les » pour un COD indéfini', ctx); }
+  if (/ » \?/.test(m) && /\? » \?/.test(m)) fail('« ? » doublé', ctx);
   if (!m.includes('?')) fail('message sans question', ctx);
   const re = new RegExp('(^|[^a-zà-ÿœ])' + lbl + 's?(?![a-zà-ÿœ])', 'i'); if (re.test(m)) fail('le message donne la réponse', ctx);
 };
@@ -135,7 +141,10 @@ const audit = (s, x, code, m, explain) => {
   check('chaque code : au moins 300 cas', Object.keys(codes).length === 12 && Object.values(codes).every(n => n >= 300), J(codes));
 }
 const T = (s, x) => G.gramMsg(s, G.gramDiagnose(s, x).code, x), has = (m, ...a) => a.every(x => m.includes(x));
-const textSuite = g => { const T = (s, x) => { try { return g.gramMsg(s, g.gramDiagnose(s, x).code, x); } catch (e) { return ''; } }; return [
+const LES = 'le, la, l’ ou les';
+const cod = d => fx('Il|pron|s prépare|verbe|v ' + d + '|det|cod ' + (d === 'de' ? 'petits|adj|cod ' : '') + (/^(les|leurs|des|de)$/.test(d) ? 'bananes' : 'banane') + '|nom|cod', 'fn', d === 'de' ? [2, 3, 4] : [2, 3], 'preparer', 'prépare');
+const AV = fx('Il|pron|s a|verbe|v un|det|cod sac|nom|cod', 'fn', [2, 3], 'avoir', 'a');
+const textSuite = g => { const X = s => { try { return g.gramExplain(s); } catch (e) { return ''; } }; const T = (s, x) => { try { return g.gramMsg(s, g.gramDiagnose(s, x).code, x); } catch (e) { return ''; } }; return [
   ['déterminant / pronom : le mot suivant est montré', has(T(n1(0), 'pron'), '« petit chat »', 'accompagne', 'remplace') && has(T(n2(2), 'det'), '« regarde »', 'remplace')],
   ['adjectif : le nom qualifié, ou le sujet pour un attribut', has(T(n1(1), 'nom'), 'comment est « chat »') && has(T(n3(3), 'nom'), 'comment est le sujet « Les lapins »')],
   ['passé composé : les deux mots ensemble', has(T(n5(3), 'adj'), '« a dormi »', 'deux mots') && has(T(n5(2), 'nom'), '« a dormi »')],
@@ -143,7 +152,13 @@ const textSuite = g => { const T = (s, x) => { try { return g.gramMsg(s, g.gramD
   ['préposition : ce qu\'elle introduit ; « à midi » n\'a pas de déterminant', has(T(n1(7), 'det'), '« la cour »', 'déjà') && !T(n5(4), 'det').includes('déjà') && has(T(n5(4), 'det'), '« midi »')],
   ['« pas » : cité avec « ne »', has(T(n2(4), 'verbe'), '« ne »') && !T(n1(4), 'verbe').includes('« ne »')],
   ['COD : quoi ? / où ? / quand ?', has(T(f1([5, 6]), 'ccl'), '« regarde quoi ? »', '« regarde où ? »') && has(T(f2([2]), 'cct'), 'qui ou quoi ?', 'quand ?')],
-  ['remplacer par le, la, les : jamais proposé au pronom', T(f1([5, 6]), 'ccl').includes('le, la, l’ ou les') && !T(f2([2]), 'ccl').includes('le, la, l’ ou les')],
+  ['remplacer par le, la, les : COD défini ou possessif seulement (message et explication)', ['la', 'les', 'l’', 'ma', 'leurs'].every(d => ['ccl', 'cct'].every(x => T(cod(d), x).includes(LES)) && X(cod(d)).includes(LES)) &&
+    ['une', 'un', 'des', 'de'].every(d => ['ccl', 'cct'].every(x => has(T(cod(d), x), '« prépare quoi ? »') && !T(cod(d), x).includes(LES)) && has(X(cod(d)), 'COD', '« prépare quoi ? »') && !X(cod(d)).includes(LES)) && !T(f2([2]), 'ccl').includes(LES)],
+  ['COD pronom : c\'est le nom remplacé qui répondrait, jamais le pronom, quelle que soit la réponse donnée', ['sujet', 'attr', 'ccl', 'cct'].every(x => has(T(f2([2]), x), 'remplace un nom qu’on n’a pas écrit', 'ce nom', 'répondrait', '« regarde qui ou quoi ? »') && !/répond-il/.test(T(f2([2]), x)))],
+  ['avoir : la question « Qui est-ce qui » ne sert pas à tester le groupe qu\'elle contient déjà', has(T(AV, 'sujet'), 'Pose la question « a quoi ? » : le groupe « un sac » y répond-il ?')],
+  ['explications de fonction', has(X(f1([0, 1, 2])), 'Qui est-ce qui regarde', 'sujet du verbe') && has(X(f2([2])), 'COD', 'pronom', 'répondrait') && has(X(f1([7, 8, 9])), 'où ?', 'le lieu') && !X(f1([7, 8, 9])).includes('quand') && has(X(f2([5, 6])), 'quand ?', 'quand cela se passe') && !X(f2([5, 6])).includes('où') && has(X(f3([3])), 'attribut', 'comment est le sujet « Les lapins »')],
+  ['explications de nature', has(X(n1(0)), 'accompagne le nom « chat »', 'Devant un verbe') && has(X(n1(1)), 'comment est « chat »', 's’accorde') && has(X(n1(3)), 'le verbe regarder') && has(X(n5(2)), 'auxiliaire avoir', '« dormi »') && has(X(n5(3)), 'participe passé du verbe dormir', '« a »') && has(X(n2(0)), 'pronom personnel') && has(X(n2(2)), 'remplace un nom', 'Devant un nom') && has(X(n2(4)), '« ne »', 'négative') && has(X(n1(4)), 'à quelle fréquence') && has(X(n1(7)), 'introduit « la cour »')],
+  ['question utile par nature', has(T(n1(0), 'nom'), 'accompagne-t-il le nom « chat »') && has(T(n1(2), 'det'), 'désigne-t-il une personne') && has(T(n1(1), 'det'), 'dit-il comment est « chat »') && has(T(n1(3), 'det'), 'autre temps', 'change-t-il') && has(T(n2(0), 'det'), 'à la place de « Il »') && has(T(n1(4), 'det'), 'à quelle fréquence') && has(T(n1(7), 'nom'), '« la cour »', 'relier')],
   ['sujet inversé : la place du groupe est signalée', has(T(f4([4, 5]), 'cod'), 'Qui est-ce qui joue ?', 'après le verbe') && !T(f1([0, 1, 2]), 'cod').includes('placé après')],
   ['explication d\'un nom : son déterminant à lui, jamais celui du nom complété', g.gramExplain(fx('Des|det|s amis|nom|s du|prep+det|s fermier|nom|s dorment|verbe|v', 'nat', [3], 'dormir', 'dort')).includes('Ici') === false && has(g.gramExplain(n1(2)), 'déterminant : « Le »')],
   ['pronom COD pris pour le sujet : la question garde le pronom', T(f2([2]), 'sujet').includes('Qui est-ce qui ne la regarde pas ?')]
@@ -160,7 +175,7 @@ textSuite(G).forEach(([n, ok]) => check('texte : ' + n, ok));
 
 /* ---------- (e) mutations ---------- */
 {
-  const mut = (name, mk) => { let f; try { const g = mk(); f = suite(g).length + textSuite(g).filter(x => !x[1]).length; } catch (e) { f = -1; } check('mutation tuée : ' + name, f > 0, String(f)); };
+  const mut = (name, mk) => { let f; try { const g = mk(); f = suite(g).length + textSuite(g).filter(x => !x[1]).length + (twice(g) ? 0 : 1); } catch (e) { f = -1; } check('mutation tuée : ' + name, f > 0, String(f)); };
   check('précédence : hors règle finale, une seule règle vraie à la fois ; la dernière est toujours vraie', [[G.GRAM_NRULES, NAT, n1(0)], [G.GRAM_NRULES, NAT, n2(2)], [G.GRAM_FRULES, FN, f1([5, 6])]].every(([R, ids]) => /-other$/.test(R[R.length - 1][0]) && R[R.length - 1][1]({}) === true &&
     ids.every(x => ids.every(a => ['le', 'il'].every(w => R.slice(0, -1).filter(r => r[1]({ x, a, w })).length <= 1)))));
   mut('règles de nature en ordre inverse', () => { const g = load(SRC); g.GRAM_NRULES.reverse(); return g; });
@@ -170,6 +185,10 @@ textSuite(G).forEach(([n, ok]) => check('texte : ' + n, ok));
     mut(G[tab][i][0] + ' jamais vrai', () => { const g = load(SRC); g[tab][i][1] = () => false; return g; });
   }
   const src = (a, b) => () => { if (SRC.split(a).length !== 2) throw new Error('motif'); return load(SRC.replace(a, b)); };
+  mut('choose en bascule', src('pick = id; return true;', 'pick = pick === id ? null : id; return true;'));
+  mut('explication du CC de lieu avec « quand »', src('répond à la question où ? et précise le lieu', 'répond à la question quand ? et précise le moment'));
+  mut('question de l\'adjectif faussée', src("return M + ' dit-il comment est '", "return M + ' remplace-t-il '"));
+  mut('« le, la, les » pour tout COD', src('/^(le|la|les|l’|[mts](on|a|es)|[nv]otre|[nv]os|leurs?)$/.test(c.w)', 'true'));
   mut('déterminant / pronom déclaré pour n\'importe quel mot', src('&& GRAM_DETPRON.includes(c.w)', ''));
 }
 

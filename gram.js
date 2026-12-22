@@ -644,7 +644,7 @@ const GRAM_NATCRIT = Object.freeze({
   nom: () => 'Devant un nom, on peut mettre un, la, des ou mes.',
   adj: () => 'Un adjectif dit comment est une personne, un animal ou une chose.',
   verbe: () => 'Un verbe change de forme quand on le conjugue.',
-  pron: a => 'Un pronom remplace ' + (a === 'nom' ? 'un autre groupe de mots' : 'un nom') + ' (il, elle, nous…).',
+  pron: a => 'Un pronom remplace ' + (a === 'nom' ? 'un autre groupe de mots' : 'un nom') + ' (il, elle, ils…).',
   adv: a => a === 'prep' ? 'Un adverbe (souvent, hier…) n’introduit pas d’autres mots.' : 'Un adverbe s’écrit toujours de la même façon (souvent, hier…).',
   prep: () => 'Une préposition introduit d’autres mots (dans la cour, de mon voisin).'
 });
@@ -699,15 +699,19 @@ function gramCodQ(c) {
   const id = c.sel.find(i => c.nat(i) === 'nom'), n = id !== undefined && GRAM_NOUNS.find(y => y.sg === c.tok[id].w || y.pl === c.tok[id].w);
   return id === undefined ? 'qui ou quoi' : n && n.classe === 'humain' ? 'qui' : 'quoi';
 }
+/* COD nominal défini ou possessif : lui seul se remplace par le, la, l’ ou les (avec un, une, des, de : « en ») */
+const gramCodDef = c => c.sel.length > 1 && /^(le|la|les|l’|[mts](on|a|es)|[nv]otre|[nv]os|leurs?)$/.test(c.w);
 function gramFnMsg(s, code, x) {
   const c = gramMarkCtx(s), a = s.ans, G = (c.sel.length > 1 ? 'Le groupe ' : 'Le mot ') + c.W, g = G[0].toLowerCase() + G.slice(1), Q = gramQuestion(s, c), v = gramWords(s, c.V), ask = w => '« ' + v + ' ' + w + ' ? »';
   const ccq = x === 'ccl' ? 'où ?' : 'quand ?', ccn = x === 'ccl' ? 'Un CC de lieu' : 'Un CC de temps';
   if (a === 'cod') {
     const o = gramCodQ(c), pron = c.sel.length === 1 && c.nat(c.i) === 'pron';
-    if (x === 'attr') return 'L’attribut dit comment est le sujet, avec le verbe être. Quel est le verbe de cette phrase ? ' + G + ' répond-il à la question ' + ask(o) + ' ?';
-    if (x === 'sujet') return 'Pose la question : ' + Q + ' ' + G + ' répond-il à cette question, ou à la question ' + ask(o) + ' ?';
-    return pron ? G + ' remplace un nom qu’on n’a pas écrit. Ce nom répondrait-il à la question ' + ask(ccq.slice(0, -2)) + ' ou à la question ' + ask(o) + ' ?'
-      : 'Pose deux questions après le verbe : ' + ask(o) + ' et ' + ask(ccq.slice(0, -2)) + '. À laquelle ' + g + ' répond-il ? Peut-on le remplacer par le, la, l’ ou les ?';
+    /* pronom : on ne répond pas « les » à « aiment qui ? » ; c'est le nom remplacé qui répondrait */
+    const who = pron ? 'ce nom' : g, rep = pron ? 'répondrait-il' : 'répond-il', intro = pron ? G + ' remplace un nom qu’on n’a pas écrit. ' : '';
+    if (x === 'attr') return 'L’attribut dit comment est le sujet, avec le verbe être. Quel est le verbe de cette phrase ? ' + intro + 'Pose la question ' + ask(o) + ' : ' + who + ' y ' + rep + ' ?';
+    if (x === 'sujet') return !pron && GRAM_PLAIN.includes(s.vid) ? 'Pose la question ' + ask(o) + ' : ' + who + ' y ' + rep + ' ? Le sujet, lui, répond à la question : ' + Q // avoir, faire : Q contient déjà le groupe marqué
+      : intro + 'Pose deux questions : ' + Q + ' et ' + ask(o) + '. À laquelle ' + who + ' ' + rep + ' ?';
+    return intro + 'Pose deux questions après le verbe : ' + ask(o) + ' et ' + ask(ccq.slice(0, -2)) + '. À laquelle ' + who + ' ' + rep + ' ?' + (gramCodDef(c) ? ' Peut-on remplacer ce groupe par le, la, l’ ou les ?' : '');
   }
   if (a === 'ccl' || a === 'cct') {
     if (x === 'cod') return 'Un COD répond à la question qui ? ou quoi ? posée après le verbe. ' + G + ' répond-il à l’une de ces questions, ou à une autre : où ? quand ?';
@@ -749,9 +753,9 @@ function gramFnExplain(s) {
   switch (s.ans) {
     case 'sujet': return gramQuestion(s, c) + ' La réponse est ' + W + ' : c’est le sujet du verbe ' + V + '.' + (c.inv ? ' Ici, le sujet est placé après le verbe.' : '');
     case 'cod': return c.sel.length === 1 && c.nat(c.i) === 'pron' ? W + ' est le COD du verbe ' + V + ' : c’est un pronom, il remplace un nom qui répondrait à la question « ' + v + ' qui ou quoi ? ».'
-      : W + ' est le COD du verbe ' + V + ' : ce groupe répond à la question « ' + v + ' ' + gramCodQ(c) + ' ? ». On peut le remplacer par le, la, l’ ou les, placé devant le verbe.';
+      : W + ' est le COD du verbe ' + V + ' : ce groupe répond à la question « ' + v + ' ' + gramCodQ(c) + ' ? ».' + (gramCodDef(c) ? ' On peut le remplacer par le, la, l’ ou les, placé devant le verbe.' : '');
     case 'ccl': return W + ' est un CC de lieu : ce groupe répond à la question où ? et précise le lieu.';
-    case 'cct': return W + ' est un CC de temps : ' + (c.sel.length > 1 ? 'ce groupe' : 'ce mot') + ' répond à la question quand ? et précise le moment.';
+    case 'cct': return W + ' est un CC de temps : ' + (c.sel.length > 1 ? 'ce groupe' : 'ce mot') + ' répond à la question quand ? et précise quand cela se passe.';
     default: return W + ' est un attribut du sujet : avec le verbe être (' + V + '), ce mot dit comment est le sujet ' + c.q(c.SU) + '.';
   }
 }
