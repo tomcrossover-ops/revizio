@@ -49,7 +49,7 @@ for (const p of PS) {
 
 /* ---------- (c bis) table figée des mots « radical + puce » de P1 ---------- */
 /* Établie au dictionnaire (paquet dictionary-fr 3.0.0, hors dépôt), puis relue mot à mot ; elle ne vient PAS de la liste du générateur. Une lettre par puce, dans l'ordre rien, e, s, es, x, aux :
-   R = le pluriel attendu ; f = autre forme du même mot (le singulier) ; n = un autre NOM (loupes, cousines, tableaux) ; v = un VERBE (tu canardes) ; - = n'existe pas. Ajoutés à la main : prée(s), entraîneure(s).
+   R = le pluriel attendu ; f = autre forme du même mot (le singulier) ; n = un autre NOM (loupes, cousines, tableaux) ; v = un VERBE (tu canardes) ; - = n'existe pas. Ajoutés à la main : prée(s), entraîneure(s), trave(s) (poutre), traine(s) (orthographe rectifiée de traîne).
    Tout nom admis au trou doit y figurer, sans n ni v. Un nom nouveau du lexique fait échouer le test tant qu'il n'est pas classé ici. */
 const NOMS = Object.fromEntries((
 'maître f-R--- maîtresse f-R--- écolier f-R--- écolière f-R--- directeur f-R--- directrice f-R--- garçon f-R--- fille f-R--- ami fnRn-- amie f-R--- voisin fnRn-- voisine f-R--- frère f-R--- sœur f-R--- ' +
@@ -58,8 +58,8 @@ const NOMS = Object.fromEntries((
     'mouton f-R--- vache f-R--- cochon f-R--- âne f-R--- poule f-R--- coq f-R--- canard fvRv-- oiseau f---R- hibou f---R- hérisson f-R--- hamster f-R--- écureuil f-R--- renard fnRn-- loup fnRn-- éléphant fnRn-- ' +
     'tortue f-R--- arbre f-R--- buisson f-R--- sapin fnRn-- chêne f-R--- fleur fvRv-- herbe f-R--- feuille f-R--- tulipe f-R--- pluie f-R--- orage f-R--- vent fnRn-n brouillard f-R--- soleil f-R--- lune f-R--- ' +
     'étoile f-R--- pomme f-R--n gâteau f---R- pain f-R--- fromage f-R--- soupe f-R--- banane f-R--- orange f-R--- tarte f-R--- biscuit fvRv-- chocolat f-R--- haricot fvRv-- salade f-R--- carotte f-R--- œuf f-R--- ' +
-    'poire f-R--n raisin f-R--- ballon f-R--- balle f-R--- cerceau f---R- poupée f-R--- train f-R--- voiture f-R--- bateau f---R- peluche f-R--- jouet f-R--- dessin fvRv-- photo f-R--- carte f-R--- image f-R--- ' +
-    'peinture f-R--- livre f-R--- lettre f-R--- histoire f-R--- leçon f-R--- exercice f-R--- dictée f-R--- problème f-R--- poème f-R--- phrase f-R--- mot f-R--- trav -----R journ -----R chanson f-R--- texte f-R--- ' +
+    'poire f-R--n raisin f-R--- ballon f-R--- balle f-R--- cerceau f---R- poupée f-R--- train fnRn-- voiture f-R--- bateau f---R- peluche f-R--- jouet f-R--- dessin fvRv-- photo f-R--- carte f-R--- image f-R--- ' +
+    'peinture f-R--- livre f-R--- lettre f-R--- histoire f-R--- leçon f-R--- exercice f-R--- dictée f-R--- problème f-R--- poème f-R--- phrase f-R--- mot f-R--- trav -n-n-R journ -----R chanson f-R--- texte f-R--- ' +
     'dictionnaire f-R--- cahier f-R--- cartable f-R--- trousse f-R--n crayon f-R--- stylo f-R--- classeur f-R--- sac f-R--- ordinateur f-R--- assiette f-R--- verre f-R--- bol f-R--- lampe f-R--- vase f-R--- ' +
     'coussin f-R--- couverture f-R--- rideau f---R- casque f-R--- maillot f-R--- raquette f-R--- médaille f-R--- sifflet f-R--- vélo f-R--- filet f-R--- panier f-R--- table f-R--n chaise f-R--- bureau f---R- ' +
     'tableau f---R- armoire f-R--- fenêtre f-R--- canapé f-R--- étagère f-R--- horloge f-R--- miroir f-R--- école f-R--- cantine f-R--- gymnase f-R--- bibliothèque f-R--- salle f-R--- salon f-R--- chambre f-R--- ' +
@@ -162,9 +162,10 @@ for (const p of PS) { const o = probe(S[p], p), bad = Object.keys(o).filter(k =>
 {
   const bad = []; let worst = 0;
   for (const r of [() => 0, () => 0.999999, () => NaN, () => 1]) for (const p of PS) for (const gab of GABS[p]) { let prev = '';
-    for (let k = 0; k < 2; k++) { const t = Date.now(); let s; try { s = G.gramGenerateAcc(p, gab, r, prev); } catch (e) { bad.push(`P${p} ${gab} : ${e.message}`); break; } worst = Math.max(worst, Date.now() - t);
+    for (let k = 0; k < 2; k++) { const t = process.cpuUsage(); let s; try { s = G.gramGenerateAcc(p, gab, r, prev); } catch (e) { bad.push(`P${p} ${gab} : ${e.message}`); break; } const u = process.cpuUsage(t); worst = Math.max(worst, (u.user + u.system) / 1000); // temps processeur : une machine chargée ne doit pas faire échouer le test
+     
       const e = verify(C, gcheck, s); if (e.length || s.key === prev || s.gab !== gab) bad.push(`P${p} ${gab} : ${s.text} ${e.join(' ; ')}`); prev = s.key; } }
-  check('rng dégénéré (0, 0,999…, NaN, 1) : phrase valide pour chaque gabarit, avec ou sans avoid, en moins de 1 s', bad.length === 0 && worst < 1000, bad.slice(0, 4).join(' | ') + ' ' + worst + ' ms');
+  check('rng dégénéré (0, 0,999…, NaN, 1) : phrase valide pour chaque gabarit, avec ou sans avoid, en moins de 1 s de temps processeur', bad.length === 0 && worst < 1000, bad.slice(0, 4).join(' | ') + ' ' + worst.toFixed(0) + ' ms');
 }
 check('RangeError : palier hors liste, gabarit d\'un autre palier, famille inconnue', [0, 6, 1.5, '1', null, NaN].every(p => rangeErr(() => G.genGram('acc', p))) && rangeErr(() => G.genGram('x', 1)) &&
   [[1, 'adj'], [2, 'cn'], [3, 'nomgn'], [0, 'adj'], [6, 'adj'], ['acc', 'adj']].every(a => rangeErr(() => G.gramGenerateAcc(...a, Math.random, ''))));

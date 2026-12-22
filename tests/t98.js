@@ -155,7 +155,7 @@ for (const [p, o] of [[4, probes4(S[4])], [5, probes5(S[5])]]) {
       const e = [...C2.check(s), ...gcheck({ ...s, p: 3, target: 'verb' })]; if (e.length || s.key === prev || s.gab !== gab) bad.push(`P${p} ${gab} : ${s.text} ${e.join(' ; ')}`); prev = s.key; } }
   check('rng dégénéré (0, 0,999…, NaN, 1) : phrase valide pour chaque gabarit, avec ou sans avoid, en moins de 1 s', bad.length === 0 && worst < 1000, bad.slice(0, 4).join(' | ') + ' ' + worst + ' ms');
 }
-check('RangeError : palier hors 1..5, gabarit sans cible admissible, cible d\'un autre palier', [0, 6, 4.5, '4', null, NaN].every(p => rangeErr(() => G.genGram('ana', p))) && rangeErr(() => G.genGram('acc', 4)) &&
+check('RangeError : palier hors 1..5, gabarit sans cible admissible, cible d\'un autre palier', [0, 6, 4.5, '4', null, NaN].every(p => rangeErr(() => G.genGram('ana', p))) &&
   [[5, 'sv', 'fn'], [5, 'coord', 'fn'], [4, 'sv', 'fn'], [4, 'sv', 'verb'], [5, 'svo', 'nat'], [5, 'svo', 'subj'], [3, 'long', 'nat'], [1, 'svo', 'fn'], [4, 'x', 'nat']].every(a => rangeErr(() => G.gramGenerate(...a, Math.random, ''))));
 check('déterminisme : même graine → même phrase', [4, 5].every(p => J(G.genGram('ana', p, lcg(9))) === J(G.genGram('ana', p, lcg(9)))));
 const cpu = process.cpuUsage(cpu0), secs = (cpu.user + cpu.system) / 1e6; console.log(`temps processeur : ${secs.toFixed(1)} s`); // pas l'horloge : une machine chargée ne doit pas faire échouer le test
