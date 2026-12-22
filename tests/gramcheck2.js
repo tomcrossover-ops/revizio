@@ -9,7 +9,7 @@ exports.makeChecker2 = function makeChecker2({ GRAM_NOUNS: N, GRAM_ADJ: A, GRAM_
   const adj = new Set(A.flatMap(a => [a.ms, a.fs, a.mp, a.fp]));
   const verb = new Set(V.flatMap(v => [...Object.values(v.forms).flat(), ...Object.values(v.pp)]));
   const formsOf = id => { const v = V.find(x => x.id === id); return new Set([...Object.values(v.forms).flat(), ...Object.values(v.pp)]); };
-  const ETRE = formsOf('etre'), MOUV = ['aller', 'arriver', 'entrer'].map(formsOf);
+  const ETRE = formsOf('etre'), MOUV = ['aller', 'arriver', 'entrer', 'ranger'].map(formsOf);
   const LELALES = ['le', 'la', 'les', 'l’'];
   const DET = ['un', 'une', 'mon', 'ma', 'mes', 'ton', 'ta', 'tes', 'son', 'sa', 'ses', 'notre', 'nos', 'votre', 'vos', 'leur', 'leurs', 'ce', 'cet', 'tous'];
   const PRON = ['je', 'j’', 'tu', 'il', 'elle', 'nous', 'vous', 'ils', 'elles'];
@@ -60,11 +60,15 @@ exports.makeChecker2 = function makeChecker2({ GRAM_NOUNS: N, GRAM_ADJ: A, GRAM_
       if (!NATS.includes(s.ans) || s.ans !== nature(W, i)) err('P4 : réponse ' + s.ans + ' pour « ' + W[i] + ' »');
       if (['au', 'aux', 'du', 'et', 'ne', 'n’'].includes(W[i]) || nature(W, i) === 'prep+det') err('P4 : cible interdite « ' + W[i] + ' »');
       /* natures discutables en 6e : « tous » (adjectif indéfini ?), « de » article devant un adjectif, participe-adjectif « fatigué », « soir » de « hier soir » (locution adverbiale) */
+      if (/^(calme|poli|polie|propre|contente|grise|violente)s?$/.test(W[i])) err('P4 : adjectif homographe « ' + W[i] + ' »');
       if (W[i] === 'tous' || (W[i] === 'de' && adj.has(W[i + 1])) || /^fatigué/.test(W[i]) || (W[i] === 'soir' && W[i - 1] === 'hier')) err('P4 : cible discutable « ' + W[i] + ' »');
     } else {
       if (s.target !== 'fn' || ![subj, ...cplts].some(g => eq(g, tg))) err('P5 : la cible n\'est pas un groupe entier');
       if (!FNS.includes(s.ans) || s.ans !== fonction(s, tg)) err('P5 : réponse ' + s.ans + ' pour « ' + tg.map(x => W[at(s, x)]).join(' ') + ' »');
-      if (s.ans === 'ccl' && MOUV.some(m => W.some(w => m.has(w)))) err('P5 : lieu exigé par le verbe (aller, arriver, entrer) : complément essentiel');
+      if (s.ans === 'ccl' && MOUV.some(m => W.some(w => m.has(w)))) err('P5 : lieu exigé par le verbe (aller, arriver, entrer, ranger) : complément essentiel');
+      /* « une fille dans la chambre » : un nom (ou son adjectif) hors du sujet, puis aussitôt un lieu ; ni l'un ni l'autre ne se demande */
+      cplts.forEach(g => { const a = at(s, g[0]), before = s.tokens[a - 1]; if (!before || !LIEU.test(g.map(x => W[at(s, x)]).join(' ')) || !(noun.has(W[a - 1]) || adj.has(W[a - 1])) || subj.includes(before.id)) return;
+        if (eq(g, tg) || tg.includes(before.id)) err('P5 : lieu collé au COD nominal, complément du nom possible'); });
       if (s.ans === 'sujet' && i > 0 && ['jouer', 'sauter', 'chanter', 'pousser'].some(id => { const f = V.find(v => v.id === id).forms.present[2]; return W.slice(0, i).includes(f); })) err('P5 : sujet inversé lisible comme le COD d\'un impératif');
       if (s.ans === 'cct' && W[i] === 'le' && i > 0 && verb.has(W[i - 1]) && !cfn.includes('cod')) err('P5 : « le + moment » collé à un verbe sans COD');
     }
