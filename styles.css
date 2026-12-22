@@ -733,6 +733,12 @@ html .conv-run .vpad .key.ok { font-size: .9rem; letter-spacing: 0; text-transfo
 
 /* ---------- Atelier de grammaire (3.47) : hub, phrase en mots-boutons, Valider, message, récapitulatif (couleurs = variables du thème) ---------- */
 html .gram-card button.vpal { width: 100%; box-sizing: border-box; font: inherit; text-align: left; box-shadow: none; text-shadow: none; text-transform: none; letter-spacing: 0; }
+.vpal.free .ps::before { content: '✎ '; }
+.vpal.free .ps { font-weight: 800; }
+.vpal.soon .ps::before { content: '⏳ '; }
+.vpal.soon .ps { font-weight: 500; }
+.gram-run .greport { margin-top: 18px; text-align: center; }
+.gram-run .greport .reportbtn { min-height: 44px; min-width: 44px; }
 .vpal.soon { border-style: dotted; border-color: var(--muted); background: var(--bg); color: var(--muted); }
 html .gram-card button.vpal.soon:disabled { opacity: 1; cursor: default; }
 .gram-run .qtop .atl-title { flex: 1; min-width: 0; margin: 0; font-size: 1.05rem; }

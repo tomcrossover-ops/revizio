@@ -15,7 +15,7 @@ const GRAM_PAL = ['Trouver le verbe', 'Trouver le sujet', 'Sujets et verbes diff
 const GRAM_MARK = { sel: '✓', ok: '✓', ko: '✗', rev: '!' };
 const GRAM_SRW = { ok: ', juste', ko: ', faux', rev: ', bonne réponse' };
 
-let gramCur = null, gramPrevKey = ''; // gramPrevKey : clé de la phrase précédente (chaîne), jamais écrite dans le DOM
+let gramCur = null;
 function gramStop() { gramCur = null; }
 window.addEventListener('hashchange', gramStop); // quitter l'écran : rien n'est enregistré
 
@@ -70,28 +70,28 @@ function viewGramRun(fam, pArg) {
 }
 
 /* tire une phrase du palier p (jamais la même que la précédente) et en tire un run ; la phrase annotée n'existe que dans cette fonction */
-function gramNewRun(p) {
-  const s = genGram('ana', p, Math.random, gramPrevKey);
-  gramPrevKey = String(s.key);
-  return createGramRun(s);
-}
+const gramNewRun = (() => {
+  let prev = ''; // clé de la phrase précédente : vit dans cette fermeture, jamais dans le DOM ni dans la console
+  return p => { const s = genGram('ana', p, Math.random, prev); prev = String(s.key); return createGramRun(s); };
+})();
 
 function gramStart(p, carry, focus) {
   gramStop();
   const st0 = gramState('ana'), series = p === st0.p, free = p > st0.p; // série seulement au palier courant ; au-dessus : essai libre ; en dessous : rejeu
   const run = gramNewRun(p), L = run.layout, q0 = run.active();
-  const inst = { p, series, free, run, finished: false, root: null, tg: Date.now(), n: carry.n, good: carry.good, carry: null, failKey: '', last: -1, question: q0 ? q0.question : '', recap: false, next: null };
+  const inst = { p, run, finished: false, root: null, tg: Date.now(), n: carry.n, good: carry.good, carry: null, failKey: '', last: -1, question: q0 ? q0.question : '', recap: false, next: null, shown: '' };
   const chip = series ? 'Question ' + (st0.r.length + 1) + ' / ' + GRAM_SERIES : free ? 'Essai libre · ' + ((st0.t && st0.t.p === p ? st0.t.r.length : 0) + 1) + ' / ' + GRAM_SERIES : 'Rejeu · ' + (carry.n + 1) + ' / ' + GRAM_SERIES;
   const word = t => `<button type="button" class="gw" data-i="${t.id}" aria-pressed="false"><span class="wt">${esc(t.w)}</span></button>`;
   let sent = '';
   L.tokens.forEach((t, k) => { if (t.glue && k > 0) sent = sent.replace(/<\/span>$/, word(t) + '</span>'); else sent += `<span class="gu">${word(t)}</span>`; }); // un mot collé au précédent (« l’ » + « arbre ») reste sur la même ligne
   $app.innerHTML = `
     <div class="atelier-run gram-run" id="grun">
-      <div class="qtop"><button type="button" class="ghost quit" aria-label="Quitter" data-quit="#/gram" data-msg="Quitter ? Cette question ne sera pas comptée.">✕</button><h1 class="atl-title">Grammaire · palier ${p}</h1><span class="chip atl-series">${esc(chip)}</span></div>
+      <div class="qtop"><button type="button" class="ghost quit" aria-label="Quitter" data-quit="#/gram" data-msg="Quitter ? Cette question ne sera pas comptée.">✕</button><h1 class="atl-title">Grammaire · P${p}</h1><span class="chip atl-series">${esc(chip)}</span></div>
       <p class="stmt" id="gprompt" tabindex="-1">${esc(inst.question)}</p>
       <div class="gsent" id="gsent" role="group" aria-label="Phrase">${sent}</div>
       <div class="gact" id="gact"><button type="button" class="gvalid" id="gvalid" disabled>Valider</button></div>
       <div class="gmsg" id="gmsg" role="status" aria-live="polite"></div>
+      <div class="greport"><button type="button" class="ghost small reportbtn" id="greport">⚠️ Signaler une erreur</button></div>
     </div>`;
   inst.root = document.getElementById('grun');
   gramCur = inst;
@@ -99,7 +99,7 @@ function gramStart(p, carry, focus) {
   const $ = s => inst.root.querySelector(s);
   const live = () => gramCur === inst && !inst.finished;
   const fresh = () => !window.REVIZIO_NOGUARD && Date.now() - inst.tg < 450; // anti double-tap : un contrôle qui vient d'apparaître ne répond qu'après 0,45 s
-  const setMsg = t => { const m = $('#gmsg'); if (m) m.textContent = t; };
+  const setMsg = t => { const m = $('#gmsg'); if (m) m.textContent = t; inst.shown = t; };
 
   /* ---- affichage : ne dépend que de run.state() et de ce que l'élève a fait ---- */
   const paint = () => {
@@ -131,9 +131,9 @@ function gramStart(p, carry, focus) {
     const soon = ' Le palier ' + (GRAM_LIVEP + 1) + ' arrive bientôt.';
     let title = '';
     if (recap) {
-      if (isSeries) title = fin.series === 'passed' ? 'Série réussie : ' + good + ' sur ' + GRAM_SERIES + '. ' + (nextP ? 'Palier ' + nextP + ' débloqué !' : 'Palier ' + p + ' validé !' + soon) : 'Série terminée : ' + good + ' sur ' + GRAM_SERIES + ' (il en faut ' + GRAM_PASS + ' pour passer). On recommence ce palier.';
-      else if (tried) title = fin.series === 'passed' ? 'Essai libre réussi : ' + trialGood + ' sur ' + GRAM_SERIES + '. Palier ' + p + ' validé !' + (nextP ? ' Palier ' + nextP + ' débloqué.' : soon) : 'Série d’essai libre terminée : ' + trialGood + ' sur ' + GRAM_SERIES + ', il en faut ' + GRAM_PASS + ' ; ta progression n’est pas modifiée.';
-      else title = 'Rejeu terminé : ' + localGood + ' sur ' + GRAM_SERIES + ' réussies du premier coup.';
+      if (isSeries) title = fin.series === 'passed' ? (nextP ? 'Palier ' + nextP + ' débloqué !' : 'Palier ' + p + ' validé !' + soon) : 'Il en faut ' + GRAM_PASS + ' pour passer. On recommence ce palier.';
+      else if (tried) title = fin.series === 'passed' ? 'Essai libre réussi. Palier ' + p + ' validé !' + (nextP ? ' Palier ' + nextP + ' débloqué.' : soon) : 'Essai libre terminé : il en faut ' + GRAM_PASS + ' ; ta progression n’est pas modifiée.';
+      else title = 'Questions réussies du premier coup, sans erreur.';
     }
     const passed = recap && (isSeries || tried) && fin.series === 'passed';
     inst.carry = { n: recap ? 0 : cnt, good: recap ? 0 : localGood }; inst.recap = recap;
@@ -142,7 +142,7 @@ function gramStart(p, carry, focus) {
     inst.recapInfo = { passed, nextP, title, good: gd, rejeu: !isSeries && !tried, happy: gd >= GRAM_PASS };
     paint();
     const q = $('.quit'); if (q) q.dataset.msg = 'Quitter ? Ta progression est enregistrée.';
-    const msg = res.ok ? 'Bravo, c’est juste !' : 'Ce n’est toujours pas ça : les mots marqués ! sont la bonne réponse. ' + r.explain;
+    const nm = run.state().selected.length, msg = res.ok ? 'Bravo, c’est juste !' : 'Ce n’est toujours pas ça : ' + (nm > 1 ? 'les mots marqués ! sont la bonne réponse. ' : 'le mot marqué ! est la bonne réponse. ') + r.explain;
     setMsg(msg); const m = $('#gmsg'); if (m) m.classList.add(res.ok ? 'good' : 'rev');
     inst.tg = Date.now();
     const act = $('#gact'); if (act) act.innerHTML = `<button type="button" class="btn" id="gnext">${recap ? 'Voir le bilan' : res.ok ? 'Suivant' : 'Continuer'}</button>`;
@@ -160,7 +160,7 @@ function gramStart(p, carry, focus) {
       <p class="series"><b>Score : ${I.good} sur ${GRAM_SERIES}</b></p>
       <p class="series">${esc(I.title)}</p>
       <div class="row">${primary}<a class="btn${primary ? ' ghost' : ''}" href="#/gram">Retour au hub</a></div>`;
-    inst.root.innerHTML = '<div class="qtop"><h1 class="atl-title">Grammaire · palier ' + p + '</h1></div>'; inst.root.appendChild(sum);
+    inst.root.innerHTML = '<div class="qtop"><h1 class="atl-title">Grammaire</h1></div>'; inst.root.appendChild(sum);
     inst.tg = Date.now();
     if (I.passed) confetti(inst.root);
     if (sum.focus) sum.focus({ preventScroll: true });
@@ -186,6 +186,14 @@ function gramStart(p, carry, focus) {
     const lw = inst.last >= 0 ? inst.root.querySelector('.gw[data-i="' + inst.last + '"]') : null; if (lw && lw.focus) lw.focus({ preventScroll: true }); // Valider vient de se désactiver : le focus reste sur le dernier mot touché
   };
 
+  /* « Signaler une erreur » : même mécanisme que les exercices (db.settings.reports, copiable depuis Réglages). Le bouton est le même à chaque question (aucun indice) ;
+     le rapport contient la phrase affichée, le palier, ce que l'élève a touché et le dernier message vu : seulement ce que l'écran connaît déjà. */
+  const report = b => {
+    const words = ids => L.tokens.filter(t => ids.includes(t.id)).map(t => t.w).join(' '), st = run.state(), text = L.tokens.map((t, i) => (i && !t.glue ? ' ' : '') + t.w).join('') + '.';
+    reportSave({ course: 'Atelier de grammaire', subject: 'Grammaire', type: 'gram', q: 'Palier ' + p + ' (' + inst.question + ') : ' + text,
+      answer: (st.status === 'revealed' ? 'bonne réponse affichée : « ' : st.selected.length ? 'sélection de l’élève : « ' : 'rien de sélectionné (« ') + words(st.selected) + ' »', explanation: inst.shown });
+    b.disabled = true; b.textContent = 'Merci, signalé ✔'; toast('Signalé : tu pourras l\'envoyer depuis Réglages.');
+  };
   inst.root.addEventListener('click', e => {
     if (gramCur !== inst) return; // exercice périmé (déjà quitté ou remplacé)
     const b = e.target && e.target.closest ? e.target.closest('button') : null; if (!b || !inst.root.contains(b) || b.disabled) return;
@@ -194,6 +202,7 @@ function gramStart(p, carry, focus) {
       if (inst.recap) showRecap(); else gramStart(p, inst.carry, true);
       return;
     }
+    if (b.id === 'greport') { report(b); return; }
     if (b.id === 'gagain') { if (fresh()) return; gramStart(inst.next, { n: 0, good: 0 }, true); return; }
     if (!live() || fresh()) return;
     if (b.id === 'gvalid') validate();

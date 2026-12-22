@@ -15,6 +15,7 @@
      de la phrase (COD nominal, pronom COD, attribut, CC de lieu, CC de temps). Hors de tout groupe : ne, n’, pas, souvent, toujours, déjà, encore.
    - qv : forme du verbe pour la question « Qui est-ce qui … ? » (3ᵉ personne du singulier du même temps : « dort », « attrapera », « a mangé », « est tombé ») ; CHAMP PRIVÉ, jamais publié par le run
      (ni layout, ni active()) : il ne sert qu'aux messages d'erreur et à l'explication.
+   - vid : id du verbe du lexique (CHAMP PRIVÉ comme qv) : sert à compléter la question pour être, avoir, aller, faire (« Qui est-ce qui est jeune ? »).
    - tense ∈ present (P1, P2), present | imparfait | futur | pc (P3). key = 'ana|p|gab|cible|verbe|texte' (unique par phrase et gabarit).
      avoid = key de la question précédente : jamais la même phrase, ni le même gabarit avec le même verbe (« jamais deux fois le même gabarit + lexique à la suite »).
    gramAssemble(parts) → tokens [{ id, w, glue, nature (, grp) }] ; parts = [{ w, nature, h?, grp? }] en formes de base (le, la, les, de, à, je, ne, ma, des, ce…), `h` = champ h du nom.
@@ -29,7 +30,8 @@
      adverbe après le verbe ≈ 30 % (« rangent souvent leurs cahiers »), adverbe en tête 10 % (« Souvent le chat dort ») ; P2 adverbe après le verbe ou en tête ;
      P1 et P2 tirent ccsv 4 fois sur 10 (GRAM_P2CCSV). Refusés : un CC en tête suivi d'un sujet en des/de/du/d’ (« Dans la cour des écoliers… » :
      complément du nom ?), une phrase qui commence par le déterminant « De ».
-   P3 (verbe ou sujet) : long « Le petit chien de mon voisin dort. » (GN + adjectif + complément du nom ; l'adjectif et le verbe s'accordent avec le nom noyau, pas avec le complément) ;
+   P3 (verbe ou sujet) : long « Le petit chien de mon voisin dort. » (GN + adjectif AVANT le nom + complément du nom ; jamais d'adjectif après le nom devant « de » : « Les maîtresses contentes de la directrice » se lit de deux façons ;
+     le noyau n'est jamais maîtresse, ami, amie (GRAM_NOCN : double sens) ; l'adjectif et le verbe s'accordent avec le nom noyau, pas avec le complément) ;
      coord « Le chat et la poule dorment. » ; sep « Le chat ne dort pas. » / « Le chat la regarde. » / « Il ne la regarde pas. » (ne et/ou pronom COD entre sujet et verbe) ;
      pc « Les filles sont tombées. » / « Le chat a souvent joué. » / « Le chien n’a pas dormi. » (participe accordé avec le sujet si l'auxiliaire est être, invariable avec avoir ;
      jamais de COD avant le verbe au passé composé) ; inv « Dans la cour jouent les enfants. » (CC de lieu en tête, verbe intransitif de GRAM_INV, sujet = GN après le verbe, en fin de phrase).
@@ -38,6 +40,10 @@
      Temps P3 : pc pour pc, présent ou imparfait pour inv, présent, imparfait ou futur sinon. Un CC est ajouté 2 fois sur 5, placé en tête près d'une fois sur deux
      (obligatoire : CC de lieu pour aller, arriver, entrer, toujours après le verbe). long, coord : adverbe après le verbe 3 fois sur 10.
      Adverbes de fréquence (souvent, toujours, déjà, encore) : jamais avec un CC de temps (« il a souvent dormi hier soir »).
+
+   ATTRIBUTS : jamais un adjectif de GRAM_PPLIKE (« fatigué » et tout adjectif dont une forme est un participe passé du lexique) après être : « sont fatigués » se lit comme un passé composé.
+   MESSAGES (partie 2) : la question propre à la phrase est « Qui est-ce qui … ? » avec le verbe à la 3ᵉ personne du singulier (qv), la négation et le pronom COD gardés, et pour être/avoir/aller/faire la suite du verbe
+   (« Qui est-ce qui est jeune ? », « …n’a pas rangé ? »). « ne … pas » n'est cité que si la phrase est négative ; un adverbe est présenté comme un adverbe. tests/t97.js audite 6 000 phrases.
 
    PLAUSIBILITÉ (tout ce que l'en-tête de gramlex.js exige) : un thème par phrase (verbes '*' : tous les thèmes, sauf avoir/faire là où ils ont < 3 objets admissibles) ;
    sujet de classe ∈ sujets, hors sujetsNon (un pronom sujet vaut un humain) ; COD de classe ∈ objets, hors objetsNon, hors objetsNonAnimal si un sujet est un animal ;
@@ -145,6 +151,10 @@ function gramGN(rng, n, d, shape, ctx) {
   return { parts: [{ w: d.det === 'poss' ? GRAM_DET.poss[d.pers][k] : GRAM_DET[d.det][k], nature: 'det' }, ...(av ? [av] : []), { w: d.num === 'p' ? n.pl : n.sg, nature: 'nom', h: n.h }, ...(ap ? [ap] : [])],
     n, num: d.num, g: n.genre };
 }
+/* adjectifs à forme de participe passé (« fatigué », participe de fatiguer, et toute forme égale à un participe d'un verbe du lexique) : jamais attribut après être (« sont fatigués » se lit comme un passé composé) */
+const GRAM_PPLIKE = Object.freeze(new Set([...GRAM_ADJ.filter(a => a.id === 'fatigué' || GRAM_VERBS.some(v => Object.values(v.pp).some(f => [a.ms, a.fs, a.mp, a.fp].includes(f)))).map(a => a.id)]));
+/* noyaux écartés d'un groupe « nom + complément du nom » (double sens : « les maîtresses du directeur », « le petit ami de la femme ») */
+const GRAM_NOCN = Object.freeze(['maitresse', 'ami', 'amie']);
 const gramSubjCands = (v, t, ctx) => GRAM_NOUNS.filter(n => n.themes.includes(t) && v.sujets.includes(n.classe) && !(v.sujetsNon || []).includes(n.id) && !ctx.used.includes(n.id));
 /* sujet : { parts, idx (forme verbale), g ('m'|'f'|null), num, cls:[classes], ids, animal, pers (possessif du COD) } */
 const gramFromGN = gn => gn && { parts: gn.parts, idx: gn.num === 'p' ? 5 : 2, g: gn.g, num: gn.num, cls: [gn.n.classe], ids: [gn.n.id], animal: gn.n.classe === 'animal', pers: gn.num === 'p' ? 'ils' : 'il' };
@@ -158,7 +168,7 @@ function gramSubjSimple(rng, v, t, ctx, pronP) {
 }
 /* sujet long : GN + un adjectif + « de » + GN humain (complément du nom) ; le noyau humain est un nom de parenté (« l’ami de ma sœur ») */
 function gramSubjLong(rng, v, t, ctx, shape) {
-  const c = gramSubjCands(v, t, ctx).filter(x => x.classe !== 'meteo' && x.classe !== 'astre' && (x.classe !== 'humain' || GRAM_REL.includes(x.id))), nh = c.filter(x => x.classe !== 'humain');
+  const c = gramSubjCands(v, t, ctx).filter(x => x.classe !== 'meteo' && x.classe !== 'astre' && !GRAM_NOCN.includes(x.id) && (x.classe !== 'humain' || GRAM_REL.includes(x.id))), nh = c.filter(x => x.classe !== 'humain');
   const n = gramPick(rng, nh.length && gramCoin(rng, 0.75) ? nh : c); if (!n) return null;
   const d = gramDetNum(rng, n, 'subj', ctx); if (d.det === 'poss') d.det = 'def'; // « le chien de mon voisin », pas « mon chien de mon voisin »
   const S = gramFromGN(gramGN(rng, n, d, shape, ctx)); if (!S) return null;
@@ -197,7 +207,7 @@ function gramBuild(p, gab, target, rng, mod = 'none') {
   const t = gramPick(rng, GRAM_THEMES), v = gramPick(rng, GRAM_IX.inTheme[t].filter(x => gramFits(x, gab) && (!wantPron || (x.transitif && x.id !== 'avoir')) && (!negm || x.id !== 'avoir'))); if (!v) return null;
   const tense = gab === 'pc' ? 'pc' : p < 3 ? 'present' : gramPick(rng, gab === 'inv' ? ['present', 'imparfait'] : ['present', 'imparfait', 'futur']);
   const ctx = { used: [], adj: [], neg: false, pers: 'il', own: null };
-  const S = gab === 'long' ? gramSubjLong(rng, v, t, ctx, gramCoin(rng) ? 'av' : 'ap') : gab === 'coord' ? gramSubjCoord(rng, v, t, ctx)
+  const S = gab === 'long' ? gramSubjLong(rng, v, t, ctx, 'av') : gab === 'coord' ? gramSubjCoord(rng, v, t, ctx)
     : gab === 'inv' && gramCoin(rng, 0.35) ? gramSubjLong(rng, v, t, ctx, '') : gramSubjSimple(rng, v, t, ctx, gab === 'inv' ? 0 : p === 3 ? 0.2 : 0.3);
   if (!S) return null;
   ctx.pers = S.pers; ctx.own = null;
@@ -212,7 +222,7 @@ function gramBuild(p, gab, target, rng, mod = 'none') {
     if (pron) O = [{ w: d.num === 'p' ? 'les' : o.genre === 'f' ? 'la' : 'le', nature: 'pron' }]; // le nom tiré ne sert qu'à rendre le pronom plausible : il n'est pas écrit
     else { const gn = gramGN(rng, o, d, gramPick(rng, ['', '', '', '', 'ap', 'av']), ctx); if (!gn) return null; O = gn.parts; }
   } else if (v.attr) {
-    const a = gramPick(rng, gramAdjs(S.cls, S.ids, null, ctx.adj).filter(x => S.g || (x.ms === x.fs && x.mp === x.fp))); if (!a) return null;
+    const a = gramPick(rng, gramAdjs(S.cls, S.ids, null, ctx.adj).filter(x => !GRAM_PPLIKE.has(x.id)).filter(x => S.g || (x.ms === x.fs && x.mp === x.fp))); if (!a) return null;
     ctx.adj.push(a.id); O = [{ w: a[(S.g || 'm') + S.num], nature: 'adj' }];
   }
   /* compléments circonstanciels */
@@ -256,7 +266,7 @@ function gramBuild(p, gab, target, rng, mod = 'none') {
   tokens[0].w = tokens[0].w[0].toUpperCase() + tokens[0].w.slice(1);
   const text = tokens.map((tk, i) => (i && !tk.glue ? ' ' : '') + tk.w).join('') + '.';
   const qv = (tense === 'pc' ? (v.aux === 'etre' ? GRAM_IX.verb.etre : GRAM_IX.verb.avoir).forms.present[2] + ' ' + v.pp.ms : v.forms[tense][2]); // verbe de la question « Qui est-ce qui … ? » : 3ᵉ personne du singulier, même temps
-  return { fam: 'ana', p, gab, key: ['ana', p, gab, target, v.id, text].join('|'), tense, text, tokens, groups, target, qv };
+  return { fam: 'ana', p, gab, key: ['ana', p, gab, target, v.id, text].join('|'), tense, text, tokens, groups, target, qv, vid: v.id };
 }
 
 /* stratégies naïves réussies par la phrase (voir ANTI-DEVINETTE) */
@@ -384,44 +394,79 @@ function gramDiagnose(s, selection) {
   if (gramSameSet(sel, s.target === 'verb' ? c.V : c.SU)) return { ok: true };
   return { ok: false, code: (s.target === 'verb' ? GRAM_VRULES : GRAM_SRULES).find(r => r[1](c))[0] };
 }
-/* texte d'un ensemble de mots (apostrophe collée) */
-function gramWords(s, ids) { return s.tokens.filter(t => ids.includes(t.id)).map((t, i) => (i && !t.glue ? ' ' : '') + t.w).join(''); }
+/* texte d'un ensemble de mots : un mot n'est collé au précédent (élision « n’ » + « entrent ») que si le mot précédent DE LA PHRASE est aussi dans l'ensemble ; sinon une espace */
+function gramWords(s, ids) { let prev = null; return s.tokens.filter(t => ids.includes(t.id)).map(t => { const r = (prev && t.glue && prev.id === t.id - 1 ? '' : prev ? ' ' : '') + t.w; prev = t; return r; }).join(''); }
 /* messages : ils portent la question à se poser ; la question propre à la phrase n'apparaît qu'ici (après une erreur) */
 const gramQuote = a => a.map(w => '« ' + w + ' »').join(', ');
-/* verbe de la question : forme privée `qv` (3ᵉ pers. du singulier, même temps) ; une phrase sans `qv` (fixture) retombe sur les mots du verbe */
-const gramQverb = (s, c) => typeof s.qv === 'string' && s.qv ? s.qv : gramWords(s, c.V);
+const GRAM_NEGW = Object.freeze(['ne', 'n’', 'pas']);
+const GRAM_CCTIME = Object.freeze(new Set(GRAM_CC.filter(c => c.kind === 'temps').map(c => c.w.replace(/'/g, '’').toLowerCase())));
+const GRAM_PLAIN = Object.freeze(['etre', 'avoir', 'aller', 'faire']); // verbes dont la question « Qui est-ce qui est ? » resterait vide : on y ajoute ce qui suit le verbe
+/* texte de la question de la phrase : « Qui est-ce qui … ? ». Verbe à la 3ᵉ personne du singulier du même temps (qv, privé), négation et pronom COD gardés, suite du verbe pour être, avoir, aller, faire
+   (attribut mis au masculin singulier, complément tel quel). Calculé depuis les annotations : fenêtre = entre le sujet et le verbe, verbe, mots-outils qui le suivent. */
+function gramQtext(s, c) {
+  const V = c.V, parts = typeof s.qv === 'string' && s.qv ? s.qv.split(' ') : null, last = V[V.length - 1], sEnd = c.SU[c.SU.length - 1];
+  const form = id => parts && parts.length === V.length && V.includes(id) ? parts[V.indexOf(id)] : c.tok[id].w;
+  const from = sEnd < V[0] ? sEnd + 1 : V[0];
+  let to = last; while (c.tok[to + 1] && c.role[to + 1] === 'tool') to++;
+  const ids = s.tokens.map(t => t.id).filter(i => i >= from && i <= to && !c.SU.includes(i));
+  const out = ids.map(i => ({ id: i, w: V.includes(i) ? form(i) : c.tok[i].w }));
+  const pron = ids.some(i => c.role[i] === 'cplt');
+  if (GRAM_PLAIN.includes(s.vid) && !pron) { // ce qui suit le verbe : le 1ᵉʳ groupe de complément (attribut, COD, lieu), sauf un complément de temps
+    const g = (s.groups.cplts || []).filter(x => x[0] > to)[0];
+    if (g) {
+      const txt = gramWords(s, g).toLowerCase();
+      if (!GRAM_CCTIME.has(txt)) g.forEach(i => { let w = c.tok[i].w;
+        if (s.vid === 'etre' && g.length === 1 && c.nat(i) === 'adj') { const a = GRAM_ADJ.find(x => [x.ms, x.fs, x.mp, x.fp].includes(w.toLowerCase())); if (a) w = a.ms; } // attribut : masculin singulier
+        out.push({ id: i, w }); });
+    }
+  }
+  let prev = null;
+  return out.map(t => { const w = t.id === 0 ? t.w[0].toLowerCase() + t.w.slice(1) : t.w, r = (prev && c.tok[t.id].glue && prev.id === t.id - 1 ? '' : prev ? ' ' : '') + w; prev = t; return r; }).join('');
+}
+const gramQuestion = (s, c) => 'Qui est-ce qui ' + gramQtext(s, c) + ' ?';
+const gramIsPrep = (c, ids) => ids.length > 0 && ids.every(i => c.nat(i) === 'prep' || c.nat(i) === 'prep+det');
 function gramMsg(s, code, selection) {
-  const c = gramCtx(s, selection), w = '« ' + gramWords(s, c.sel) + ' »', Q = 'Qui est-ce qui ' + gramQverb(s, c) + ' ?';
-  const tools = c.sel.filter(i => c.role[i] === 'tool').map(i => c.tok[i].w), tl = gramQuote(tools), one = tools.length === 1;
-  const nouns = gramQuote(c.sel.filter(i => c.nat(i) === 'nom').map(i => c.tok[i].w)), noun1 = c.sel.filter(i => c.nat(i) === 'nom').length === 1;
+  const c = gramCtx(s, selection), w = '« ' + gramWords(s, c.sel) + ' »', Q = gramQuestion(s, c);
+  const toolIds = c.sel.filter(i => c.role[i] === 'tool'), negs = toolIds.filter(i => GRAM_NEGW.includes(c.tok[i].w.toLowerCase())).map(i => c.tok[i].w), advs = toolIds.filter(i => !GRAM_NEGW.includes(c.tok[i].w.toLowerCase())).map(i => c.tok[i].w);
+  const toolText = tail => [negs.length ? gramQuote(negs) + (negs.length > 1 ? ' font' : ' fait') + ' partie de « ne … pas », qui encadre le verbe ' + tail + '.' : '',
+    advs.length ? gramQuote(advs) + (advs.length > 1 ? ' sont des adverbes : ils accompagnent' : ' est un adverbe : il accompagne') + ' le verbe ' + tail + '.' : ''].filter(Boolean).join(' ');
+  const nounIds = c.sel.filter(i => c.nat(i) === 'nom'), nouns = gramQuote(nounIds.map(i => c.tok[i].w)), noun1 = nounIds.length === 1;
+  const whole = gramSameSet(c.sel, c.SU), attr = c.sel.length > 0 && c.sel.every(i => (s.groups.cplts || []).some(g => g.length === 1 && g[0] === i && c.nat(i) === 'adj')), part = c.V.length === 2 && c.sel.length < 2;
+  const cnNote = c.cn.length ? ' et son complément du nom' : '';
   const M = {
-    'verb-tool-word': tl + (one ? ' accompagne' : ' accompagnent') + ' le verbe mais ' + (one ? 'n’est pas' : 'ne sont pas') + ' le verbe : « ne … pas » et les adverbes (souvent, toujours…) encadrent ou accompagnent le verbe. Quel mot dit l’action ou l’état, celui qui se conjugue ?',
-    'verb-aux-only': w + ' est seulement l’auxiliaire : au passé composé, le verbe est formé de deux mots. Quel est l’autre mot du verbe (le participe passé) ?',
-    'verb-pp-only': w + ' est seulement le participe passé : au passé composé, le verbe est formé de deux mots. Quel est l’autre mot du verbe (l’auxiliaire avoir ou être) ?',
-    'verb-is-subj': w + ' dit de qui ou de quoi on parle : c’est le sujet, pas le verbe. Pose-toi la question : que fait (ou comment est) ce sujet ? Le mot qui répond est le verbe.',
+    'verb-tool-word': toolText('sans être le verbe') + ' Quel mot dit l’action ou l’état, celui qui se conjugue ?',
+    'verb-aux-only': w + ' est l’auxiliaire : il fait partie du verbe mais ne suffit pas. Au passé composé, le verbe est formé de deux mots. Quel est l’autre mot du verbe (le participe passé) ?',
+    'verb-pp-only': w + ' est le participe passé : il fait partie du verbe mais ne suffit pas. Au passé composé, le verbe est formé de deux mots. Quel est l’autre mot du verbe (l’auxiliaire avoir ou être) ?',
+    'verb-is-subj': whole ? w + ' dit de qui ou de quoi on parle : c’est le sujet, pas le verbe. Pose-toi la question : que fait (ou comment est) ce sujet ? Le mot qui répond est le verbe.'
+      : gramIsPrep(c, c.sel) ? w + ' est un petit mot de liaison (une préposition) qui fait partie du groupe sujet : ce n’est pas le verbe. Pose-toi la question : que fait (ou comment est) le sujet ?'
+      : w + ' fait partie du groupe sujet (de qui ou de quoi on parle) : ce n’est pas le verbe. Pose-toi la question : que fait (ou comment est) ce sujet ? Le mot qui répond est le verbe.',
     'verb-is-noun': nouns + (noun1 ? ' est un nom' : ' sont des noms') + ' : un nom désigne une personne, un animal ou une chose. Le verbe dit l’action ou l’état et se conjugue. Change le temps (hier, demain) : quel mot change ?',
     'verb-other': w + ' n’est pas (ou pas seulement) le verbe. Le verbe dit ce que fait le sujet ou comment il est. Mets la phrase à un autre temps (hier, demain) : quels mots changent ? Ils forment le verbe.',
-    'subj-tool-word': tl + (one ? ' ne fait' : ' ne font') + ' pas partie du sujet : « ne … pas » et les adverbes encadrent ou accompagnent le verbe, ils ne sont pas le sujet. Pose-toi la question : ' + Q,
+    'subj-tool-word': toolText('sans faire partie du sujet') + ' Pose-toi la question : ' + Q,
     'subj-includes-verb-cplt': 'Ta sélection contient des mots qui ne sont pas dans le sujet (le verbe ou un complément : où ? quand ? quoi ?). Le sujet répond à la question : ' + Q + ' Garde seulement le groupe qui répond.',
-    'subj-is-verb': w + ' est le verbe : il dit ce que fait le sujet, il n’est pas le sujet. Pose-toi la question : ' + Q,
-    'subj-is-cplt': w + ' complète le verbe (il dit où, quand ou quoi) : ce n’est pas le sujet. Pose-toi la question : ' + Q,
+    'subj-is-verb': part ? w + ' fait partie du verbe (au passé composé, le verbe a deux mots) : il dit ce que fait le sujet, il n’est pas le sujet. Pose-toi la question : ' + Q : w + ' est le verbe : il dit ce que fait le sujet, il n’est pas le sujet. Pose-toi la question : ' + Q,
+    'subj-is-cplt': attr ? w + ' dit comment est le sujet (c’est un attribut du sujet) : ce n’est pas le sujet. Pose-toi la question : ' + Q
+      : gramIsPrep(c, c.sel) ? w + ' est un petit mot de liaison (une préposition) : il introduit un complément (où ? quand ?), ce n’est pas le sujet. Pose-toi la question : ' + Q
+      : w + ' complète le verbe (il dit où, quand ou quoi) : ce n’est pas le sujet. Pose-toi la question : ' + Q,
     'subj-other': w + ' n’est pas le sujet. Pose-toi la question : ' + Q + ' Le sujet est le groupe qui répond.',
     'subj-partial-coord': 'Il y a plusieurs sujets : le groupe sujet peut contenir « et ». Pose-toi la question : ' + Q + ' Prends tous les mots du groupe qui répond, jusqu’au bout.',
-    'subj-only-cn': w + ' complète le nom (complément du nom) : il fait partie du sujet, mais le sujet est le nom qu’il complète avec tout son groupe. Pose-toi la question : ' + Q,
-    'subj-missing-head': 'Il manque le nom (ou le pronom) qui fait l’action : c’est le noyau du sujet. Pose-toi la question : ' + Q,
-    'subj-is-noun-only': 'Le nom tout seul ne suffit pas : le sujet est le groupe entier, avec son déterminant, ses adjectifs et son complément du nom. Pose-toi la question : ' + Q,
+    'subj-only-cn': gramIsPrep(c, c.sel) ? w + ' est un petit mot de liaison (une préposition) : il fait partie du groupe sujet, mais il ne peut pas être toute la réponse. Pose-toi la question : ' + Q
+      : w + ' complète le nom (complément du nom) : il fait partie du sujet, mais le sujet est le nom qu’il complète avec tout son groupe. Pose-toi la question : ' + Q,
+    'subj-missing-head': 'Il manque le nom (ou le pronom) dont on parle : c’est le noyau du sujet. Pose-toi la question : ' + Q,
+    'subj-is-noun-only': 'Le nom tout seul ne suffit pas : le sujet est le groupe entier, avec son déterminant, ses adjectifs' + cnNote + '. Pose-toi la question : ' + Q,
     'subj-missing-cn': 'Il manque un mot du groupe sujet : un complément du nom (introduit par « de », « du »…) appartient au sujet. Pose-toi la question : ' + Q,
-    'subj-incomplete': w + ' fait partie du sujet, mais il est incomplet. Il manque des mots : le sujet est tout le groupe qui fait l’action (déterminant, adjectifs, complément du nom). Pose-toi la question : ' + Q
+    'subj-incomplete': w + ' fait partie du sujet, mais il est incomplet. Il manque des mots : le sujet est tout le groupe qui fait l’action (déterminant, adjectifs' + (c.cn.length ? ', complément du nom' : '') + '). Pose-toi la question : ' + Q
   };
   return M[code];
 }
-/* explication après le 2ᵉ échec : la bonne réponse et la façon de la trouver (calculée depuis les groupes de CETTE phrase) */
+/* explication après le 2ᵉ échec : la bonne réponse et la façon de la trouver (calculée depuis les groupes de CETTE phrase ; « ne … pas » et adverbes cités seulement s'ils y sont) */
 function gramExplain(s) {
-  const c = gramCtx(s, []), vw = gramWords(s, c.V), sw = gramWords(s, c.SU);
-  if (s.target === 'verb') return 'Le verbe est « ' + vw + ' ». ' + (c.V.length > 1 ? 'Au passé composé il est formé de deux mots (l’auxiliaire et le participe), même si « ne … pas » ou un adverbe s’y glisse : ceux-là ne font pas partie du verbe. '
-    : 'C’est le mot qui change quand on change le temps (hier, demain). « ne … pas » et les adverbes l’accompagnent mais ne sont pas le verbe. ') + 'Le verbe dit ce que fait le sujet ou comment il est.';
-  return 'Qui est-ce qui ' + gramQverb(s, c) + ' ? C’est « ' + sw + ' ». Le sujet est tout le groupe qui répond' + (c.cn.length ? ' : son complément du nom (« ' + gramWords(s, c.cn) + ' ») en fait partie' : '') + (c.coord ? ' ; les sujets coordonnés avec « et » sont tous dans le sujet' : '') + '. '
-    + (c.SU[0] > c.V[0] ? 'Ici le sujet est placé après le verbe. ' : '') + 'Le sujet ne comprend jamais un complément du verbe (où ? quand ? quoi ?) ni « ne … pas » ou un adverbe.';
+  const c = gramCtx(s, []), vw = gramWords(s, c.V), sw = gramWords(s, c.SU), tools = s.tokens.filter(t => c.role[t.id] === 'tool').map(t => t.w);
+  const neg = tools.some(x => GRAM_NEGW.includes(x.toLowerCase())), advs = tools.filter(x => !GRAM_NEGW.includes(x.toLowerCase()));
+  if (s.target === 'verb') return 'Le verbe est « ' + vw + ' ». ' + (c.V.length > 1 ? 'Au passé composé il est formé de deux mots (l’auxiliaire et le participe)' + (tools.length ? ', même si d’autres mots s’y glissent' : '') + '. ' : 'C’est le mot qui change quand on change le temps (hier, demain). ')
+    + (neg ? '« ne … pas » encadre le verbe mais n’en fait pas partie. ' : '') + (advs.length ? (advs.length > 1 ? 'Les adverbes ' : 'L’adverbe ') + gramQuote(advs) + (advs.length > 1 ? ' accompagnent' : ' accompagne') + ' le verbe mais n’en ' + (advs.length > 1 ? 'font' : 'fait') + ' pas partie. ' : '') + 'Le verbe dit ce que fait le sujet ou comment il est.';
+  return gramQuestion(s, c) + ' C’est « ' + sw + ' ». Le sujet est tout le groupe qui répond' + (c.cn.length ? ' : son complément du nom (« ' + gramWords(s, c.cn) + ' ») en fait partie' : '') + (c.coord ? ' ; les sujets coordonnés avec « et » sont tous dans le sujet' : '') + '. '
+    + (c.SU[0] > c.V[0] ? 'Ici le sujet est placé après le verbe. ' : '') + 'Le sujet ne comprend jamais un complément du verbe (où ? quand ? quoi ?)' + (neg ? ', ni « ne … pas »' : '') + (advs.length ? ', ni ' + (advs.length > 1 ? 'les adverbes ' : 'l’adverbe ') + gramQuote(advs) : '') + '.';
 }
 
 function createGramRun(sentence) {

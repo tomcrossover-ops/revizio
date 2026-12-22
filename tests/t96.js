@@ -52,7 +52,7 @@ const lcg = seed => { let s = seed >>> 0; return () => { s = (Math.imul(s, 16645
   check('aucun <input>, <textarea>, <select>, contenteditable dans gramscreen.js', !/<input|<textarea|<select|contenteditable|createElement\(['"](input|textarea|select)/i.test(scr));
   { const code = scr.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
     check('AUCUNE FUITE (source) : gramscreen.js ne lit ni groupes, ni nature, ni qv, ni gabarit, ni temps, ni reveal ; la clé n\'est lue qu\'une fois (avoid)', !/\.groups|\.nature|\.qv\b|\.gab\b|\.tense\b|\bexpected\b|\.reveal\b|\.cplts|\.subj\b|\.verb\b/.test(code) && (code.match(/\.key\b/g) || []).length === 1, (code.match(/\.(groups|nature|qv|gab|tense|reveal|key)\b/g) || []).join());
-    check('gramscreen.js : phrase gardée nulle part (ni variable de phrase, ni attribut de phrase, ni dataset d\'analyse)', !/inst\.(sentence|s|tokens|sol|solution)\b/.test(code) && /function gramNewRun/.test(code)); }
+    check('gramscreen.js : phrase gardée nulle part (ni variable de phrase, ni attribut de phrase, ni dataset d\'analyse)', !/inst\.(sentence|s|tokens|sol|solution)\b/.test(code) && /const gramNewRun/.test(code) && !/gramPrevKey/.test(code)); }
 
   /* ---------- tuile d'accueil et ligne « Réviser » ---------- */
   let h = await mk(); noErr(h, 'accueil');
@@ -90,7 +90,7 @@ const lcg = seed => { let s = seed >>> 0; return () => { s = (Math.imul(s, 16645
     check('route ' + bad + ' → retour au hub (aucun exercice, pas de mode concentré)', hh.w.location.hash === '#/gram' && hh.$('h1').textContent === 'Atelier de grammaire' && !hh.$('#grun') && !hh.w.document.body.classList.contains('focus'), hh.w.location.hash + ' ' + hh.$('h1').textContent);
   }
   for (const p of [1, 2, 3]) { const hh = await mk(); await hh.go('#/gram/ana/' + p);
-    check('route #/gram/ana/' + p + ' : exercice, mode concentré (body.focus), zone « Réviser » gardée', !!hh.$('#grun') && hh.w.document.body.classList.contains('focus') && /Grammaire · palier / .test(hh.$('h1').textContent) && hh.$('h1').textContent.endsWith(String(p))); }
+    check('route #/gram/ana/' + p + ' : exercice, mode concentré (body.focus), zone « Réviser » gardée', !!hh.$('#grun') && hh.w.document.body.classList.contains('focus') && /^Grammaire · P\d$/.test(hh.$('h1').textContent) && hh.$('h1').textContent.endsWith(String(p))); }
   { const hh = await mk(); await hh.go('#/gram/ana/1'); await hh.go('#/gram');
     check('retour au hub : le mode concentré est retiré', !hh.w.document.body.classList.contains('focus') && !hh.$('#grun')); }
   check('app.js : mode concentré seulement pour gram/ana/1..3 (pas le hub, pas 4 ni 5), zone Réviser', /gram\\\/ana\\\/\[1-3\]\$/.test(appSrc) && /conv\|gram\)/.test(appSrc));
@@ -103,7 +103,7 @@ const lcg = seed => { let s = seed >>> 0; return () => { s = (Math.imul(s, 16645
     check('énoncé = GRAM_Q tel quel (verbe) ; il est dans un paragraphe focalisable (tabindex -1)', h.$('#gprompt').textContent === h.t.GRAM_Q.verb && h.$('#gprompt').getAttribute('tabindex') === '-1');
     check('Valider : bouton visible, désactivé sans sélection ; zone de message aria-live="polite" (role status), vide', h.$('#gvalid').textContent === 'Valider' && h.$('#gvalid').disabled && h.$('#gmsg').getAttribute('aria-live') === 'polite' && h.$('#gmsg').getAttribute('role') === 'status' && msg(h) === '');
     check('phrase = groupe nommé « Phrase » ; mots collés (élision) dans le même bloc insécable', g.getAttribute('role') === 'group' && g.getAttribute('aria-label') === 'Phrase' && h.$$('.gu').every(u => u.querySelectorAll('.gw').length >= 1) && h.$$('.gu').length === h.last.tokens.filter(t => !t.glue).length);
-    check('chip « Question 1 / 5 », titre « Grammaire · palier 1 », bouton Quitter (✕, nom « Quitter »)', /Question 1 \/ 5/.test(h.$('.atl-series').textContent) && h.$('.quit').getAttribute('aria-label') === 'Quitter' && h.$('.quit').dataset.quit === '#/gram');
+    check('chip « Question 1 / 5 », titre « Grammaire · P1 », bouton Quitter (✕, nom « Quitter »)', /Question 1 \/ 5/.test(h.$('.atl-series').textContent) && h.$('.quit').getAttribute('aria-label') === 'Quitter' && h.$('.quit').dataset.quit === '#/gram');
     check('focus : ni sur un mot, ni sur Valider avant toute action (la solution ne se lit pas au focus)', !h.w.document.activeElement || !(h.w.document.activeElement.classList || { contains: () => false }).contains('gw'));
     check('aucun <input>, <textarea>, <select> ni contenteditable dans l\'écran', !h.$('#app input, #app textarea, #app select, #app [contenteditable]')); }
   { const hh = await mk(undefined, 7); await hh.go('#/gram/ana/2');
@@ -176,14 +176,14 @@ const lcg = seed => { let s = seed >>> 0; return () => { s = (Math.imul(s, 16645
     if (p < 3) check('palier ' + p + ' : « Continuer au palier ' + (p + 1) + ' » (bouton), « Retour au hub » (lien)', !!again && again.textContent === 'Continuer au palier ' + (p + 1) && J(links) === '["#/gram"]');
     else check('palier 3 réussi : pas de « Continuer au palier 4 » (non jouable) : seulement « Retour au hub », message « Le palier 4 arrive bientôt »', !again && J(links) === '["#/gram"]' && !/Continuer au palier/.test(txt) && /Palier 3 validé/.test(txt) && /Le palier 4 arrive bientôt/.test(txt) && !/débloqué/.test(txt), txt);
     check('palier ' + p + ' : récapitulatif focalisé, région nommée, quitter/mots retirés', hh.w.document.activeElement === hh.$('#grecap') && hh.$('#grecap').getAttribute('aria-label') === 'Récapitulatif de la série' && !hh.$('.gw'));
-    if (again) { again.click(); check('« Continuer au palier ' + (p + 1) + ' » lance le palier ' + (p + 1) + ' (adresse mise à jour, chip « Question 1 / 5 »)', hh.w.location.hash === '#/gram/ana/' + (p + 1) && /Question 1 \/ 5/.test(hh.$('.atl-series').textContent) && hh.last.p === p + 1 && /palier /.test(hh.$('h1').textContent)); }
+    if (again) { again.click(); check('« Continuer au palier ' + (p + 1) + ' » lance le palier ' + (p + 1) + ' (adresse mise à jour, chip « Question 1 / 5 »)', hh.w.location.hash === '#/gram/ana/' + (p + 1) && /Question 1 \/ 5/.test(hh.$('.atl-series').textContent) && hh.last.p === p + 1 && /^Grammaire · P\d$/.test(hh.$('h1').textContent)); }
     noErr(hh, 'série réussie p' + p);
   }
   { const hh = await mk(gst({ p: 3, r: [], done: 0 }), 4242); await hh.go('#/gram/ana/3'); series(hh, 'ok'); await hh.go('#/gram');
     const lis = hh.$$('.vpals li');
     check('après la réussite du palier 3 : le hub montre P4 « Bientôt » (non jouable), pas « débloqué », sous-titre de la tuile « Paliers 1 à 3 ✔ »', st(hh).p === 4 && /Bientôt/.test(lis[3].textContent) && lis[3].querySelector('button').disabled && !/débloqu/.test($app(hh).textContent) && hh.t.gramTileSub() === 'Paliers 1 à 3 ✔'); }
   { const hh = await mk(gst({ p: 2, r: [], done: 0 }), 99); await hh.go('#/gram/ana/2'); const txt = series(hh, 'ko');
-    check('série ratée (0 sur 5) : « Série terminée », score, il en faut 4, « Rejouer », palier inchangé, série remise à zéro', /Série terminée/.test(txt) && /Score : 0 sur 5/.test(txt) && /il en faut 4 pour passer/.test(txt) && hh.$('#gagain').textContent === 'Rejouer' && st(hh).p === 2 && J(st(hh).r) === '[]' && st(hh).done === 5, txt + J(st(hh)));
+    check('série ratée (0 sur 5) : « Série terminée », score, il en faut 4, « Rejouer », palier inchangé, série remise à zéro', /Série terminée/.test(txt) && /Score : 0 sur 5/.test(txt) && /Il en faut 4 pour passer/.test(txt) && hh.$('#gagain').textContent === 'Rejouer' && st(hh).p === 2 && J(st(hh).r) === '[]' && st(hh).done === 5, txt + J(st(hh)));
     hh.$('#gagain').click(); check('« Rejouer » : nouvelle série au même palier, question 1 / 5', /Question 1 \/ 5/.test(hh.$('.atl-series').textContent) && hh.last.p === 2); }
   { const hh = await mk(gst({ p: 1, r: [], done: 0 }), 77); await hh.go('#/gram/ana/1');
     for (let k = 0; k < 5; k++) { if (k === 1) { fail2(hh); nextQ(hh); } else { answerOk(hh); nextQ(hh); } }
@@ -206,16 +206,16 @@ const lcg = seed => { let s = seed >>> 0; return () => { s = (Math.imul(s, 16645
     check('essai libre : 2ᵉ question « Essai libre · 2 / 5 », progression t mémorisée, palier non modifié', /^Essai libre · 2 \/ 5$/.test(hh.$('.atl-series').textContent) && J(st(hh).t) === J({ p: 3, r: [1] }) && st(hh).p === 1);
     for (let k = 0; k < 4; k++) { answerOk(hh); nextQ(hh); }
     const txt = hh.$('#grecap').textContent.replace(/\s+/g, ' ');
-    check('essai libre P3 réussi : « Essai libre réussi », palier 3 validé (état 4), pas de « Continuer » ni de palier 4 jouable', /Essai libre réussi : 5 sur 5\. Palier 3 validé !/.test(txt) && /Le palier 4 arrive bientôt/.test(txt) && st(hh).p === 4 && !st(hh).t && !hh.$('#gagain') && !/Continuer au palier/.test(txt), txt + J(st(hh))); }
+    check('essai libre P3 réussi : « Essai libre réussi », palier 3 validé (état 4), pas de « Continuer » ni de palier 4 jouable', /Score : 5 sur 5/.test(txt) && /Essai libre réussi\. Palier 3 validé !/.test(txt) && /Le palier 4 arrive bientôt/.test(txt) && st(hh).p === 4 && !st(hh).t && !hh.$('#gagain') && !/Continuer au palier/.test(txt), txt + J(st(hh))); }
   { const hh = await mk(gst({ p: 1, r: [], done: 0 }), 32); await hh.go('#/gram/ana/2'); const txt = series(hh, 'ok');
     check('essai libre P2 réussi : palier 2 validé, palier 3 débloqué, « Continuer au palier 3 »', /Palier 2 validé !/.test(txt) && /Palier 3 débloqué/.test(txt) && st(hh).p === 3 && hh.$('#gagain').textContent === 'Continuer au palier 3', txt);
     hh.$('#gagain').click(); check('… et lance le palier 3 en série (plus en essai libre)', /Question 1 \/ 5/.test(hh.$('.atl-series').textContent) && hh.last.p === 3); }
   { const hh = await mk(gst({ p: 1, r: [1], done: 1 }), 33); await hh.go('#/gram/ana/3'); const txt = series(hh, 'ko');
-    check('essai libre raté : « ta progression n’est pas modifiée », palier et série inchangés, « Rejouer »', /Série d’essai libre terminée : 0 sur 5/.test(txt) && /ta progression n’est pas modifiée/.test(txt) && st(hh).p === 1 && J(st(hh).r) === '[1]' && !st(hh).t && !!hh.$('#gagain'), txt + J(st(hh))); }
+    check('essai libre raté : « ta progression n’est pas modifiée », palier et série inchangés, « Rejouer »', /Score : 0 sur 5/.test(txt) && /Essai libre terminé/.test(txt) && /ta progression n’est pas modifiée/.test(txt) && st(hh).p === 1 && J(st(hh).r) === '[1]' && !st(hh).t && !!hh.$('#gagain'), txt + J(st(hh))); }
   { const hh = await mk(gst({ p: 3, r: [1], done: 10 }), 41); await hh.go('#/gram/ana/1'); const s0 = J(st(hh));
     check('rejeu d\'un palier plus bas : chip « Rejeu · 1 / 5 »', /^Rejeu · 1 \/ 5$/.test(hh.$('.atl-series').textContent));
     const txt = series(hh, 'ok'), s1 = st(hh);
-    check('rejeu : rien ne bouge sauf done (palier, série, essai libre intacts) ; « Rejeu terminé : 5 sur 5 »', J({ p: s1.p, r: s1.r, t: s1.t }) === J({ p: 3, r: [1], t: undefined }) && s1.done === 15 && /Rejeu terminé : 5 sur 5 réussies du premier coup/.test(txt) && !hh.$('#gagain') === false && hh.$('#gagain').textContent === 'Rejouer', txt + J(s1));
+    check('rejeu : rien ne bouge sauf done (palier, série, essai libre intacts) ; « Rejeu terminé : 5 sur 5 »', J({ p: s1.p, r: s1.r, t: s1.t }) === J({ p: 3, r: [1], t: undefined }) && s1.done === 15 && /Rejeu terminé/.test(txt) && /Score : 5 sur 5/.test(txt) && !hh.$('#gagain') === false && hh.$('#gagain').textContent === 'Rejouer', txt + J(s1));
     hh.$('#gagain').click(); check('« Rejouer » après un rejeu : retour au même palier joué (1), nouvelle série locale', hh.last.p === 1 && /^Rejeu · 1 \/ 5$/.test(hh.$('.atl-series').textContent)); }
   { const hh = await mk(gst({ p: 4, r: [], done: 30 }), 43); await hh.go('#/gram/ana/2'); const txt = series(hh, 'ok'), s1 = st(hh);
     check('état p = 4 : rejouer le palier 2 ne change ni p ni série ; « Retour au hub » possible', s1.p === 4 && J(s1.r) === '[]' && /Rejeu terminé/.test(txt) && !/palier 4/i.test(txt.replace(/Le palier 4 arrive bientôt/, ''))); }
@@ -296,6 +296,24 @@ const lcg = seed => { let s = seed >>> 0; return () => { s = (Math.imul(s, 16645
     const L = Math.max(...widest), est = L * 0.62 * 17.9 + 2 * 8 + 2 * 2 + 16; // caractères × 0,62 em × 17,9 px + marges intérieures + marque
     check('320 px : le bloc de mots le plus long (' + L + ' caractères, ≈ ' + Math.round(est) + ' px) tient dans les 300 px utiles de la phrase', est <= 300, String(est)); }
   check('CSS 320 px : la phrase passe à la ligne, aucun élément n\'a de largeur fixe supérieure à 300 px ; les mots coupent en dernier recours (overflow-wrap)', !/\.gsent[^{]*\{[^}]*(?<![-a-z])width: ([3-9]\d\d|\d{4,})px/.test(css.slice(css.indexOf('Atelier de grammaire (3.47)'), css.indexOf('/* ---------- Atelier de calcul'))) && /overflow-wrap: anywhere/.test(rule('html .gsent button.gw .wt')) && /min-width: 0/.test(rule('.gram-run .qtop .atl-title')));
+  /* ---------- « Signaler une erreur » : même mécanisme que les exercices (db.settings.reports, visible et copiable dans Réglages) ---------- */
+  { const hh = await mk(undefined, 21); await hh.go('#/gram/ana/1'); const b0 = hh.$('#greport');
+    check('signalement : bouton « ⚠️ Signaler une erreur » présent dès la question, hors de la zone des mots et des actions, ≥ 44 px (CSS)', !!b0 && /Signaler une erreur/.test(b0.textContent) && b0.type === 'button' && !hh.$('#gsent').contains(b0) && !hh.$('#gact').contains(b0) && /\.gram-run \.greport \.reportbtn \{[^}]*min-height: 44px/.test(css), b0 && b0.outerHTML);
+    check('signalement : le bouton est le même pour toute phrase (aucun indice) et reste après l\'explication', b0.className === 'ghost small reportbtn' && !b0.disabled);
+    tap(hh, wrongs(hh).slice(0, 1)); hh.$('#gvalid').click(); const shown = msg(hh);
+    hh.$('#greport').click();
+    const rep = hh.t.db.settings.reports || [];
+    check('signalement : une entrée { course, subject, type gram, q = palier + énoncé + phrase, answer = sélection, explanation = message vu }', rep.length === 1 && rep[0].type === 'gram' && rep[0].subject === 'Grammaire' && rep[0].course === 'Atelier de grammaire' && rep[0].q.includes('Palier 1') && rep[0].q.includes(hh.last.text) && rep[0].q.includes(hh.t.GRAM_Q.verb) && /sélection de l’élève/.test(rep[0].answer) && rep[0].explanation === shown && shown.length > 20 && typeof rep[0].at === 'number', J(rep));
+    check('signalement : bouton désactivé, « Merci, signalé ✔ », aucun message de la question effacé', hh.$('#greport').disabled && /Merci, signalé/.test(hh.$('#greport').textContent) && msg(hh) === shown);
+    hh.$('#greport').click(); check('signalement : un second clic ne double pas', (hh.t.db.settings.reports || []).length === 1);
+    await hh.go('#/settings'); const rsec = hh.$$('#app h2').find(x => /Erreurs signalées/.test(x.textContent));
+    check('signalement : visible dans Réglages (« Erreurs signalées 1 »), copiable comme les autres', !!rsec && /1/.test(rsec.textContent) && !!hh.$('#app #repcopy, #app [id^="rep"]'), rsec && rsec.textContent);
+    noErr(hh, 'signalement'); }
+  { const hh = await mk(undefined, 22); await hh.go('#/gram/ana/2'); fail2(hh); const exp = msg(hh); hh.$('#greport').click(); const r = (hh.t.db.settings.reports || [])[0];
+    check('signalement après la réponse révélée : answer = « bonne réponse affichée », explication = le message vu (explication comprise)', !!r && /bonne réponse affichée/.test(r.answer) && r.explanation === exp && exp.includes('Qui est-ce qui'), J(r)); }
+  { const hh = await mk(undefined, 23); await hh.go('#/gram/ana/1'); hh.$('#greport').click(); const r = (hh.t.db.settings.reports || [])[0];
+    check('signalement avant toute action : rien de la solution (answer = « rien de sélectionné »), le DOM n\'a pas changé hors du bouton', !!r && /rien de sélectionné/.test(r.answer) && r.explanation === '' && !hh.$('.gw.sel, .gw.ok, .gw.ko, .gw.rev')); }
+  { const code = fs.readFileSync(path.join(__dirname, '..', 'gramscreen.js'), 'utf8'); check('signalement : gramscreen.js passe par reportSave (exercise.js), sans lire de groupe', /reportSave\(/.test(code) && /function reportSave/.test(rd('exercise.js'))); }
   noErr(h, 'ensemble');
   done();
 })();

@@ -144,6 +144,11 @@ function answerText(q) {
 }
 
 /* ---------- Signaler une erreur (gardé sur l'appareil, copiable depuis Réglages) ---------- */
+function reportSave(entry) { // partagé avec l'atelier de grammaire (gramscreen.js)
+  const list = db.settings.reports = db.settings.reports || [];
+  list.push({ at: Date.now(), ...entry });
+  save();
+}
 function addReportBtn(q, body) {
   if (!body.isConnected || body.querySelector('.reportbtn')) return;
   const b = document.createElement('button'); b.type = 'button'; b.className = 'ghost small reportbtn'; b.textContent = '⚠️ Signaler une erreur';
@@ -151,9 +156,8 @@ function addReportBtn(q, body) {
   if (anchor && anchor.parentNode === body) body.insertBefore(b, anchor); else body.appendChild(b);
   b.onclick = () => {
     const c = db.courses.find(x => (x.questions || []).some(y => y.q === q.q));
-    const list = db.settings.reports = db.settings.reports || [];
-    list.push({ at: Date.now(), course: c ? c.title : '', subject: c ? c.subject : '', type: q.type, q: q.q, answer: answerText(q), explanation: q.explanation || '' });
-    save(); b.disabled = true; b.textContent = 'Merci, signalé ✔'; toast('Signalé : tu pourras l\'envoyer depuis Réglages.');
+    reportSave({ course: c ? c.title : '', subject: c ? c.subject : '', type: q.type, q: q.q, answer: answerText(q), explanation: q.explanation || '' });
+    b.disabled = true; b.textContent = 'Merci, signalé ✔'; toast('Signalé : tu pourras l\'envoyer depuis Réglages.');
   };
 }
 
