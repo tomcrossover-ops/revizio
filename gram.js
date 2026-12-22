@@ -60,7 +60,8 @@
      du gabarit ; GRAM_WANTW : poids), puis des phrases jusqu'à en trouver une qui la porte ; la cible est tirée parmi ses mots ou groupes de cette réponse. P4 : tgt = [id] d'un mot, ans ∈ ids de GRAM_NATS ;
      P5 : tgt = groupe sujet ou un groupe de cplts entier, ans ∈ ids de GRAM_FNS. Un attribut demande le verbe être (imposé au tirage ; en P4, une fois sur quatre pour un adjectif : l'adjectif attribut est un piège voulu). avoid : ni même phrase, ni même gabarit + verbe, et la réponse
      précédente devient rare (GRAM_SAMEKEEP), pour qu'une série de 5 fasse jouer au moins 3 puces.
-     CIBLES ÉCARTÉES (gramTargets). P4 : au, aux, du, des contractés ; et ; ne, n’ ; tous (« tous les jours ») ; de article (« de petits chats ») ; fatigué (participe ou adjectif) ; adjectifs homographes d'un verbe ou d'un nom (GRAM_ADJHOMO : calme, poli, propre, contente, grise, violente) ; soir dans « hier soir ».
+     CIBLES ÉCARTÉES (gramTargets). P4 : au, aux, du, des contractés ; et ; ne, n’ ; tous (« tous les jours ») ; de article (« de petits chats ») ; fatigué (participe ou adjectif) ; adjectifs homographes d'un verbe ou d'un nom (GRAM_ADJHOMO : calme, poli, propre, contente, grise, violent) ; soir dans « hier soir » ;
+     bord (« au bord du chemin » : locution prépositive ?) ; fort après le verbe (« jouait mon ami fort » : adverbe ?).
      P5 : COD nominal ET CC de lieu quand le second suit immédiatement le premier (« regarde une fille dans la chambre » : complément du nom ?) ; les autres groupes de la phrase restent des cibles ;
      CC de lieu exigé par le verbe (aller, arriver, entrer, ranger : complément essentiel) ; « le matin / soir / mercredi / samedi » juste après un verbe sans COD (« Elle chante le soir » a la forme d'un COD) ;
      sujet inversé singulier au présent après jouer, sauter, chanter, pousser (GRAM_IMPER : « pousse le sapin » se lit aussi comme un ordre).
@@ -319,13 +320,13 @@ const GRAM_WANTS = Object.freeze({
 const GRAM_IMPER = Object.freeze(['jouer', 'sauter', 'chanter', 'pousser']); // « Dans le jardin pousse le sapin » : la forme est aussi un impératif suivi d'un COD
 const GRAM_LIEUX = Object.freeze(['ranger']); // le sens exige un lieu, sans que la phrase en ait besoin (pas de cc:'lieu' au lexique)
 /* adjectifs dont la forme est aussi celle d'un verbe hors lexique (calmer, polir, contenter, griser, violenter) ou d'un nom (le propre) */
-const GRAM_ADJHOMO = Object.freeze(['calme', 'calmes', 'poli', 'polie', 'polis', 'polies', 'propre', 'propres', 'contente', 'contentes', 'grise', 'grises', 'violente', 'violentes']);
+const GRAM_ADJHOMO = Object.freeze(['calme', 'calmes', 'poli', 'polie', 'polis', 'polies', 'propre', 'propres', 'contente', 'contentes', 'grise', 'grises', 'violent', 'violente', 'violentes']);
 const GRAM_NATSET = Object.freeze(GRAM_NATS.map(x => x.id)); // ni 'prep+det', ni conj
 const GRAM_PPFORMS = Object.freeze(new Set(GRAM_ADJ.filter(a => GRAM_PPLIKE.has(a.id)).flatMap(a => [a.ms, a.fs, a.mp, a.fp])));
 /* cibles admissibles de la phrase : [{ tgt:[ids], ans }] ; tout ce qui se discute est écarté (voir CIBLES ÉCARTÉES) */
 function gramTargets(s, target) {
   const T = s.tokens, W = T.map(t => t.w.toLowerCase());
-  if (target === 'nat') return T.filter((t, i) => GRAM_NATSET.includes(t.nature) && !['ne', 'n’', 'tous'].includes(W[i]) && !(W[i] === 'de' && t.nature === 'det') && !GRAM_PPFORMS.has(W[i]) && !GRAM_ADJHOMO.includes(W[i]) && !(W[i] === 'soir' && W[i - 1] === 'hier'))
+  if (target === 'nat') return T.filter((t, i) => GRAM_NATSET.includes(t.nature) && !['ne', 'n’', 'tous'].includes(W[i]) && !(W[i] === 'de' && t.nature === 'det') && !GRAM_PPFORMS.has(W[i]) && !GRAM_ADJHOMO.includes(W[i]) && W[i] !== 'bord' && !(W[i] === 'fort' && i > s.groups.verb[0]) && !(W[i] === 'soir' && W[i - 1] === 'hier'))
     .map(t => ({ tgt: [t.id], ans: t.nature }));
   const v = GRAM_IX.verb[s.vid], { subj, verb, cplts, cfn } = s.groups;
   const glued = new Set(); cplts.forEach((g, k) => { const nx = cplts[k + 1]; if (cfn[k] === 'cod' && g.length > 1 && cfn[k + 1] === 'ccl' && nx[0] === g[g.length - 1] + 1) glued.add(g[0]).add(nx[0]); }); // COD nominal + lieu collé

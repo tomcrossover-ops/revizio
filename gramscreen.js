@@ -21,6 +21,8 @@ const GRAM_SRW = { ok: ', juste', ko: ', faux', rev: ', bonne réponse' };
 /* affichage seulement : espaces insécables avant ? ! : ; » et après « (jamais un signe seul en début ou en fin de ligne) */
 const gramNb = t => String(t).replace(/ (?=[?!:;»])/g, '\u00a0').replace(/« /g, '«\u00a0');
 
+const GRAM_REPORT = '⚠️ Signaler une erreur';
+
 let gramCur = null;
 function gramStop() { gramCur = null; }
 window.addEventListener('hashchange', gramStop); // quitter l'écran : rien n'est enregistré
@@ -90,7 +92,7 @@ function gramStart(p, carry, focus) {
       <div class="gsent${choice ? ' gread' : ''}" id="gsent" role="group" aria-label="Phrase">${sent}</div>
       ${chips}<div class="gact" id="gact"><button type="button" class="gvalid" id="gvalid" disabled>Valider</button></div>
       <div class="gmsg" id="gmsg" role="status" aria-live="polite"></div>
-      <div class="greport"><button type="button" class="ghost small reportbtn" id="greport">⚠️ Signaler une erreur</button></div>
+      <div class="greport"><button type="button" class="ghost small reportbtn" id="greport">${GRAM_REPORT}</button></div>
     </div>`;
   inst.root = document.getElementById('grun');
   gramCur = inst;
@@ -179,6 +181,7 @@ function gramStart(p, carry, focus) {
     run.choose(opts[k].id); inst.last = k; paint();
   };
   const optLabel = id => { const o = opts.find(x => x.id === id); return o ? o.label : ''; };
+  const rearm = () => { const b = $('#greport'); if (b) { b.disabled = false; b.textContent = GRAM_REPORT; } }; // un signalement par état : avant de répondre, après chaque validation
   const validate = () => {
     if (!live()) return;
     const st = run.state(), key = st.selected.join(',');
@@ -187,6 +190,7 @@ function gramStart(p, carry, focus) {
     const r = run.validate();
     if (r.status === 'ignored') return;
     if (r.status === 'refused') { setMsg(r.msg); paint(); return; }
+    rearm();
     if (r.status === 'ok' || r.status === 'revealed') { end(r); return; }
     inst.failKey = key; paint(); // 1ᵉʳ échec : on garde la sélection, marquée ✗ ; Valider attend un changement
     setMsg(r.msg + (choice ? ' Choisis une autre réponse, puis touche Valider.' : ' Change ta sélection, puis touche Valider.'));

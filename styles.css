@@ -772,7 +772,7 @@ html .gsent button.gw:focus-visible { outline: 3px solid var(--link); outline-of
 .gsent .gmark .g1 { white-space: nowrap; }
 .gsent .gmark .mk { margin-right: 3px; color: var(--link); font-size: .85em; } /* reste en ligne : inline-block permettrait une coupure dans « l’▸oiseau » */
 .gchips { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 0 0 14px; }
-html .gchips button.gc { font-size: 1rem; padding: 4px 12px; }
+html .gchips button.gc { font-size: 1rem; padding: 4px 12px; border-color: var(--muted); } /* contour ≥ 3:1 dans tous les thèmes */
 html .gchips button.gc.ok, html .gchips button.gc.rev { padding: 3px 11px; } /* bordure de 3 px : même taille */
 html .gchips button.gc .mk { position: absolute; top: 3px; right: 4px; font-size: .72rem; } /* marque dans le coin : une puce choisie ne change pas de taille, les autres ne bougent pas */
 .gram-run .gact { display: flex; justify-content: center; margin: 0 0 8px; }

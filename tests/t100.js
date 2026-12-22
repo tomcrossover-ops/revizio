@@ -53,7 +53,7 @@ const lcg = seed => { let s = seed >>> 0; return () => { s = (Math.imul(s, 16645
       const s = h.last, lbl = label(h, s.ans), wr = wrongs(h), x = wr[k % wr.length], before = h.$('#gsent').outerHTML, had = reps(h).length;
       const attrs = () => h.$$('#grun, #grun *').flatMap(e => [...e.attributes].map(a => a.name + '=' + a.value)).join('\n');
       h.$('#greport').click(); let r = reps(h)[had]; if (!r || r.answer !== (h === h4 ? 'mot' : 'groupe') + ' marqué : « ' + marked(h) + ' » ; aucune réponse choisie' || r.explanation !== '') bad.push('signalement sans action ' + J(r));
-      h.$('#greport').disabled = false; chip(h, x).click(); ok(h); h.$('#greport').click(); r = reps(h)[had + 1];
+      chip(h, x).click(); ok(h); h.$('#greport').click(); r = reps(h)[had + 1];
       const others = h.$$('.gc').filter(b => b !== chip(h, x));
       if (names(msg(h), lbl)) bad.push('message : ' + lbl + ' : ' + msg(h));
       if (!r || names(r.answer.replace('« ' + marked(h) + ' »', '').replace('« ' + label(h, x) + ' »', ''), lbl) || names(r.explanation, lbl) || !r.answer.includes('réponse de l’élève : « ' + label(h, x) + ' »') || /bonne réponse/.test(J(r)) || r.explanation !== msg(h) || r.label !== 'Ma réponse' || !r.q.includes(s.text)) bad.push('signalement : ' + lbl + ' : ' + J(r));
@@ -62,6 +62,21 @@ const lcg = seed => { let s = seed >>> 0; return () => { s = (Math.imul(s, 16645
       if (!others.every(b => b.className === 'gc' && !b.querySelector('.mk, .sr') && !b.disabled) || h.$('#gsent').outerHTML !== before) bad.push('DOM changé hors de la puce choisie');
       right(h); if (h.$('#gnext').textContent === 'Voir le bilan') { next(h); h.$('#gagain').click(); if (h.last.p !== s.p) bad.push('palier changé'); } else next(h); }
     check('après un 1ᵉʳ échec (' + n + ' questions) : message, DOM et signalement sans la bonne réponse, ni clé, ni code', bad.length === 0 && n === 80, bad.length + ' ' + bad.slice(0, 3).join(' || ')); noErr(h4, 'fuites P4'); noErr(h5, 'fuites P5'); }
+
+  /* ---------- un signalement par état : le bouton revient après chaque validation ---------- */
+  for (const p of [2, 5]) { const h = await open(p, 90 + p), b = h.$('#greport'), txt = b.textContent, tell = () => { b.click(); b.click(); };
+    const pick = i => p === 5 ? chip(h, i) : h.$('.gw[data-i="' + i + '"]'), bad = p === 5 ? wrongs(h) : h.last.tokens.map(t => t.id).filter(i => !h.t.gramDiagnose(h.last, [i]).ok);
+    tell(); check('P' + p + ' : avant de répondre, un seul signalement, bouton désactivé', reps(h).length === 1 && b.disabled && /Merci/.test(b.textContent));
+    pick(bad[0]).click(); check('P' + p + ' : choisir ne le réactive pas', b.disabled);
+    ok(h); check('P' + p + ' : 1ᵉʳ échec : bouton réactivé, texte d\'origine', !b.disabled && b.textContent === txt); const m1 = msg(h); tell();
+    check('P' + p + ' : le message d\'erreur vu est signalé, une seule fois', reps(h).length === 2 && reps(h)[1].explanation === m1 && m1.length > 20 && b.disabled);
+    if (p === 2) pick(bad[0]).click(); pick(bad[1]).click(); ok(h); check('P' + p + ' : 2ᵉ échec : réactivé', !b.disabled && !!h.$('#gnext')); tell(); check('P' + p + ' : l\'explication est signalée, une seule fois', reps(h).length === 3 && reps(h)[2].explanation === msg(h) && msg(h) !== m1 && b.disabled); noErr(h, 'signalements P' + p); }
+
+  /* ---------- anti-répétition du tirage de l'écran (gramNextRun) ---------- */
+  { const h = await mk(), N = 2000, same = a => a.filter((s, i) => i && (s.text === a[i - 1].text || (s.gab === a[i - 1].gab && s.vid === a[i - 1].vid))).length; h.w.__gramSpy = s => h.seen.push(s);
+    for (const p of [1, 2, 3, 4, 5]) { h.seen = []; const r1 = lcg(7000 + p); for (let k = 0; k < N; k++) h.t.gramNextRun(p, r1); const n = h.seen.length, rep = same(h.seen);
+      h.seen = []; const r2 = lcg(7000 + p); for (let k = 0; k < N; k++) h.t.genGram('ana', p, r2, ''); // contre-épreuve : sans la clé précédente, l'échantillon contient des répétitions
+      check('P' + p + ' : ' + N + ' tirages de suite, jamais la même phrase ni le même gabarit + verbe (sans protection : ' + same(h.seen) + ')', n === N && rep === 0 && same(h.seen) > 0, n + ' ' + rep); } }
 
   /* ---------- parcours ---------- */
   for (const p of [4, 5]) {
@@ -112,6 +127,7 @@ const lcg = seed => { let s = seed >>> 0; return () => { s = (Math.imul(s, 16645
     next(h); let asked = ''; h.w.confirm = m => { asked = m; return true; }; h.$('.quit').click(); await h.wait(40); check('Quitter : confirmation, hub, rien de plus', /pas comptée/.test(asked) && h.w.location.hash === '#/gram' && st(h).done === 2); }
 
   /* ---------- CSS de la cible et des puces ---------- */
+  check('CSS : contour des puces non choisies en --muted (≥ 4,5:1 sur la carte et sur le fond, contrôlé par t96)', /\nhtml \.gchips button\.gc \{[^}]*border-color: var\(--muted\)/.test(css));
   { const rule = sel => { const i = css.indexOf('\n' + sel + ' {'); return i < 0 ? '' : css.slice(i + 1, css.indexOf('}', i) + 1); }, m = rule('.gsent .gmark');
     check('CSS : la cible se voit sans la couleur (cadre 2 px, souligné 3 px, gras), même coupée sur deux lignes', /border: 2px solid var\(--link\)/.test(m) && /text-decoration: underline; text-decoration-thickness: 3px/.test(m) && /font-weight: 800/.test(m) && /box-decoration-break: clone/.test(m) && /white-space: nowrap/.test(rule('.gsent .gmark .g1')));
     check('CSS : les puces partagent les règles des mots-boutons (44 px, états, focus : contrastes contrôlés par t96)', ['', '.sel', '.ko', '.ok', '.rev', ':disabled', ':focus-visible'].every(x => css.includes('\nhtml .gchips button.gc' + x + ',\nhtml .gsent button.gw' + x + ' {')) && /min-width: 44px; min-height: 44px/.test(rule('html .gsent button.gw')) && /flex-wrap: wrap/.test(rule('.gchips')) && !/min-|height|width/.test(rule('html .gchips button.gc')));

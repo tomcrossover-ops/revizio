@@ -59,9 +59,10 @@ exports.makeChecker2 = function makeChecker2({ GRAM_NOUNS: N, GRAM_ADJ: A, GRAM_
       if (s.target !== 'nat' || tg.length !== 1) err('P4 : une cible d\'un seul mot');
       if (!NATS.includes(s.ans) || s.ans !== nature(W, i)) err('P4 : réponse ' + s.ans + ' pour « ' + W[i] + ' »');
       if (['au', 'aux', 'du', 'et', 'ne', 'n’'].includes(W[i]) || nature(W, i) === 'prep+det') err('P4 : cible interdite « ' + W[i] + ' »');
-      /* natures discutables en 6e : « tous » (adjectif indéfini ?), « de » article devant un adjectif, participe-adjectif « fatigué », « soir » de « hier soir » (locution adverbiale) */
-      if (/^(calme|poli|polie|propre|contente|grise|violente)s?$/.test(W[i])) err('P4 : adjectif homographe « ' + W[i] + ' »');
-      if (W[i] === 'tous' || (W[i] === 'de' && adj.has(W[i + 1])) || /^fatigué/.test(W[i]) || (W[i] === 'soir' && W[i - 1] === 'hier')) err('P4 : cible discutable « ' + W[i] + ' »');
+      /* natures discutables en 6e : « tous » (adjectif indéfini ?), « de » article devant un adjectif, participe-adjectif « fatigué », « soir » de « hier soir » (locution adverbiale),
+         « bord » de « au bord du chemin » (locution prépositive), « fort » après le verbe (adverbe) */
+      if (/^(calme|poli|polie|propre|contente|grise|violente?)s?$/.test(W[i])) err('P4 : adjectif homographe « ' + W[i] + ' »');
+      if (W[i] === 'tous' || (W[i] === 'de' && adj.has(W[i + 1])) || /^fatigué/.test(W[i]) || (W[i] === 'soir' && W[i - 1] === 'hier') || W[i] === 'bord' || (W[i] === 'fort' && W.slice(0, i).some(w => verb.has(w)))) err('P4 : cible discutable « ' + W[i] + ' »');
     } else {
       if (s.target !== 'fn' || ![subj, ...cplts].some(g => eq(g, tg))) err('P5 : la cible n\'est pas un groupe entier');
       if (!FNS.includes(s.ans) || s.ans !== fonction(s, tg)) err('P5 : réponse ' + s.ans + ' pour « ' + tg.map(x => W[at(s, x)]).join(' ') + ' »');
